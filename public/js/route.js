@@ -19,7 +19,7 @@ ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el &
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false,
-  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(),
+  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
 const H = 3_600_000;
@@ -1528,7 +1528,11 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
     if (!el.isConnected) return;
     const j = { legs: [leg(route.svc.get(x.key))], changes: 0 };
     const l = j.legs[0];
-    if (lv && mode === 'dep') { route.live[liveKey(l)] = { e: lv, s: lv.s }; }
+    if (lv && mode === 'dep') {
+      // Darwin's board only lists the stops after this one: add the earlier stops' times from an earlier station's board
+      const pc = route.prevStops.get(x.key);
+      route.live[liveKey(l)] = { e: lv, s: pc && lv.s ? { ...lv.s, pc: [...pc, ...(lv.s.pc || [])] } : lv.s };
+    }
     el.innerHTML = infoHtml(j, 0).replace('Back to connection details', `Back to ${mode === 'arr' ? 'arrivals' : 'departures'}`);
     el.querySelector('[data-act="info-back"]').onclick = onBack;
     el.querySelectorAll('[data-tab]').forEach((t) => (t.onclick = () => { route.infoTab = t.dataset.tab; show(); window.scrollTo(0, 0); }));
@@ -1553,7 +1557,34 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
       const s = got && matchService(got.services, t, x.dest, (n) => state.stations.find((y) => y.n === n)?.c || null);
       if (s) route.live[liveKey(l)] = { e: departureEntry(s), s };
     }
+    // Started more than two hours ago: earlier stops' times from a later station's board
+    if (!route.live[liveKey(l)]) {
+      await loadEarlier(x, crs);
+      const pc = route.prevStops.get(x.key);
+      if (pc) route.live[liveKey(l)] = { e: null, s: { pc, cp: [] } };
+    }
   }
+  if (lv && mode === 'dep') await loadEarlier(x, crs);
   if (route.trust.has(x.key)) route.liveAt = wallNow();
   show();
+}
+
+/**
+ * Live times for a train's stops before `crs`, from Darwin's departure board at the earliest of those
+ * stops it left in the last two hours (the board covers two hours back). [crs, name, st, et, at, x, len] rows.
+ */
+async function loadEarlier(x, crs) {
+  const calls = (route.svc.get(x.key)?.calls || []).filter((c) => !c.isPass && c.crs);
+  const here = calls.findIndex((c) => c.crs === crs);
+  if (here <= 0) return;
+  const now = wallNow();
+  const first = calls.slice(0, here).find((c) => c.depW !== null && c.depW > now - 2 * H + 2 * 60_000 && c.depW < now + 4 * H);
+  if (!first) return;
+  const got = await ldbDepartures(first.crs, first.depW - 60_000, first.depW + 60_000).catch(() => null);
+  const s = got && matchService(got.services, first.depW, x.dest, (n) => state.stations.find((y) => y.n === n)?.c || null);
+  if (!s) return;
+  const rows = [[first.crs, first.name || first.crs, s.std, s.etd, s.atd, s.x ? 1 : 0, s.n]];
+  for (const r of s.cp || []) { if (r[0] === crs) break; rows.push(r); }
+  route.prevStops.set(x.key, rows);
+  if (route.prevStops.size > 50) route.prevStops.delete(route.prevStops.keys().next().value);
 }
