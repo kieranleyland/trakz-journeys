@@ -4,7 +4,7 @@ import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs } from './util.js';
 import { stationCalls, service, ttDates } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys } from './plan.js';
-import { RAIL_TUBE, loadTube, tubeRunning } from './tube.js';
+import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
 import { ldbDepartures, departureEntry, matchService, stopEntries, hm, diffMin } from './ldb.js';
@@ -290,11 +290,13 @@ async function londonJourneys(from, to, here, there, { reach, feed, via }, start
   const xs = pick(reach, b, london(from) ? from : null);
   const ys = pick(feed, a, london(to) ? to : null);
   if (!xs.length || !ys.length) return [];
-  const tube = await loadTube();
+  const [tube, status] = await Promise.all([loadTube(), tflStatus().catch(() => null)]);
+  const now = wallNow();
+  const transfer = (x, y, w) => tube.transfer(x, y, tube.linesFor(closedLines(w, status, now)));
   const calls = async (x) => (x === from ? here : x === to ? there : via.get(x) || stationCalls(x, dates).catch(() => []));
   const [xc, yc] = await Promise.all([Promise.all(xs.map(calls)), Promise.all(ys.map(calls))]);
   return tubeJourneys(from, to, here, there, new Map(xs.map((x, i) => [x, xc[i]])), new Map(ys.map((y, i) => [y, yc[i]])),
-    tube.transfer, tubeRunning, start, end, { minChange });
+    transfer, tubeRunning, start, end, { minChange });
 }
 
 /** Journeys with a bus, tram or walking link between two nearby rail stations outside London. */

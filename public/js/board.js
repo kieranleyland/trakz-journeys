@@ -215,11 +215,11 @@ function rowHtml(x, i) {
   const what = `${fmtWall(timeOf(x))} ${x.atoc || ''} ${x.hc || ''} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`;
   return `<li class="bd-row ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
-      <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st ? `<em class="${st.cls}">${esc(st.text)}</em>` : ''}</span>
+      <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-top"><span class="bd-mode cat-${cat}">${bus ? ICON.bus : ICON.train}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : `${esc(x.atoc || '')} ${esc(x.hc || '')}`}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s))}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${b.mode === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
-        ${st?.reason ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason)}</span>` : ''}
+        ${st?.reason || st?.x ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason || 'Cancelled')}</span>` : ''}
       </span>
       <span class="bd-pl ${platChanged ? 'changed' : ''}">${plat ? `Pl. ${esc(plat)}` : ''}</span>
     </button>

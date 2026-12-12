@@ -1315,12 +1315,13 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .bd-row { border-bottom: 1px solid var(--md-outline-variant); animation: rise .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 25ms); }
 .bd-row:last-child { border-bottom: 0; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-.bd-main { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 14px; width: 100%; padding: 16px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.bd-main { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 14px; width: 100%; padding: 16px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .bd-main:hover .bd-dest { text-decoration: underline; }
 .bd-t { display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
 .bd-t b { font: 800 17px/24px var(--font); }
 .bd-t b.struck { text-decoration: line-through; color: var(--md-on-surface-variant); }
-.bd-t em { font: 500 17px/24px var(--font); font-style: normal; }
+.bd-t em { font: 500 17px/24px var(--font); font-style: normal; white-space: nowrap; }
+.bd-t em.word { font-size: 14px; font-weight: 700; }
 .bd-t em.ok { color: var(--ok, #408335); } .bd-t em.warn { color: var(--warn); } .bd-t em.late, .bd-t em.bad { color: var(--late); }
 .bd-mid { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bd-top { display: flex; align-items: center; gap: 12px; min-height: 24px; }

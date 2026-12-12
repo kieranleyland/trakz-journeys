@@ -82,7 +82,7 @@ const tubeLeg = (from, to, t, depW) => ({ kind: 'tube', from, to, t, depW, arrW:
  * Journeys that cross London by Tube (or on foot) between two rail stations.
  * xs: Map X -> calls at X (rail stations to get off at; X === fromCrs means start with the Tube).
  * ys: Map Y -> calls at Y (rail stations to get on at; Y === toCrs means finish with the Tube).
- * transfer(X, Y) -> { mins, steps } or null; running(wallMs) -> whether the Tube runs then.
+ * transfer(X, Y, wallMs) -> { mins, steps } or null (wallMs: when the Tube leg starts, for lines that don't run then); running(wallMs) -> whether the Tube runs then.
  */
 export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, running, start, end, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
   const buffer = Math.max(0, minChange - MIN_CHANGE_MS); // transfer times already include getting to the platform
@@ -112,9 +112,9 @@ export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, runn
       // Start with the Tube from the origin to Y, then a train to the destination
       for (const y of ys.keys()) {
         if (y === fromCrs || y === toCrs) continue;
-        const t = transfer(fromCrs, y);
-        if (!t) continue;
         for (const o of onward.get(y) || []) {
+          const t = transfer(fromCrs, y, o.depW - 3_600_000);
+          if (!t) continue;
           const leave = o.depW - t.mins * 60_000 - buffer;
           if (leave < start || leave > end || !running(leave)) continue;
           out.push(journey([tubeLeg(fromCrs, y, t, leave), { from: y, to: toCrs, dep: o, arr: inbound.get(o.key) }]));
@@ -129,7 +129,7 @@ export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, runn
       if (!running(a.arrW)) continue;
       for (const y of ys.keys()) {
         if (y === x || y === fromCrs) continue;
-        const t = transfer(x, y);
+        const t = transfer(x, y, a.arrW);
         if (!t) continue;
         const first = { from: fromCrs, to: x, dep, arr: a };
         if (y === toCrs) { out.push(journey([first, tubeLeg(x, toCrs, t, a.arrW)])); continue; }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { makeTube, tubeRunning } from '../public/js/tube.js';
+import { makeTube, tubeRunning, closedLines } from '../public/js/tube.js';
 import { tubeJourneys, bestJourneys } from '../public/js/plan.js';
 
 const net = JSON.parse(fs.readFileSync(new URL('../public/tube/network.json', import.meta.url)));
@@ -53,4 +53,16 @@ test('finishing by Tube, and none at night', () => {
   assert.equal(js.length, 1);
   assert.equal(js[0].legs[1].kind, 'tube');
   assert.equal(js[0].arrW, D + 9 * 60 * M + tube.transfer('KGX', 'WAT').mins * M);
+});
+
+test('Waterloo & City is not used when it does not run', () => {
+  const sat = Date.parse('2026-12-12T12:00:00Z'); // a Saturday
+  const mon = Date.parse('2026-12-14T12:00:00Z');
+  const wc = (w, status, now) => tube.transfer('WAT', 'MOG', tube.linesFor(closedLines(w, status, now))).steps.some((s) => s.name === 'Waterloo & City line');
+  assert.equal(wc(mon), true);
+  assert.equal(wc(sat), false);
+  // Live status only counts for the next few hours
+  const shut = new Map([['waterloo-city', { id: 'waterloo-city', sev: 20 }]]);
+  assert.equal(wc(mon, shut, mon - 3_600_000), false);
+  assert.equal(wc(mon, shut, mon - 86_400_000), true);
 });

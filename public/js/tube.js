@@ -33,7 +33,7 @@ export function makeTube(net) {
   const cache = new Map();
 
   /** Quickest Tube route between two Tube stations: { mins, steps: [{line, from, to, stops, mins}] }. */
-  function ride(from, to) {
+  function ride(from, to, closed = NONE) {
     const s = nameIdx.get(from); const g = nameIdx.get(to);
     if (s === undefined || g === undefined) return null;
     // Dijkstra over (station, line); line null = not on a train yet
@@ -50,6 +50,7 @@ export function makeTube(net) {
       if (d > best.get(key(i, l))) continue;
       if (i === g && l !== null) { end = [i, l, d]; break; }
       for (const [j, l2, t] of adj[i]) {
+        if (closed.has(l2)) continue;
         const board = l === null ? (l2 === 'walk' ? 0 : WAIT) : l === l2 ? 0 : l2 === 'walk' || l === 'walk' ? (l === 'walk' ? WAIT : 1) : CHANGE;
         const nd = d + board + t;
         const k2 = key(j, l2);
@@ -84,8 +85,9 @@ export function makeTube(net) {
    * { kind: 'tube', line, name, colour, from, to, stops, mins } or { kind: 'walk', from, to, mins }.
    * mins includes walking to and from the platforms and waiting. null if there is no Tube link.
    */
-  function transfer(a, b) {
-    const k = `${a}>${b}`;
+  function transfer(a, b, closed) {
+    if (!(closed instanceof Set)) closed = NONE;
+    const k = `${a}>${b}>${[...closed].sort().join(',')}`;
     if (cache.has(k)) return cache.get(k);
     let out = null;
     const A = RAIL_TUBE[a]; const B = RAIL_TUBE[b];
@@ -93,7 +95,7 @@ export function makeTube(net) {
       const extra = A[1] + B[1];
       if (A[0] === B[0]) out = { mins: Math.max(5, extra + 3), steps: [{ kind: 'walk', from: a, to: b, mins: Math.max(5, extra + 3) }] };
       else {
-        const r = ride(A[0], B[0]);
+        const r = ride(A[0], B[0], closed);
         const tube = r && {
           mins: r.mins + 2 * STATION + extra,
           steps: r.steps.map((s) => (s.line === 'walk' ? { kind: 'walk', from: s.from, to: s.to, mins: s.mins }
@@ -108,7 +110,32 @@ export function makeTube(net) {
     cache.set(k, out);
     return out;
   }
-  return { transfer, ride };
+  /** Network line keys whose TfL id is in `ids` (e.g. 'waterloo-city'). */
+  const linesFor = (ids) => new Set(Object.entries(net.lines).filter(([, v]) => ids.has(lineId(v.n))).map(([k]) => k));
+  return { transfer, ride, linesFor };
+}
+
+const NONE = new Set();
+const lineId = (name) => (/docklands|^dlr/i.test(name) ? 'dlr'
+  : String(name || '').toLowerCase().replace(/ line$/, '').replace(/\s*&\s*/g, '-').replace(/\s+/g, '-'));
+
+/** TfL lines that don't run every day (TfL's published service pattern): id -> days running (0 = Sunday). */
+const DAYS = { 'waterloo-city': [1, 2, 3, 4, 5] };
+/** TfL status severities meaning a whole line has no trains (Closed, Suspended, Not Running, Service Closed). */
+const SHUT = new Set([1, 2, 16, 20]);
+
+/**
+ * TfL line ids with no trains at wall time w: lines that don't run that day, plus (for the next
+ * few hours only) lines TfL's live status reports as closed or suspended.
+ */
+export function closedLines(w, status, nowW) {
+  // Early-morning times (before 03:00) belong to the previous day's service
+  const day = new Date(w - 3 * 3_600_000).getUTCDay();
+  const out = new Set(Object.entries(DAYS).filter(([, d]) => !d.includes(day)).map(([id]) => id));
+  if (status && nowW != null && w >= nowW - 3_600_000 && w <= nowW + 3 * 3_600_000) {
+    for (const [id, l] of status) if (SHUT.has(l.sev)) out.add(id);
+  }
+  return out;
 }
 
 /** Is the Tube running at this wall time? (about 05:30 to 00:30; Night Tube not included) */
