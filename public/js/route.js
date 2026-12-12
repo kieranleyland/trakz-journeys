@@ -127,7 +127,7 @@ async function search(fit = false) {
   if (!from || !to || from === to) { render(); return; }
   remember();
   const hash = `#route/${encodeURIComponent(from)}/${encodeURIComponent(to)}`;
-  if (location.hash !== hash) history.replaceState(state.view, '', hash);
+  if (location.hash !== hash && route.page !== 'board') history.replaceState(state.view, '', hash);
   const a = state.stationByCrs.get(from);
   const b = state.stationByCrs.get(to);
   route.loading = true;
@@ -472,7 +472,7 @@ const chip = (l) => (l.kind === 'tube'
 const LONG_DISTANCE = new Set(['VT', 'GR', 'XC', 'HT', 'GC', 'LD', 'CS', 'ES', 'TP']);
 // London Overground, the Elizabeth line, Merseyrail and the Tyne & Wear Metro keep their own colours
 const METRO_RAIL = { XR: 'xr', LO: 'lo', ME: 'me', TW: 'tw' };
-const trainCat = (d) => (d.flags?.includes('B') ? 'rep'
+export const trainCat = (d) => (d.flags?.includes('B') ? 'rep'
   : METRO_RAIL[d.atoc] ? METRO_RAIL[d.atoc]
     : LONG_DISTANCE.has(d.atoc) || (d.hc?.[0] === '1' && ['GW', 'EM', 'SR', 'AW', 'CH'].includes(d.atoc)) ? 'ld' : 'reg');
 const chipTrain = (l) => `<span class="tchip cat-${trainCat(l.dep)} ${l.dep.flags?.includes('B') ? 'bus' : ''}" title="${esc(operatorName(l.dep.atoc))}"><i>${esc(l.dep.atoc || '')}</i>${esc(l.dep.hc || '')}</span>`;
@@ -506,7 +506,7 @@ function riskText(j) {
 }
 
 // ---------- Occupancy ----------
-const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
+export const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
 const OCC = ['', 'Low occupancy expected', 'High occupancy expected', 'Very high occupancy expected'];
 const SHORT_FORMED = /short[- ]formed|reduced (from \d+ )?to \d+ coaches|fewer (coaches|carriages)|only \d+ (coaches|carriages)|shorter than (planned|normal|usual)/i;
 
@@ -760,7 +760,7 @@ const lineLabel = (x) => (x.line ? (/line$|^DLR$|^dlr$/i.test(x.line) || x.lineI
 const isLocal = (l) => l.kind === 'tube' && l.t.local;
 const dateLong = (w) => new Date(w).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const durShort = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m}min`; };
-const ICON = {
+export const ICON = {
   train: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 11h14M9 21l1.5-4M15 21l-1.5-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></svg>',
   bus: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 21v-3M17 21v-3"/></svg>',
   tram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="13" rx="3"/><path d="M6 13h12M9 3h6M12 3v3M9 22l1-3M15 22l-1-3"/></svg>',
@@ -783,7 +783,7 @@ function dbStop(crs, time, plat, { changed = false, last = false, first = false 
   return `<div class="db-stop ${first ? 'first' : ''} ${last ? 'last' : ''}">
     <div class="db-tc">${time}</div>
     <div class="db-dot" aria-hidden="true">${last ? ICON.pin : '<i></i>'}</div>
-    <a class="db-name" href="${TRAKZ}/#station/${esc(crs)}" target="_blank" rel="noopener">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span></a>
+    <a class="db-name" href="#board/${esc(crs)}">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span></a>
     ${plat ? `<span class="db-pl ${changed ? 'changed' : ''}">Pl. ${esc(plat)}</span>` : ''}
   </div>`;
 }
@@ -1175,7 +1175,7 @@ window.matchMedia('(min-width: 1000px)').addEventListener('change', () => render
 
 function render() {
   const el = route.el;
-  if (!el) return;
+  if (!el || route.page === 'board') return;
   const j = route.detail && (route.rows.find((x) => tripKey(x) === route.detail) || savedTrips().find((t) => t.key === route.detail));
   if (j) {
     const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
@@ -1264,7 +1264,7 @@ function suggBox() {
 }
 
 /** A field that suggests rail stations at once, and metro, tram and bus stops after a short pause. */
-function suggest(inp, pick) {
+export function suggest(inp, pick, { railOnly = false } = {}) {
   const box = suggBox();
   let items = [];
   let active = -1;
@@ -1308,7 +1308,7 @@ function suggest(inp, pick) {
     clearTimeout(timer);
     items = matchStations(q, 6);
     active = items.length ? 0 : -1;
-    if (q.length < 3) { draw(false); return; }
+    if (q.length < 3 || railOnly) { draw(false); return; }
     draw(true);
     timer = setTimeout(async () => {
       const stops = await matchStops(q);
@@ -1341,7 +1341,7 @@ function suggest(inp, pick) {
     const st = findStation(inp.value);
     if (inp.dataset.end === 'via' && !inp.value.trim()) { pick(null); return; }
     if (st && st.n.toLowerCase() === inp.value.trim().toLowerCase()) pick(st.c);
-    else inp.value = state.stationByCrs.get(route[inp.dataset.end])?.n || '';
+    else inp.value = state.stationByCrs.get(route[inp.dataset.end])?.n || inp.defaultValue || '';
   });
 }
 

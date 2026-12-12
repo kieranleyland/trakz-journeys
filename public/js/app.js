@@ -3,6 +3,7 @@ import { isStop, ensurePlace } from './places.js';
 import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
 import { openRoute, setPage } from './route.js';
+import { openBoard, closeBoard } from './board.js';
 import { applyDesign, currentDesign, openDesigns, setMode } from './designs.js';
 
 applyDesign(currentDesign().id);
@@ -41,8 +42,15 @@ function show() {
     if (isStop(code)) return ensurePlace(code) ? code : undefined;
     return state.stationByCrs.has(code.toUpperCase()) ? code.toUpperCase() : undefined;
   };
-  const page = kind === 'trips' ? 'trips' : 'search';
+  const page = kind === 'trips' ? 'trips' : kind === 'board' ? 'board' : 'search';
   document.querySelectorAll('.db-tabbar [data-page]').forEach((x) => x.classList.toggle('on', x.dataset.page === page));
+  if (page === 'board') {
+    setPage('board');
+    if (!opened) { openRoute(body, {}); opened = true; }
+    openBoard(body, (a || '').toUpperCase() || null, b);
+    return;
+  }
+  closeBoard();
   if (!opened || (kind === 'route' && a)) { openRoute(body, kind === 'route' ? { from: ok(a), to: ok(b) } : {}); opened = true; }
   setPage(page);
 }
