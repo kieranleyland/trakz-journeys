@@ -104,7 +104,13 @@ async function ensureMap() {
       map.setStyle(STYLES.fallback);
     }
   });
-  ready = new Promise((res) => map.once('load', () => res()));
+  ready = new Promise((res) => map.once('load', () => {
+    // Credits start folded (the i button opens them) so they don't cover the train card
+    const at = wrap.querySelector('.maplibregl-ctrl-attrib');
+    at?.classList.remove('maplibregl-compact-show');
+    at?.removeAttribute('open');
+    res();
+  }));
   return ready;
 }
 
