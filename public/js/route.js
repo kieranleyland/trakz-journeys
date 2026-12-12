@@ -17,7 +17,7 @@ ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el &
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false,
-  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(),
+  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
 const H = 3_600_000;
@@ -55,6 +55,7 @@ export function openRoute(el, { from, to } = {}) {
   route.detail = null;
   route.earlier = 0;
   route.later = 0;
+  if (from || to) route.showResults = true;
   search(true);
 }
 
@@ -409,7 +410,14 @@ const chip = (l) => (l.kind === 'tube'
     ? `<span class="tchip tube" title="Tube, about ${l.t.mins} min">${tubeSteps(l).map((x) => `<i style="--c:${esc(x.colour)}"></i>${esc(shortLine(x.name))}`).join(' ')}</span>`
     : `<span class="tchip walk" title="Walk">Walk ${l.t.mins} min</span>`)
   : chipTrain(l));
-const chipTrain = (l) => `<span class="tchip ${l.dep.flags?.includes('B') ? 'bus' : ''}" title="${esc(operatorName(l.dep.atoc))}"><i>${esc(l.dep.atoc || '')}</i>${esc(l.dep.hc || '')}</span>`;
+// Train colours by kind of service, like travel-planner apps: long distance, regional, metro-style
+// (Elizabeth line, Overground, Merseyrail) and rail replacement buses
+const LONG_DISTANCE = new Set(['VT', 'GR', 'XC', 'HT', 'GC', 'LD', 'CS', 'ES', 'TP']);
+const METRO_RAIL = new Set(['XR', 'LO', 'ME']);
+const trainCat = (d) => (d.flags?.includes('B') ? 'rep'
+  : METRO_RAIL.has(d.atoc) ? 'sb'
+    : LONG_DISTANCE.has(d.atoc) || (d.hc?.[0] === '1' && ['GW', 'EM', 'SR', 'AW', 'CH'].includes(d.atoc)) ? 'ld' : 'reg');
+const chipTrain = (l) => `<span class="tchip cat-${trainCat(l.dep)} ${l.dep.flags?.includes('B') ? 'bus' : ''}" title="${esc(operatorName(l.dep.atoc))}"><i>${esc(l.dep.atoc || '')}</i>${esc(l.dep.hc || '')}</span>`;
 
 /** "Change at X (12 min)" / "Victoria line X → Y" between the legs of a journey. */
 function viaText(j) {
@@ -473,6 +481,17 @@ const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
 const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}.`;
 
+/** Badges for one leg, as in the connections overview: trains by kind, Tube / bus / tram lines in their colours, walks as a figure. */
+function legBadges(l) {
+  if (l.kind !== 'tube') {
+    const bus = l.dep.flags?.includes('B');
+    const mins = Math.max(1, Math.round((l.arr.arrW - l.dep.depW) / 60_000));
+    return `<span class="cx-b cat-${trainCat(l.dep)}" style="flex-grow:${mins}" title="${esc(operatorName(l.dep.atoc))}">${bus ? ICON.bus : ''}${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</span>`;
+  }
+  return linkSegs(l).segs.map((x) => (x.walk ? `<span class="cx-walk" title="Walk ${x.mins} min">${ICON.walk}</span>`
+    : `<span class="cx-b line" style="${x.colour ? `background:${esc(x.colour)};color:${inkOn(x.colour)}` : ''}">${x.est ? ICON.bus : ''}${esc(x.est ? 'Bus/tram' : x.label.replace(/^(Bus|Tram|Metro|Coach) /, ''))}</span>`)).join('');
+}
+
 function connCard(j, i, now) {
   const first = j.legs[0];
   const last = j.legs.at(-1);
@@ -480,41 +499,25 @@ function connCard(j, i, now) {
   const lN = legLive(last);
   const lives = j.legs.map(legLive);
   const cancelled = lives.some((l) => l.x);
-  const total = Math.max(1, j.arrW - j.depW);
-  const bar = j.legs.map((l) => {
-    const d0 = l.kind === 'tube' ? l.depW : l.dep.depW;
-    const d1 = l.kind === 'tube' ? l.arrW : l.arr.arrW;
-    const left = ((d0 - j.depW) / total) * 100;
-    const width = Math.max(4, ((d1 - d0) / total) * 100);
-    if (l.kind === 'tube' && l.t.local) return `<span class="seg-leg ${l.t.walk ? 'walk' : 'local'}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%">${l.t.walk ? '' : 'Bus'}</span>`;
-    if (l.kind === 'tube') {
-      const c = tubeSteps(l)[0]?.colour;
-      return `<span class="seg-leg ${c ? 'tube' : 'walk'}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;${c ? `--c:${esc(c)}` : ''}">${c ? 'Tube' : ''}</span>`;
-    }
-    return `<span class="seg-leg ${l.dep.flags?.includes('B') ? 'bus' : ''}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%">${esc(l.dep.atoc || '')}</span>`;
-  }).join('');
   const lineIssue = j.legs.filter((l) => l.kind === 'tube').flatMap(tubeSteps).map((x) => route.tflStatus.get(tflLineId(x.name)))
     .find((x) => x && x.sev !== 10);
   const warn = cancelled ? 'Cancelled: part of this journey is not running.' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
   const reason = lives.find((l) => l.reason && (l.x || l.delayed || (l.dep ?? 0) >= 5))?.reason || '';
   const past = j.depW < now - 60_000 && !l0.done && !l0.known;
   const busy = busiest(j);
+  const rt = (w, late, known, x) => (x ? '<em class="bad">Cancelled</em>' : known && late !== null ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(w + late * 60_000)}</em>` : '');
+  const depRt = rt(j.depW, l0.dep, l0.known, l0.x);
+  const arrRt = rt(j.arrW, lN.arr, lN.arr !== null, lN.x && !l0.x);
+  const n = j.changes;
   return `
-    <li class="conn ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
-      <div class="conn-top">
-        ${timeHtml(j.depW, l0.dep, l0.known, l0.x)}
-        <span class="conn-arrow" aria-hidden="true">→</span>
-        ${timeHtml(j.arrW, lN.arr, lN.arr !== null || lN.x, lN.x && !l0.x)}
-        <span class="conn-dur">${durText(j.arrW - j.depW)}</span>
-      </div>
-      <div class="conn-bar" aria-hidden="true">${bar}</div>
-      <div class="conn-meta">
-        <span class="conn-ch">${changesText(j.changes)}</span>
-        <span class="chips">${j.legs.map(chip).join('<span class="chev">›</span>')}</span>
+    <li class="conn cx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
+      <div class="cx-top">
+        <span class="cx-t"><b class="${l0.x ? 'struck' : ''}">${fmtWall(j.depW)}</b>${depRt}</span><span class="cx-dash">-</span><span class="cx-t"><b class="${lN.x ? 'struck' : ''}">${fmtWall(j.arrW)}</b>${arrRt}</span>
+        <span class="cx-meta">| ${durShort(j.arrW - j.depW)} | ${n === 0 ? 'direct' : `${n} transfer${n === 1 ? '' : 's'}`}</span>
         ${busy ? occIcons(busy) : ''}
-        ${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}
       </div>
-      ${j.legs.length > 1 ? `<div class="conn-via">${esc(viaText(j))}</div>` : ''}
+      <div class="cx-legs">${j.legs.map(legBadges).join('')}</div>
+      <div class="cx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
       ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
     </li>`;
 }
@@ -570,6 +573,46 @@ function formHtml() {
     </div>`;
 }
 
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
+const favRoutes = () => storage.get('trakz.favRoutes', []).filter((r) => state.stationByCrs.has(r.from) && state.stationByCrs.has(r.to));
+
+/** The search, folded into a card above the connections: From / To, date and time, options. */
+function summaryHtml() {
+  const a = state.stationByCrs.get(route.from);
+  const b = state.stationByCrs.get(route.to);
+  const v = state.stationByCrs.get(route.via);
+  const c = route.at ?? wallNow();
+  const cDate = wallDate(c);
+  const o = route.opts;
+  const max = route.maxDate || wallDate(wallNow() + 6 * 86_400_000);
+  return `<div class="cx-sum">
+    <div class="cx-fields">
+      <label class="cx-field">${stationInput('from', a, 'From')}</label>
+      ${route.showVia || v ? `<label class="cx-field via">${stationInput('via', v, 'Via')}<button type="button" class="jp-x" data-act="no-via" aria-label="Remove via">×</button></label>` : ''}
+      <label class="cx-field">${stationInput('to', b, 'To')}</label>
+      <button type="button" class="cx-swap" data-act="swap" aria-label="Swap From and To"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 20V4M3 16l4 4 4-4M17 4v16M13 8l4-4 4 4"/></svg></button>
+    </div>
+    <div class="cx-when">
+      <label class="jp-date cx-date"><span>${new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' })}</span><input type="date" data-act="day" aria-label="Date" value="${cDate}" min="${wallDate(wallNow())}" max="${max}"></label>
+      <input type="time" data-act="time" value="${fmtWall(c)}" aria-label="Time (UK)">
+      <div class="jp-seg" role="group" aria-label="Departure or arrival time">
+        <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
+        <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
+      </div>
+    </div>
+  </div>
+  <div class="cx-chips">
+    <button type="button" class="cx-chip ${o.direct || o.minChange !== 5 ? 'on' : ''}" data-act="opts" aria-expanded="${route.showOpts}">Options${(o.direct ? 1 : 0) + (o.minChange !== 5 ? 1 : 0) ? ` (${(o.direct ? 1 : 0) + (o.minChange !== 5 ? 1 : 0)})` : ''}</button>
+    ${route.showVia || v ? '' : '<button type="button" class="cx-chip" data-act="add-via">+ Via</button>'}
+    <label class="cx-chip ${o.direct ? 'on' : ''}"><input type="checkbox" data-opt="direct" ${o.direct ? 'checked' : ''}> Direct only</label>
+  </div>
+  <div class="jp-opts cx-opts" ${route.showOpts ? '' : 'hidden'}>
+    <label class="jp-optsel">Minimum time to change
+      <select data-opt="minChange">${[5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === o.minChange ? 'selected' : ''}>${m} min${m === 5 ? ' (normal)' : ''}</option>`).join('')}</select>
+    </label>
+  </div>`;
+}
+
 function startHtml() {
   const recent = storage.get('trakz.recentRoutes', []).filter((r) => state.stationByCrs.has(r.from) && state.stationByCrs.has(r.to));
   const trips = savedTrips();
@@ -580,6 +623,8 @@ function startHtml() {
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
         <small>${dayLabel(wallDate(t.depW))} · ${changesText(t.legs.length - 1)}${t.depW < now && t.arrW > now ? ' · <b class="ok">travelling now</b>' : ''}</small>
       </button></li>`).join('')}</ul>` : ''}
+    ${favRoutes().length ? `<h3 class="jp-h">Favourites</h3><ul class="jp-recent">${favRoutes().map((r, i) => `
+      <li><button data-fav="${i}"><span>${esc(name(r.from))}</span><span class="arr">→</span><span>${esc(name(r.to))}</span>${r.via ? `<small>via ${esc(name(r.via))}</small>` : ''}</button></li>`).join('')}</ul>` : ''}
     ${recent.length ? `<h3 class="jp-h">Recent searches</h3><ul class="jp-recent">${recent.map((r, i) => `
       <li><button data-recent="${i}"><span>${esc(name(r.from))}</span><span class="arr">→</span><span>${esc(name(r.to))}</span>${r.via ? `<small>via ${esc(name(r.via))}</small>` : ''}</button></li>`).join('')}</ul>` : ''}
     ${!trips.length && !recent.length ? '<p class="jp-empty">Choose where you are leaving from and where you are going.</p>' : ''}`;
@@ -618,15 +663,16 @@ function listHtml() {
   let items = '';
   route.rows.forEach((j, i) => {
     const d = wallDate(j.depW);
-    if (d !== day) { day = d; items += `<li class="jp-day">${dayLabel(d)}${dayLabel(d).length < 10 ? `, ${new Date(dateWallMs(d)).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' })}` : ''}</li>`; }
+    if (d !== day) { if (day !== null) items += `<li class="jp-day">${new Date(dateWallMs(d)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</li>`; day = d; }
     items += connCard(j, i, now);
   });
-  const what = route.via ? `via ${esc(name(route.via))}` : '';
+  const first = route.rows[0] ? wallDate(route.rows[0].depW) : wallDate(route.at ?? wallNow());
+  const long = new Date(dateWallMs(first)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   return `
-    <div class="jp-summary"><b>${esc(a.n)} → ${esc(b.n)}</b>${what ? ` <span>${what}</span>` : ''}${route.finding ? ' <span class="finding">looking for changes…</span>' : ''}</div>
-    <button class="jp-more" data-more="earlier">Earlier connections</button>
-    <ul class="jp-list">${items || `<li class="jp-empty">${route.finding ? 'No direct trains. Looking for journeys with a change…' : `No connections ${route.mode === 'dep' ? 'leaving' : 'arriving'} in this time range${route.opts.direct ? ' (direct only)' : ''}.`}</li>`}</ul>
-    <button class="jp-more" data-more="later">Later connections</button>`;
+    <div class="cx-dateline"><span>${long}</span><button type="button" class="cx-btn ${route.at === null ? 'on' : ''}" data-act="now">Now</button><button type="button" class="cx-btn" data-more="earlier">Earlier</button></div>
+    ${route.finding ? '<p class="cx-finding">Looking for connections with changes…</p>' : ''}
+    <ul class="jp-list cx-list">${items || `<li class="jp-empty">${route.finding ? 'No direct trains. Looking for journeys with a change…' : `No connections ${route.mode === 'dep' ? 'leaving' : 'arriving'} in this time range${route.opts.direct ? ' (direct only)' : ''}.`}</li>`}</ul>
+    <button class="jp-more" data-more="later">Later</button>`;
 }
 
 /** Saved journeys ("Your journeys"), dropping ones that finished over an hour ago. */
@@ -645,29 +691,6 @@ const plain = (j) => ({
 
 const cleanStop = (n) => String(n || '').replace(/ (Underground|DLR|Rail|Elizabeth line) Station$/i, '').replace(/ Station$/i, '');
 const lineLabel = (x) => (x.line ? (/line$|^DLR$|^dlr$/i.test(x.line) || x.lineId === 'dlr' ? x.line : `${x.line} line`) : x.mode);
-
-/** The TfL part of a Tube leg: TfL's own route, line status, the next trains, and whether the next train is still reachable. */
-function tfl(l, tf, nextRail) {
-  const out = { head: '', extra: '', steps: '' };
-  if (!tf?.j) return out;
-  const tj = tf.j;
-  out.head = `Live from TfL: ${fmtWall(tj.dep)} → ${fmtWall(tj.arr)}, ${tj.dur} min including walking`;
-  out.steps = tj.legs.map((x) => (x.mode === 'walking'
-    ? `<li><span class="line-pill walk">Walk</span><span>${esc(x.summary || 'Walk')}<small>${x.dur} min</small></span></li>`
-    : `<li><span class="line-pill" style="--c:${esc(x.colour || '#555')}">${esc(lineLabel(x))}</span><span>${esc(cleanStop(x.from?.name))} → ${esc(cleanStop(x.to?.name))}<small>${fmtWall(x.dep)}–${fmtWall(x.arr)} · ${x.stops} stop${x.stops === 1 ? '' : 's'} · ${x.dur} min${x.dirs?.[0] ? ` · towards ${esc(cleanStop(x.dirs[0]))}` : ''}</small>${x.notes.map((n) => `<small class="tfl-note">${esc(n)}</small>`).join('')}</span></li>`)).join('');
-  let extra = ''; // line problems show on the ride itself
-  const first = tj.legs.find((x) => x.lineId && x.from?.id);
-  if (tf.next?.length && first) {
-    const mins = tf.next.map((a) => Math.max(0, Math.round(a.t / 60)));
-    extra += `<p class="tfl-next"><b>Next ${esc(lineLabel(first))} trains</b> at ${esc(cleanStop(first.from.name))}${tf.next[0].plat ? ` (${esc(tf.next[0].plat)})` : ''}: ${mins.map((m) => (m === 0 ? 'due' : `${m} min`)).join(', ')}</p>`;
-  }
-  if (nextRail) {
-    const spare = Math.round((nextRail.dep.depW - tj.arr) / 60_000);
-    if (spare < 2) extra += `<p class="conn-warn">TfL gets you to ${esc(name(l.to))} at ${fmtWall(tj.arr)}: ${spare < 0 ? 'too late for' : 'very tight for'} the ${fmtWall(nextRail.dep.depW)}.</p>`;
-  }
-  out.extra = extra;
-  return out;
-}
 
 // ---------- Connection details (laid out like a travel-planner app) ----------
 const isLocal = (l) => l.kind === 'tube' && l.t.local;
@@ -703,40 +726,6 @@ function dbStop(crs, time, plat, { changed = false, last = false, first = false 
 const modeIcon = (m) => (/TRAM|SUBWAY|METRO|LIGHT_RAIL/i.test(m) ? ICON.tram : /BUS|COACH/i.test(m) ? ICON.bus : /RAIL|TRAIN/i.test(m) ? ICON.train : ICON.walk);
 const modeName = (m) => (/TRAM|LIGHT_RAIL/i.test(m) ? 'Tram' : /SUBWAY|METRO/i.test(m) ? 'Metro' : /BUS/i.test(m) ? 'Bus' : /COACH/i.test(m) ? 'Coach' : /RAIL|TRAIN/i.test(m) ? 'Train' : 'Walk');
 const isoWall = (iso) => toWall(Date.parse(iso));
-
-/** Bus / tram link outside London: Transitous' options, or our estimate while they load. */
-function localHtml(l, lo, nextRail) {
-  const its = lo?.its || [];
-  const ready = l.depW;
-  const pick = its.find((it) => isoWall(it.dep) >= ready - 60_000) || its[0];
-  const kind = l.t.walk ? 'Walk' : 'Bus or tram';
-  let head = `${kind}: ${esc(name(l.from))} → ${esc(name(l.to))}`;
-  let sub = l.t.walk ? `About ${l.t.mins} min on foot (${l.t.km.toFixed(1)} km)` : `About ${l.t.mins} min including waiting (estimate)${lo ? (its.length ? '' : ', no live options found') : ', checking local buses and trams…'}`;
-  let steps = '';
-  let extra = '';
-  if (pick) {
-    const legs = pick.legs.filter((x) => x.mode !== 'WALK' || x.dur > 0);
-    const rides = legs.filter((x) => x.mode !== 'WALK');
-    head = `${rides.length ? rides.map((x) => `${modeName(x.mode)} ${esc(x.route || '')}`.trim()).join(', then ') : 'Walk'}: ${esc(name(l.from))} → ${esc(name(l.to))}`;
-    sub = `${fmtWall(isoWall(pick.dep))} → ${fmtWall(isoWall(pick.arr))}, ${pick.dur} min including walking${rides.some((x) => x.rt) ? ' · live' : ''}`;
-    steps = legs.map((x) => {
-      const from = x.from?.name === 'START' ? name(l.from) : x.from?.name;
-      const to = x.to?.name === 'END' ? name(l.to) : x.to?.name;
-      if (x.mode === 'WALK') return `<li><span class="db-mode walk">${ICON.walk}</span><span>Walk to ${esc(to || '')}<small>${x.dur} min</small></span></li>`;
-      const late = x.sdep ? Math.round((Date.parse(x.dep) - Date.parse(x.sdep)) / 60_000) : 0;
-      return `<li><span class="db-mode" style="${x.colour ? `--c:${esc(x.colour)}` : ''}">${modeIcon(x.mode)}<b>${esc(x.route || modeName(x.mode))}</b></span><span>${esc(from || '')} → ${esc(to || '')}<small>${fmtWall(isoWall(x.sdep || x.dep))}${x.rt ? ` <em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(isoWall(x.dep))}</em>` : ''} – ${fmtWall(isoWall(x.arr))}${x.head ? ` · towards ${esc(x.head)}` : ''}${x.agency ? ` · ${esc(x.agency)}` : ''}</small></span></li>`;
-    }).join('');
-    const others = its.filter((it) => it !== pick && isoWall(it.dep) >= ready - 60_000).slice(0, 3)
-      .map((it) => { const r = it.legs.find((x) => x.mode !== 'WALK'); return `${fmtWall(isoWall(it.dep))}${r ? ` (${modeName(r.mode)} ${esc(r.route || '')})` : ''}`; });
-    if (others.length) extra += `<p class="db-small">Later: ${others.join(', ')}</p>`;
-    if (nextRail) {
-      const spare = Math.round((nextRail.dep.depW - isoWall(pick.arr)) / 60_000);
-      if (spare < 2) extra += `<p class="db-warn">This gets you to ${esc(name(l.to))} at ${fmtWall(isoWall(pick.arr))}: ${spare < 0 ? 'too late for' : 'very tight for'} the ${fmtWall(nextRail.dep.depW)}.</p>`;
-    }
-    extra += '<p class="db-small">Bus and tram times: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> (open data)</p>';
-  }
-  return { head, sub, steps, extra };
-}
 
 // Tube, bus, tram and walking links, laid out stop by stop like the trains
 const TFL_MODE = { tube: 'SUBWAY', dlr: 'TRAM', tram: 'TRAM', bus: 'BUS', coach: 'COACH', overground: 'RAIL', 'elizabeth-line': 'RAIL', 'national-rail': 'RAIL', 'cable-car': 'TRAM', 'river-bus': 'BUS' };
@@ -805,6 +794,16 @@ function plainStop(label, time, plat, { last = false, first = false } = {}) {
 const band = (mins, icon, text, cls = '') => `<div class="db-transfer ${cls}"><div class="db-tc">${Math.max(0, Math.round(mins))}min</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${icon}</span>${text}</p></div></div>`;
 const walkText = (s) => (s.m ? `${s.m < 1000 ? `${Math.round(s.m / 10) * 10}m` : `${(s.m / 1000).toFixed(1)}km`} by foot (approx. ${Math.max(1, s.mins)}min)` : `Walk to ${esc(s.to)} (approx. ${Math.max(1, s.mins)}min)`);
 
+/** Stops in between, as rows on the timeline: times on the left, a ring on the line, the name. */
+function stopRows(list, colour) {
+  return list.map((x) => `<div class="db-istop">
+      <div class="db-tc">${x.arrW !== null && x.arrW !== undefined ? `<span>${fmtWall(x.arrW)}</span>` : ''}${x.depW !== null && x.depW !== undefined && x.depW !== x.arrW ? `<span>${fmtWall(x.depW)}</span>` : ''}</div>
+      <div class="db-iline" aria-hidden="true" style="${colour ? `--lc:${esc(colour)}` : ''}"><i></i></div>
+      <div class="db-iname">${esc(x.name)}</div>
+      ${x.plat ? `<span class="db-ipl">Pl. ${esc(x.plat)}</span>` : '<span></span>'}
+    </div>`).join('');
+}
+
 function rideHtml(s, key, last) {
   const open = route.stopsOpen.has(key);
   const c = s.colour || null;
@@ -825,9 +824,9 @@ function rideHtml(s, key, last) {
         ${s.est ? `<p class="db-small">${s.loading ? 'Checking local buses and trams…' : 'About'} ${Math.round((s.arrW - s.depW) / 60_000)} min including waiting (estimate)</p>` : ''}
         ${msgs.map((m) => `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(m)}</span></p>`).join('')}
         ${n !== null && n !== undefined ? `<button class="db-stops" data-stops="${key}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n > 1 ? `${n - 1} stop${n === 2 ? '' : 's'}` : 'No stops in between'}</button>` : ''}
-        ${open ? `<ol class="db-mini">${(s.via || []).slice(0, Math.max(0, (n || 1) - 1)).map(([nm, at]) => `<li><span>${at ? fmtWall(at) : ''}</span>${esc(nm)}</li>`).join('') || '<li>No list of stops for this one</li>'}</ol>` : ''}
       </div>
     </div>
+    ${open ? stopRows((s.via || []).slice(0, Math.max(0, (n || 1) - 1)).map(([nm, at]) => ({ name: nm, arrW: at, depW: null })), c) : ''}
     ${plainStop(s.to, dbTime(s.arrW, s.arrLate ?? null, s.arrLate !== null && s.arrLate !== undefined, false), '', { last })}
   </section>`;
 }
@@ -837,8 +836,7 @@ function linkLegHtml(j, k) {
   const l = j.legs[k];
   const prev = j.legs[k - 1];
   const next = j.legs[k + 1];
-  const nextRail = j.legs.slice(k + 1).find((x) => x.kind !== 'tube');
-  const { segs, tf, lo } = linkSegs(l);
+  const { segs } = linkSegs(l);
   const out = [];
   if (k === 0 && segs[0]?.walk) out.push(`<section class="db-leg plain">${dbStop(l.from, dbTime(l.depW, 0, false, false), '', { first: true })}</section>`);
   let prevArr = prev ? (prev.arr?.arrW ?? prev.arrW) : null;
@@ -857,11 +855,6 @@ function linkLegHtml(j, k) {
   const lastSeg = segs.at(-1);
   if (lastSeg && !lastSeg.walk && next) out.push(band(((next.dep?.depW ?? next.depW) - lastSeg.arrW) / 60_000, ICON.transfer, 'Transfer'));
   if (k === j.legs.length - 1 && lastSeg?.walk) out.push(`<section class="db-leg plain">${dbStop(l.to, dbTime(l.arrW, 0, false, false), '', { last: true })}</section>`);
-  // Line status, next trains, spare time and credits under the link
-  let extra = '';
-  if (isLocal(l)) extra = localHtml(l, lo, nextRail).extra;
-  else extra = tfl(l, tf, nextRail).extra;
-  if (extra) out.push(`<div class="db-linknote">${extra}</div>`);
   return out.join('');
 }
 
@@ -885,16 +878,17 @@ function railHtml(j, k, lv) {
       <div class="db-tc db-dur">${durShort(l.arr.arrW - l.dep.depW).replace(' ', '<br>')}</div>
       <div class="db-line ${bus ? 'bus' : ''}" aria-hidden="true"></div>
       <div class="db-body">
-        <span class="db-badge">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b></span>
+        <span class="db-badge cat-${trainCat(l.dep)}">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(operatorName(l.dep.atoc))}${bus ? ' · rail replacement bus' : ''}</p>
         ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
         <button class="db-stops" data-stops="${k}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops in between'}</button>
-        ${open ? (svc ? `<ol class="db-mini">${stops.map((x) => `<li><span>${fmtWall(x.depW ?? x.arrW)}</span>${esc(x.name)}</li>`).join('') || '<li>Runs without stopping</li>'}</ol>` : '<p class="db-small">Loading stops…</p>') : ''}
+        ${open && !svc ? '<p class="db-small">Loading stops…</p>' : ''}
       </div>
     </div>
+    ${open && svc ? stopRows(stops) : ''}
     ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: k === j.legs.length - 1 })}
   </section>`;
 }
@@ -1144,7 +1138,13 @@ function render() {
   parkMap();
   if (route.page === 'trips') {
     el.innerHTML = tripsHtml();
-    el.querySelectorAll('[data-trip]').forEach((b) => (b.onclick = () => {
+    el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
+    const r = favRoutes()[Number(b.dataset.fav)];
+    if (!r) return;
+    Object.assign(route, { from: r.from, to: r.to, via: r.via || null, showVia: !!r.via, showResults: true });
+    fresh();
+  }));
+  el.querySelectorAll('[data-trip]').forEach((b) => (b.onclick = () => {
       const t = savedTrips()[Number(b.dataset.trip)];
       if (!t) return;
       route.detail = t.key;
@@ -1155,10 +1155,31 @@ function render() {
     }));
     return;
   }
+  const ready = route.showResults && route.from && route.to && route.from !== route.to;
+  if (ready) {
+    const fav = favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
+    const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
+    el.innerHTML = `
+    <header class="db-head"><button class="db-iconbtn" data-act="back-search" aria-label="Back to search">${ICON.back}</button>
+      <div class="db-titles"><h2>Connections</h2><p>${route.loading ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p></div>
+      <button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button></header>
+    <div class="db-search cx-page"><div class="db-search-form">${summaryHtml()}</div>
+    <div class="db-search-results"><div class="jp-results">${listHtml()}</div></div></div>`;
+    wire(el);
+    el.querySelector('[data-act="back-search"]').onclick = () => { route.showResults = false; render(); window.scrollTo(0, 0); };
+    el.querySelector('[data-act="fav"]').onclick = () => {
+      const all = favRoutes();
+      const k = (r) => `${r.from}|${r.to}|${r.via || ''}`;
+      const me = { from: route.from, to: route.to, via: route.via || null };
+      storage.set('trakz.favRoutes', fav ? all.filter((r) => k(r) !== k(me)) : [me, ...all].slice(0, 12));
+      render();
+    };
+    return;
+  }
   el.innerHTML = `
     <header class="db-head"><div class="db-titles"><h2>${wide() ? 'Plan a journey' : 'Trakz <span class="brand-sub">Journeys</span>'}</h2><p>Trains, Tube, buses and trams across Great Britain</p></div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     <div class="db-search"><div class="db-search-form">${formHtml()}</div>
-    <div class="db-search-results"><div class="jp-results">${listHtml()}</div>
+    <div class="db-search-results"><div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Direct trains, journeys with up to two changes, Tube links across London and bus or tram links between stations in other towns and cities. Times are UK time.</p></div></div>`;
   wire(el);
 }
@@ -1181,11 +1202,11 @@ function wire(el) {
       fresh();
     };
   });
-  el.querySelector('[data-act="swap"]').onclick = () => { [route.from, route.to] = [route.to, route.from]; fresh(); };
+  el.querySelector('[data-act="swap"]')?.addEventListener('click', () => { [route.from, route.to] = [route.to, route.from]; fresh(); });
   el.querySelector('[data-act="add-via"]')?.addEventListener('click', () => { route.showVia = true; render(); el.querySelector('input[data-end="via"]')?.focus(); });
   el.querySelector('[data-act="no-via"]')?.addEventListener('click', (e) => { e.preventDefault(); route.showVia = false; const had = route.via; route.via = null; if (had) fresh(); else render(); });
   el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { if (route.mode !== b.dataset.mode) { route.mode = b.dataset.mode; fresh(); } }));
-  el.querySelector('[data-act="now"]').onclick = () => { route.at = null; fresh(); };
+  el.querySelector('[data-act="now"]')?.addEventListener('click', () => { route.at = null; fresh(); });
   const day = el.querySelector('[data-act="day"]');
   const time = el.querySelector('[data-act="time"]');
   const setAt = () => {
@@ -1193,19 +1214,21 @@ function wire(el) {
     route.at = dateWallMs(day.value) + (h * 60 + m) * 60_000;
     fresh();
   };
+  if (day && time) {
   day.onchange = () => { if (day.value) setAt(); };
   // The label shows "Today" / "Sat 19 Dec"; tapping it opens the calendar
   day.closest('.jp-date')?.addEventListener('click', (e) => { if (e.target !== day) { e.preventDefault(); try { day.showPicker(); } catch { day.focus(); } } });
   time.onchange = setAt;
-  el.querySelector('[data-act="go"]').onclick = () => fresh();
-  el.querySelector('[data-act="opts"]').onclick = () => { route.showOpts = !route.showOpts; render(); };
-  el.querySelector('[data-opt="direct"]').onchange = (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); };
-  el.querySelector('[data-opt="minChange"]').onchange = (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); };
+  }
+  el.querySelector('[data-act="go"]')?.addEventListener('click', () => { route.showResults = true; fresh(); window.scrollTo(0, 0); });
+  el.querySelector('[data-act="opts"]')?.addEventListener('click', () => { route.showOpts = !route.showOpts; render(); });
+  el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
+  el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => { route[b.dataset.more] += 2; search(); }));
   el.querySelectorAll('[data-recent]').forEach((b) => (b.onclick = () => {
     const r = storage.get('trakz.recentRoutes', [])[Number(b.dataset.recent)];
     if (!r) return;
-    Object.assign(route, { from: r.from, to: r.to, via: r.via || null, showVia: !!r.via });
+    Object.assign(route, { from: r.from, to: r.to, via: r.via || null, showVia: !!r.via, showResults: true });
     fresh();
   }));
   el.querySelectorAll('[data-trip]').forEach((b) => (b.onclick = () => {
