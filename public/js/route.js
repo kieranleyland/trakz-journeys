@@ -460,16 +460,16 @@ function busyOf(l) {
     if (n) level = Math.min(3, Math.max(1, n));
   }
   const why = [];
-  if (lv.prevX) why.push(`the ${lv.prevX} to ${name(l.to)} is cancelled`);
+  if (lv.prevX) why.push(`the ${lv.prevX} from ${name(l.from)} to ${name(l.to)} is cancelled`);
   if ([sv.r, ...(sv.aa || [])].some((t) => SHORT_FORMED.test(t || ''))) why.push('it has fewer coaches than planned');
   if (why.length) level = Math.max(level || 0, why.length > 1 ? 3 : 2);
-  return level ? { level, pct, likely: why.length > 0, why } : null;
+  return level ? { level, pct, likely: why.length > 0, why, train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
 }
 
 /** Person icons, filled to the level (1 low, 2 high, 3 very high), as in travel-planner apps. */
 const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${OCC[b.level]}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
-const whyText = (b) => `Likely busy: ${b.why.join(' and ')}.`;
+const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}.`;
 
 function connCard(j, i, now) {
   const first = j.legs[0];
@@ -814,7 +814,8 @@ function rideHtml(s, key, last) {
   const c = s.colour || null;
   const ink = c ? inkOn(c) : null;
   const status = s.lineId ? route.tflStatus.get(s.lineId) : null;
-  const msgs = [...(status && status.sev !== 10 ? [`${status.name}: ${status.desc}`] : []), ...(s.notes || []).slice(0, 1)];
+  const clip = (t) => (t.length > 150 ? `${t.slice(0, 147).replace(/\s+\S*$/, '')}…` : t);
+  const msgs = [...(status && status.sev !== 10 ? [`${status.name}: ${status.desc}`] : []), ...(s.notes || []).slice(0, 1)].map(clip);
   const n = s.stops;
   return `<section class="db-leg link">
     ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
