@@ -1016,11 +1016,26 @@ function coachesHtml(l, lv) {
   const clsShort = (c) => (c === 'F' ? '1st' : c === 'M' ? '1st/Std' : 'Std');
   const loadText = (v) => (v === null || v === undefined ? '' : v >= 80 ? 'Very busy' : v >= 50 ? 'Busy' : v >= 25 ? 'Some seats taken' : 'Quiet');
   const loadCls = (v) => (v >= 80 ? 'late' : v >= 50 ? 'warn' : 'ok');
-  const strip = coaches.map(([num, c, load], i) => `
-    <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' ? 'first' : ''}">
+  const car = ([num, c, load], i) => `
+    <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' ? 'first' : ''}" role="listitem">
       <small>${esc(num || String(i + 1))}</small>
       <span>${clsShort(c)}</span>
       ${load !== null && load !== undefined ? `<i class="${loadCls(load)}" style="--v:${Math.max(6, Math.min(100, load))}%"></i>` : ''}
+    </div>`;
+  // Group the coaches by unit (front first), with each unit's number underneath
+  const order = sv?.rf ? [...units].reverse() : units;
+  let at = 0;
+  const groups = [];
+  for (const u of order) {
+    const len = u[2] || 0;
+    if (!len || at >= coaches.length) break;
+    groups.push({ no: u[0], from: at, to: Math.min(coaches.length, at + len) });
+    at += len;
+  }
+  if (at < coaches.length) groups.push({ no: '', from: at, to: coaches.length });
+  const strip = groups.map((g) => `<div class="db-unit">
+      <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
+      ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : ''}
     </div>`).join('');
   const list = fm.length ? coaches.map(([num, c, load, toilet], i) => `
     <section class="db-carriage">
@@ -1028,10 +1043,8 @@ function coachesHtml(l, lv) {
       <p><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</p>
       ${load !== null && load !== undefined ? `<p><span class="db-ic">${ICON.info}</span><span class="${loadCls(load)}">${loadText(load)}</span> <small class="db-small">(${load}% full)</small></p>` : ''}
       ${toilet && toilet !== 'None' ? `<p><span class="db-ic">${ICON.info}</span>${/access/i.test(toilet) ? 'Accessible toilet' : 'Toilet'}</p>` : ''}
-    </section>`).join('') : `<p class="db-small pad">${n} coaches. Coach-by-coach details aren't published for this train.</p>`;
-  const unitLine = units.length ? `<p class="db-small pad">Unit${units.length > 1 ? 's' : ''} ${units.map((u) => esc(u[0])).join(' + ')}${units.some((u) => u[3]) ? ` · ${units.reduce((a, u) => a + (u[3] || 0), 0)} seats` : ''}</p>` : '';
-  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${unitLine}${list}
-    <p class="db-small pad">Coach information from National Rail${units.length ? ' and Network Rail' : ''}, where the operator publishes it.</p>`;
+    </section>`).join('') : '';
+  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
@@ -1051,7 +1064,7 @@ function infoHtml(j, k) {
       <button role="tab" data-tab="coaches" aria-selected="${tab === 'coaches'}">Coach sequence</button>
     </div>
     <p class="db-updated">${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</p>`;
-  if (tab === 'coaches') return head + coachesHtml(l, lv);
+  if (tab === 'coaches') return `${head}<div class="db-coachpage">${coachesHtml(l, lv)}</div>`;
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   const top = `<div class="db-infotop">
       <p>${dateLong(l.dep.depW)}</p>
