@@ -64,7 +64,7 @@ export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { m
 /** A leg is a train { from, to, dep, arr } or a Tube transfer { kind: 'tube', from, to, depW, arrW, t }. */
 const legDep = (l) => (l.kind === 'tube' ? l.depW : l.dep.depW);
 const legArr = (l) => (l.kind === 'tube' ? l.arrW : l.arr.arrW);
-const vehicles = (l) => (l.kind === 'tube' ? l.t.steps.filter((s) => s.kind === 'tube').length : 1);
+const vehicles = (l) => (l.kind !== 'tube' ? 1 : l.t.local ? (l.t.walk ? 0 : 1) : l.t.steps.filter((s) => s.kind === 'tube').length);
 
 function journey(legs) {
   return {
