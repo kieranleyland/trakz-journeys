@@ -1154,3 +1154,9 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
 .db-occ small { font-weight: 500; color: var(--md-on-surface-variant); }
 .busy-why { margin: 0; color: var(--warn) !important; font-weight: 600; }
 .conn-busy { margin-top: 6px; font: 600 13px/18px var(--font); color: var(--warn); }
+
+/* Date: a label with a calendar behind it */
+.jp-date { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--md-outline-variant); border-radius: calc(var(--radius) - 2px); background: var(--card); color: var(--md-on-surface); font: 700 14px/20px var(--font); cursor: pointer; }
+.jp-date::after { content: ''; margin-left: auto; width: 16px; height: 16px; flex: none; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center / contain no-repeat; }
+.jp-date span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jp-date input { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; pointer-events: none; }

@@ -10,10 +10,29 @@ export async function ttIndex() {
   return index;
 }
 
+// Dates more than a day ahead come from tt/ahead: one file per station / uid bucket for several weeks,
+// where each row has a day mask (bit i = runs on the i-th ahead date).
+const onDay = (mask, i) => Math.floor(mask / 2 ** i) % 2 === 1;
+async function aheadIndex(date) {
+  const idx = await ttIndex();
+  if ((idx.dates || []).includes(date)) return -1;
+  return (idx.ahead || []).indexOf(date);
+}
+
+/** Every date there is a timetable for, in order. */
+export async function ttDates() {
+  const idx = await ttIndex();
+  return [...new Set([...(idx.dates || []), ...(idx.ahead || [])])].sort();
+}
+
 export async function stationDay(date, crs) {
   const key = `${date}/${crs}`;
   if (!boards.has(key)) {
-    boards.set(key, getJSON(`/tt/${date}/st/${crs}.json`).then((d) => d.rows, (e) => (e.status === 404 ? [] : Promise.reject(e))));
+    boards.set(key, aheadIndex(date).then((i) => {
+      const url = i >= 0 ? `/tt/ahead/st/${crs}.json` : `/tt/${date}/st/${crs}.json`;
+      const file = i >= 0 ? (boards.get(`ahead/${crs}`) ?? boards.set(`ahead/${crs}`, getJSON(url)).get(`ahead/${crs}`)) : getJSON(url);
+      return file.then((d) => (i >= 0 ? d.rows.filter((r) => onDay(r[11], i)).map((r) => r.slice(0, 11)) : d.rows));
+    }).catch((e) => (e.status === 404 ? [] : Promise.reject(e))));
   }
   return boards.get(key);
 }
@@ -43,9 +62,11 @@ export async function stationCalls(crs, dates) {
 /** Calling pattern of one train on a date: { hc, atoc, flags, calls: [{name, crs, arr, dep, plat, arrW, depW}] } */
 export async function service(uid, date) {
   if (!uid || !date) return null;
-  const key = `${date}/${uid.slice(0, 2)}`;
-  if (!buckets.has(key)) buckets.set(key, getJSON(`/tt/${date}/uid/${uid.slice(0, 2)}.json`).catch(() => ({})));
-  const s = (await buckets.get(key))[uid];
+  const i = await aheadIndex(date);
+  const key = i >= 0 ? `ahead/${uid.slice(0, 2)}` : `${date}/${uid.slice(0, 2)}`;
+  if (!buckets.has(key)) buckets.set(key, getJSON(i >= 0 ? `/tt/ahead/uid/${uid.slice(0, 2)}.json` : `/tt/${date}/uid/${uid.slice(0, 2)}.json`).catch(() => ({})));
+  const got = (await buckets.get(key))[uid];
+  const s = i >= 0 ? (got || []).find((v) => onDay(v.m, i)) : got;
   if (!s) return null;
   const base = dateWallMs(date);
   return {

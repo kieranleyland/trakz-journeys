@@ -2,7 +2,7 @@
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs } from './util.js';
-import { stationCalls, service } from './timetable.js';
+import { stationCalls, service, ttDates } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
@@ -12,6 +12,8 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 
 const HOURS = 3;
+// Last date the timetable covers (for the calendar)
+ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false,
@@ -526,7 +528,8 @@ function formHtml() {
   const b = state.stationByCrs.get(route.to);
   const v = state.stationByCrs.get(route.via);
   const c = route.at ?? wallNow();
-  const dateOpts = [0, 1, 2, 3, 4, 5, 6].map((o) => wallDate(wallNow() + o * 86_400_000));
+  // From today to the last day with a timetable (about four weeks ahead)
+  const dateOpts = [wallDate(wallNow()), route.maxDate || wallDate(wallNow() + 6 * 86_400_000)];
   const cDate = wallDate(c);
   const o = route.opts;
   const optsOn = o.direct || o.minChange !== 5;
@@ -548,7 +551,7 @@ function formHtml() {
           <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
           <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
         </div>
-        <select data-act="day" aria-label="Date">${dateOpts.map((d) => `<option value="${d}" ${d === cDate ? 'selected' : ''}>${dayLabel(d)}</option>`).join('')}</select>
+        <label class="jp-date"><span>${esc(dayLabel(cDate))}</span><input type="date" data-act="day" aria-label="Date" value="${cDate}" min="${dateOpts[0]}" max="${dateOpts.at(-1)}"></label>
         <input type="time" data-act="time" value="${fmtWall(c)}" aria-label="Time (UK)">
         <button type="button" class="chip ${route.at === null ? 'on' : ''}" data-act="now">Now</button>
       </div>
@@ -1190,7 +1193,9 @@ function wire(el) {
     route.at = dateWallMs(day.value) + (h * 60 + m) * 60_000;
     fresh();
   };
-  day.onchange = setAt;
+  day.onchange = () => { if (day.value) setAt(); };
+  // The label shows "Today" / "Sat 19 Dec"; tapping it opens the calendar
+  day.closest('.jp-date')?.addEventListener('click', (e) => { if (e.target !== day) { e.preventDefault(); try { day.showPicker(); } catch { day.focus(); } } });
   time.onchange = setAt;
   el.querySelector('[data-act="go"]').onclick = () => fresh();
   el.querySelector('[data-act="opts"]').onclick = () => { route.showOpts = !route.showOpts; render(); };
