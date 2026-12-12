@@ -413,9 +413,10 @@ const chip = (l) => (l.kind === 'tube'
 // Train colours by kind of service, like travel-planner apps: long distance, regional, metro-style
 // (Elizabeth line, Overground, Merseyrail) and rail replacement buses
 const LONG_DISTANCE = new Set(['VT', 'GR', 'XC', 'HT', 'GC', 'LD', 'CS', 'ES', 'TP']);
-const METRO_RAIL = new Set(['XR', 'LO', 'ME']);
+// London Overground, the Elizabeth line and Merseyrail keep their own colours
+const METRO_RAIL = { XR: 'xr', LO: 'lo', ME: 'me' };
 const trainCat = (d) => (d.flags?.includes('B') ? 'rep'
-  : METRO_RAIL.has(d.atoc) ? 'sb'
+  : METRO_RAIL[d.atoc] ? METRO_RAIL[d.atoc]
     : LONG_DISTANCE.has(d.atoc) || (d.hc?.[0] === '1' && ['GW', 'EM', 'SR', 'AW', 'CH'].includes(d.atoc)) ? 'ld' : 'reg');
 const chipTrain = (l) => `<span class="tchip cat-${trainCat(l.dep)} ${l.dep.flags?.includes('B') ? 'bus' : ''}" title="${esc(operatorName(l.dep.atoc))}"><i>${esc(l.dep.atoc || '')}</i>${esc(l.dep.hc || '')}</span>`;
 

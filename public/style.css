@@ -1164,7 +1164,9 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
 /* Train colours by kind of service: long distance, regional, metro-style rail, rail replacement bus */
 .cat-ld { --tc: #282D37; --ti: #fff; }
 .cat-reg { --tc: #878C96; --ti: #fff; }
-.cat-sb { --tc: #408335; --ti: #fff; }
+.cat-lo { --tc: #EE7C0E; --ti: #fff; }
+.cat-xr { --tc: #6950A1; --ti: #fff; }
+.cat-me { --tc: #FFE500; --ti: #131821; }
 .cat-rep { --tc: #A9455D; --ti: #fff; }
 html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .db-badge[class*="cat-"] { background: var(--tc); color: var(--ti); }
