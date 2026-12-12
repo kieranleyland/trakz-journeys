@@ -2,6 +2,13 @@
 import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
 import { openRoute, setPage } from './route.js';
+import { applyDesign, currentDesign, openDesigns } from './designs.js';
+
+applyDesign(currentDesign().id);
+document.addEventListener('click', (e) => { if (e.target.closest('[data-act="designs"]')) openDesigns(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('designs').hidden = true; });
+const designParam = new URLSearchParams(location.search).get('design');
+if (designParam) applyDesign(designParam);
 
 const body = document.getElementById('page-body');
 const banner = document.getElementById('banner');

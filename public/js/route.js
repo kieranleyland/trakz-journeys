@@ -14,7 +14,7 @@ const HOURS = 3;
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false,
-  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), info: null, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(),
+  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
 const H = 3_600_000;
@@ -246,7 +246,7 @@ async function refreshLive() {
         if (x) arrLate = 'x';
         else if (t !== null && hm(st) !== null) arrLate = diffMin(hm(st), t);
       }
-      route.live[liveKey(l)] = { e: departureEntry(s), arrLate };
+      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s };
     }
   }));
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
@@ -261,6 +261,7 @@ const hasTube = (j) => j.legs.some((l) => l.kind === 'tube' && l.t.steps.some((x
 /** Live TfL information for a journey's Tube legs: TfL's route and the next trains where you board. */
 async function loadTfl(j) {
   loadLocal(j);
+  loadStops(j);
   if (!hasTube(j)) return;
   if (!route.tflStatus.size) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const now = wallNow();
@@ -280,6 +281,14 @@ async function loadTfl(j) {
   if (route.detail === tripKey(j)) render();
 }
 
+/** Each train's calling points, so a connection shows how many stops each leg has. */
+async function loadStops(j) {
+  const ls = j.legs.filter((l) => l.dep?.uid && !route.svc.has(l.dep.key));
+  if (!ls.length) return;
+  await Promise.all(ls.map((l) => service(l.dep.uid, l.dep.date).then((svc) => svc && route.svc.set(l.dep.key, svc)).catch(() => {})));
+  if (route.detail === tripKey(j) && route.info === null) render();
+}
+
 /** Bus and tram options (Transitous) for a journey's links outside London. */
 async function loadLocal(j) {
   const ls = j.legs.filter((l) => l.kind === 'tube' && l.t.local && !l.t.walk && !route.local.has(tflKey(l)));
@@ -292,6 +301,15 @@ async function loadLocal(j) {
     route.local.set(tflKey(l), { its: its || [] });
   }));
   if (route.detail === tripKey(j)) render();
+}
+
+/** Units in a train (numbers, class, coaches, seats) from Trakz. */
+async function loadConsist(key) {
+  if (route.consist.has(key)) return;
+  try {
+    const r = await fetch(`/api/consist?keys=${encodeURIComponent(key)}`);
+    route.consist.set(key, r.ok ? (await r.json())[key] || null : null);
+  } catch { route.consist.set(key, null); }
 }
 
 /** Live running data (actual times at each stop) for one train, for its journey information. */
@@ -483,7 +501,7 @@ function tripsHtml() {
   const trips = savedTrips();
   const now = wallNow();
   return `
-    <header class="db-head"><div class="db-titles"><h2>My journeys</h2><p>Saved on this device</p></div></header>
+    <header class="db-head"><div class="db-titles"><h2>My journeys</h2><p>Saved on this device</p></div><button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     ${trips.length ? `<ul class="jp-saved">${trips.map((t, i) => `
       <li><button class="jp-trip" data-trip="${i}">
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
@@ -745,6 +763,40 @@ function detailHtml(j) {
     <p class="fineprint">Live train times: National Rail. Times are UK time. Check connections before you travel.</p>`;
 }
 
+/** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
+function coachesHtml(l, lv) {
+  const sv = route.live[liveKey(l)]?.s;
+  const fm = sv?.fm || [];
+  const cs = route.consist.get(l.dep.key);
+  const units = cs?.segs?.[0]?.u || [];
+  const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
+  const n = fm.length || sv?.n || nUnits || 0;
+  const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
+    <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
+  if (!n) return `${top}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
+  const coaches = fm.length ? fm : Array.from({ length: n }, (_, i) => [String(i + 1), 'S', null, null]);
+  const clsName = (c) => (c === 'F' ? 'First class' : c === 'M' ? 'First and Standard' : 'Standard class');
+  const clsShort = (c) => (c === 'F' ? '1st' : c === 'M' ? '1st/Std' : 'Std');
+  const loadText = (v) => (v === null || v === undefined ? '' : v >= 80 ? 'Very busy' : v >= 50 ? 'Busy' : v >= 25 ? 'Some seats taken' : 'Quiet');
+  const loadCls = (v) => (v >= 80 ? 'late' : v >= 50 ? 'warn' : 'ok');
+  const strip = coaches.map(([num, c, load], i) => `
+    <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' ? 'first' : ''}">
+      <small>${esc(num || String(i + 1))}</small>
+      <span>${clsShort(c)}</span>
+      ${load !== null && load !== undefined ? `<i class="${loadCls(load)}" style="--v:${Math.max(6, Math.min(100, load))}%"></i>` : ''}
+    </div>`).join('');
+  const list = fm.length ? coaches.map(([num, c, load, toilet], i) => `
+    <section class="db-carriage">
+      <h3>Coach ${esc(num || String(i + 1))}</h3>
+      <p><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</p>
+      ${load !== null && load !== undefined ? `<p><span class="db-ic">${ICON.info}</span><span class="${loadCls(load)}">${loadText(load)}</span> <small class="db-small">(${load}% full)</small></p>` : ''}
+      ${toilet && toilet !== 'None' ? `<p><span class="db-ic">${ICON.info}</span>${/access/i.test(toilet) ? 'Accessible toilet' : 'Toilet'}</p>` : ''}
+    </section>`).join('') : `<p class="db-small pad">${n} coaches. Coach-by-coach details aren't published for this train.</p>`;
+  const unitLine = units.length ? `<p class="db-small pad">Unit${units.length > 1 ? 's' : ''} ${units.map((u) => esc(u[0])).join(' + ')}${units.some((u) => u[3]) ? ` · ${units.reduce((a, u) => a + (u[3] || 0), 0)} seats` : ''}</p>` : '';
+  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${unitLine}${list}
+    <p class="db-small pad">Coach information from National Rail${units.length ? ' and Network Rail' : ''}, where the operator publishes it.</p>`;
+}
+
 /** Journey information for one train: every stop with scheduled and live times. */
 function infoHtml(j, k) {
   const l = j.legs[k];
@@ -755,7 +807,13 @@ function infoHtml(j, k) {
       <button class="db-iconbtn" data-act="info-back" aria-label="Back to connection details">${ICON.back}</button>
       <div class="db-titles"><h2>Journey information</h2></div>
       <a class="db-iconbtn" href="${TRAKZ}/#service/${encodeURIComponent(l.dep.uid)}/${l.dep.date}" target="_blank" rel="noopener" aria-label="Show on the live map">${ICON.map}</a>
-    </header>`;
+    </header>
+    <div class="db-tabs" role="tablist">
+      <button role="tab" data-tab="journey" aria-selected="${route.infoTab === 'journey'}">Journey</button>
+      <button role="tab" data-tab="coaches" aria-selected="${route.infoTab === 'coaches'}">Coach sequence</button>
+    </div>
+    <p class="db-updated">${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</p>`;
+  if (route.infoTab === 'coaches') return head + coachesHtml(l, lv);
   const top = `<div class="db-infotop">
       <p>${dateLong(l.dep.depW)}</p>
       <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${esc(l.dep.dest)}</b></p>
@@ -809,6 +867,7 @@ function render() {
     if (route.info !== null && jj.legs[route.info]?.dep) {
       el.innerHTML = infoHtml(jj, route.info);
       el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; render(); window.scrollTo(0, 0); };
+      el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { route.infoTab = b.dataset.tab; render(); }));
       return;
     }
     el.innerHTML = detailHtml(jj);
@@ -829,7 +888,7 @@ function render() {
     return;
   }
   el.innerHTML = `
-    <header class="db-head"><div class="db-titles"><h2>Trakz <span class="brand-sub">Journeys</span></h2><p>Trains, Tube, buses and trams across Great Britain</p></div></header>
+    <header class="db-head"><div class="db-titles"><h2>Trakz <span class="brand-sub">Journeys</span></h2><p>Trains, Tube, buses and trams across Great Britain</p></div><button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     ${formHtml()}
     <div class="jp-results">${listHtml()}</div>
     <p class="fineprint">Direct trains, journeys with one change, Tube links across London and bus or tram links between stations in other towns and cities. Times are UK time.</p>`;
@@ -919,7 +978,8 @@ function wireDetail(el, j) {
     route.info = k;
     render();
     window.scrollTo(0, 0);
-    const jobs = [loadTrust(l.dep.key)];
+    route.infoTab = 'journey';
+    const jobs = [loadTrust(l.dep.key), loadConsist(l.dep.key)];
     if (!route.svc.has(l.dep.key)) jobs.push(service(l.dep.uid, l.dep.date).then((svc) => svc && route.svc.set(l.dep.key, svc)).catch(() => {}));
     await Promise.all(jobs);
     if (route.info === k) render();
