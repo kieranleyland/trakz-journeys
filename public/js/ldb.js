@@ -74,7 +74,20 @@ function entry(st, et, at, x, extra) {
 }
 
 /** Status for the service's departure from the board's own station. */
-export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd, s.x, { plat: s.plat, reason: s.r, len: s.n || null });
+// Darwin's boards leave atd empty for departed trains, with the actual time in etd: a train with an
+// actual time at a later stop has left
+export const gone = (s) => (s.cp || []).some((r) => r[4] && r[4] !== 'Cancelled');
+export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x, { plat: s.plat, reason: s.r, len: s.n || null });
+
+/** Where a partly cancelled train now ends: { name, crs, st, et } of its last running stop, here: true if that is the board station. */
+export function terminates(s) {
+  const cp = s?.cp || [];
+  if (!cp.length || s.x || !cp.at(-1)[5]) return null;
+  const last = cp.findLastIndex((r) => !r[5]);
+  if (last < 0) return { here: true };
+  const r = cp[last];
+  return { crs: r[0], name: r[1], st: r[2], et: r[3], at: r[4] };
+}
 
 /** Coach count along the route from the board station: [[station name, coaches]] at each change. */
 export function lengthChanges(s, here) {

@@ -7,7 +7,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
-import { ldbDepartures, departureEntry, matchService, stopEntries, hm, diffMin } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
@@ -1126,20 +1126,34 @@ function infoHtml(j, k) {
     const late = exp !== null ? Math.round((exp - sched) / 60_000) : 0;
     return `<span>${fmtWall(sched)}</span>${exp !== null ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(exp)}</em>` : '<span></span>'}`;
   };
+  // Part cancelled: the train starts later or ends earlier than timetabled
+  const xs = calls.map((c) => !!estAt(c)?.x);
+  const runs = xs.map((x) => !x);
+  const firstRun = runs.indexOf(true);
+  const lastRun = runs.lastIndexOf(true);
+  const endsEarly = firstRun >= 0 && lastRun < calls.length - 1 && xs.slice(lastRun + 1).every(Boolean);
+  const startsLate = firstRun > 0 && xs.slice(0, firstRun).every(Boolean);
   const rows = calls.map((c, i) => {
     const seen = seenAt(c);
     const e = estAt(c);
     const passed = i <= lastSeen;
     const mine = c.crs === l.from || c.crs === l.to;
     const ends = i === 0 || i === calls.length - 1;
-    return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''}">
-      <div class="db-times">${c.arrW !== null && i > 0 ? `<div>${t2(c.arrW, seen?.a ?? null, passed, e)}</div>` : ''}${c.depW !== null && i < calls.length - 1 ? `<div>${t2(c.depW, seen?.d ?? null, passed, e)}</div>` : ''}</div>
+    const endHere = endsEarly && i === lastRun;
+    const startHere = startsLate && i === firstRun;
+    const showArr = c.arrW !== null && i > 0 && !startHere;
+    const showDep = c.depW !== null && i < calls.length - 1 && !endHere;
+    return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
+      <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</div>
+      <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}${endHere ? '<small class="db-ends">Terminates here</small>' : startHere ? '<small class="db-ends">Starts here</small>' : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
     </li>`;
   }).join('');
+  const note = [endsEarly ? `Terminates at ${calls[lastRun].name}${calls[lastRun].arrW !== null ? `, arriving ${fmtWall(calls[lastRun].arrW + Math.max(0, estAt(calls[lastRun])?.late || 0) * 60_000)}` : ''}. Later stops are cancelled.` : '',
+    startsLate ? `Starts at ${calls[firstRun].name}. Earlier stops are cancelled.` : ''].filter(Boolean).join(' ');
   const mainCol = `${top}
+    ${note ? `<p class="db-msg static db-partial"><span class="db-ic">${ICON.alert}</span><span>${esc(note)}</span></p>` : ''}
     <ol class="db-calls">${rows}</ol>
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
     <section class="db-infos"><h3>Information</h3>
@@ -1583,7 +1597,7 @@ async function loadEarlier(x, crs) {
   const got = await ldbDepartures(first.crs, first.depW - 60_000, first.depW + 60_000).catch(() => null);
   const s = got && matchService(got.services, first.depW, x.dest, (n) => state.stations.find((y) => y.n === n)?.c || null);
   if (!s) return;
-  const rows = [[first.crs, first.name || first.crs, s.std, s.etd, s.atd, s.x ? 1 : 0, s.n]];
+  const rows = [[first.crs, first.name || first.crs, s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x ? 1 : 0, s.n]];
   for (const r of s.cp || []) { if (r[0] === crs) break; rows.push(r); }
   route.prevStops.set(x.key, rows);
   if (route.prevStops.size > 50) route.prevStops.delete(route.prevStops.keys().next().value);
