@@ -43,6 +43,18 @@ const OUT = process.env.OUT || 'shots';
         await p.waitForTimeout(6000);
         await shot('5-map');
       }
+      // Departures board at the first station, then its arrivals
+      const crs = ROUTE.split('/')[0];
+      await p.goto(`${BASE}/#board/${crs}`, { waitUntil: 'networkidle' });
+      await p.waitForSelector('.bd-row', { timeout: 30000 });
+      await p.waitForTimeout(4000);
+      await shot('6-departures');
+      await p.locator('[data-row]').nth(1).click();
+      await p.waitForTimeout(3000);
+      await shot('7-departure-stops');
+      await p.click('[data-mode="arr"]');
+      await p.waitForTimeout(4000);
+      await shot('8-arrivals');
       console.log(name, await p.evaluate(() => ({ stops: document.querySelectorAll('.tm-stop').length, train: !!document.querySelector('.tm-train'), note: document.querySelector('.tm-note')?.textContent || '' })));
     } catch (e) {
       console.log(name, 'failed:', e.message.split('\n')[0]);
