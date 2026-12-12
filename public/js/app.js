@@ -1,4 +1,5 @@
 // Trakz Journeys: a standalone UK journey planner. Trains and live times come from Trakz.
+import { isStop, ensurePlace } from './places.js';
 import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
 import { openRoute, setPage } from './route.js';
@@ -33,7 +34,13 @@ on('close-panel', () => {});
 let opened = false;
 function show() {
   const [kind, a, b] = location.hash.slice(1).split('/');
-  const ok = (c) => c && state.stationByCrs.has(c.toUpperCase()) ? c.toUpperCase() : undefined;
+  const ok = (c) => {
+    if (!c) return undefined;
+    let code = c;
+    try { code = decodeURIComponent(c); } catch { /* keep as is */ }
+    if (isStop(code)) return ensurePlace(code) ? code : undefined;
+    return state.stationByCrs.has(code.toUpperCase()) ? code.toUpperCase() : undefined;
+  };
   const page = kind === 'trips' ? 'trips' : 'search';
   document.querySelectorAll('.db-tabbar [data-page]').forEach((x) => x.classList.toggle('on', x.dataset.page === page));
   if (!opened || (kind === 'route' && a)) { openRoute(body, kind === 'route' ? { from: ok(a), to: ok(b) } : {}); opened = true; }

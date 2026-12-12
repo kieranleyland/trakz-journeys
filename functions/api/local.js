@@ -1,5 +1,5 @@
-// /api/local?from=lat,lon&to=lat,lon&at=2026-12-12T09:00:00Z -> bus, tram and Metro options between two
-// rail stations outside London, from Transitous (https://transitous.org, MOTIS 2 API).
+// /api/local?from=lat,lon&to=lat,lon&at=2026-12-12T09:00:00Z[&arrive=1] -> bus, tram and Metro options between two
+// places (rail stations outside London, or any stop someone searches from or to), from Transitous (https://transitous.org, MOTIS 2 API).
 // Transitous is run by volunteers for open-source, non-commercial apps: only called when someone opens a
 // connection's details, and answers are cached for 5 minutes (times rounded to 5 minutes).
 const API = 'https://api.transitous.org/api/v5/plan';
@@ -42,13 +42,14 @@ export async function onRequestGet({ request }) {
   const from = u.searchParams.get('from') || '';
   const to = u.searchParams.get('to') || '';
   const at = Date.parse(u.searchParams.get('at') || '');
+  const arrive = u.searchParams.get('arrive') === '1';
   if (!LATLON.test(from) || !LATLON.test(to) || !Number.isFinite(at)) return json({ error: 'bad request' }, 400, 60);
   const t = new Date(Math.floor(at / 300_000) * 300_000).toISOString();
-  const key = new Request(`https://cache.local/plan?from=${from}&to=${to}&at=${t}`);
+  const key = new Request(`https://cache.local/plan?from=${from}&to=${to}&at=${t}${arrive ? '&arrive=1' : ''}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit;
-  const url = `${API}?fromPlace=${from}&toPlace=${to}&time=${encodeURIComponent(t)}`;
+  const url = `${API}?fromPlace=${from}&toPlace=${to}&time=${encodeURIComponent(t)}${arrive ? '&arriveBy=true' : ''}`;
   let r;
   try {
     r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' } });

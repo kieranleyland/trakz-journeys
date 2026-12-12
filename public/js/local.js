@@ -26,9 +26,9 @@ export function localRunning(w) {
 }
 
 /** Transitous options between two stations, for a wall-clock time (UK). */
-export async function localOptions(a, b, utcMs) {
+export async function localOptions(a, b, utcMs, { arrive = false } = {}) {
   const q = (s) => `${s.la.toFixed(5)},${s.lo.toFixed(5)}`;
-  const r = await fetch(`/api/local?from=${q(a)}&to=${q(b)}&at=${new Date(utcMs).toISOString()}`);
+  const r = await fetch(`/api/local?from=${q(a)}&to=${q(b)}&at=${new Date(utcMs).toISOString()}${arrive ? '&arrive=1' : ''}`);
   if (!r.ok) return null;
   return (await r.json()).its || null;
 }

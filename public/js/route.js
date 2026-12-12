@@ -10,6 +10,7 @@ import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
 import { ldbDepartures, departureEntry, hm, diffMin } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
+import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
 // Last date the timetable covers (for the calendar)
@@ -42,12 +43,13 @@ export function closeRoute() {
 export function openRoute(el, { from, to } = {}) {
   const last = storage.get('trakz.route', {});
   route.el = el;
-  const f = from || last.from || null;
-  const t = to || last.to || null;
+  const known = (c) => (c && (state.stationByCrs.has(c) || ensurePlace(c)) ? c : null);
+  const f = known(from || last.from);
+  const t = known(to || last.to);
   const same = f === route.from && t === route.to;
   route.from = f;
   route.to = t;
-  if (!from && !to && last.via !== undefined && !same) route.via = last.via || null;
+  if (!from && !to && last.via !== undefined && !same) route.via = known(last.via);
   clearInterval(route.timer);
   route.timer = setInterval(() => route.el && route.rows.length && refreshLive().then(render), 60_000);
   // Coming back from a train: keep the results (and the open connection) if they are recent
@@ -57,6 +59,54 @@ export function openRoute(el, { from, to } = {}) {
   route.later = 0;
   if (from || to) route.showResults = true;
   search(true);
+}
+
+/**
+ * From or to a metro, tram or bus stop: the whole journey comes from Transitous (all UK buses, trams,
+ * metros and trains), shown as one link of walks and rides.
+ */
+async function anywhere(seq, c) {
+  const a = state.stationByCrs.get(route.from);
+  const b = state.stationByCrs.get(route.to);
+  const utc = (w) => w - ukOffsetMs(w);
+  const asJourney = (it) => {
+    const depW = isoWall(it.dep);
+    const arrW = isoWall(it.arr);
+    const l = { kind: 'tube', from: route.from, to: route.to, depW, arrW, t: { local: true, plan: true, walk: false, mins: it.dur, steps: [] } };
+    route.local.set(tflKey(l), { its: [it] });
+    return { depW, arrW, changes: it.transfers || 0, legs: [l] };
+  };
+  try {
+    let rows = [];
+    if (route.mode === 'arr') {
+      rows = (await localOptions(a, b, utc(c + route.later * H), { arrive: true })) || [];
+      if (route.earlier) rows = [...rows, ...((await localOptions(a, b, utc(c - route.earlier * H), { arrive: true })) || [])];
+    } else {
+      // A few pages: each answer has about five journeys; ask again from just after the last one
+      let t = c - route.earlier * H;
+      const until = c + (2 + route.later) * H;
+      for (let i = 0; i < 2 + Math.ceil(route.later / 2) && t < until; i++) {
+        const its = (await localOptions(a, b, utc(t))) || [];
+        if (seq !== route.seq) return;
+        rows.push(...its);
+        const last = Math.max(...its.map((it) => isoWall(it.dep)));
+        if (!its.length || !Number.isFinite(last)) break;
+        t = last + 60_000;
+      }
+    }
+    if (seq !== route.seq) return;
+    const seen = new Set();
+    route.rows = rows.map(asJourney).filter((j) => { const k = tripKey(j) + j.arrW; if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((p, q) => p.depW - q.depW || p.arrW - q.arrW);
+    route.error = null;
+  } catch (err) {
+    route.error = err.message || 'unavailable';
+  }
+  route.loading = false;
+  route.finding = false;
+  route.searchedAt = Date.now();
+  route.liveAt = wallNow();
+  render();
 }
 
 function remember() {
@@ -76,13 +126,20 @@ async function search(fit = false) {
   route.sig = sigOf();
   if (!from || !to || from === to) { render(); return; }
   remember();
-  if (location.hash !== `#route/${from}/${to}`) history.replaceState(state.view, '', `#route/${from}/${to}`);
+  const hash = `#route/${encodeURIComponent(from)}/${encodeURIComponent(to)}`;
+  if (location.hash !== hash) history.replaceState(state.view, '', hash);
   const a = state.stationByCrs.get(from);
   const b = state.stationByCrs.get(to);
   route.loading = true;
   render();
   const seq = ++route.seq;
   const c = route.at ?? wallNow();
+  if (isStop(from) || isStop(to)) {
+    // Transitous is shared and run by volunteers: only ask once someone actually searches
+    if (!route.showResults) { route.loading = false; render(); return; }
+    await anywhere(seq, c);
+    return;
+  }
   // Departure search: trains leaving from the chosen time. Arrival search: journeys arriving by it.
   let start; let end; let arrLo = -Infinity; let arrHi = Infinity;
   if (route.mode === 'dep') {
@@ -489,8 +546,13 @@ function legBadges(l) {
     const mins = Math.max(1, Math.round((l.arr.arrW - l.dep.depW) / 60_000));
     return `<span class="cx-b cat-${trainCat(l.dep)}" style="flex-grow:${mins}" title="${esc(operatorName(l.dep.atoc))}">${bus ? ICON.bus : ''}${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</span>`;
   }
-  return linkSegs(l).segs.map((x) => (x.walk ? `<span class="cx-walk" title="Walk ${x.mins} min">${ICON.walk}</span>`
-    : `<span class="cx-b line" style="${x.colour ? `background:${esc(x.colour)};color:${inkOn(x.colour)}` : ''}">${x.est ? ICON.bus : ''}${esc(x.est ? 'Bus/tram' : x.label.replace(/^(Bus|Tram|Metro|Coach) /, ''))}</span>`)).join('');
+  return linkSegs(l).segs.map((x) => {
+    if (x.walk) return `<span class="cx-walk" title="Walk ${x.mins} min">${ICON.walk}</span>`;
+    const rail = /RAIL|TRAIN/i.test(x.mode || '') && !/LIGHT_RAIL/i.test(x.mode || '');
+    const style = x.colour ? `background:${esc(x.colour)};color:${inkOn(x.colour)}` : '';
+    const text = x.est ? 'Bus/tram' : x.label.replace(/^(Bus|Tram|Metro|Coach|Train) /, '');
+    return `<span class="cx-b line ${rail && !x.colour ? 'cat-reg rail' : ''}" style="${style}" title="${esc(x.label)}">${x.est ? ICON.bus : modeIcon(x.mode)}${esc(text)}</span>`;
+  }).join('');
 }
 
 function connCard(j, i, now) {
@@ -524,7 +586,7 @@ function connCard(j, i, now) {
 }
 
 function stationInput(end, st, placeholder) {
-  return `<input list="station-names" data-end="${end}" value="${esc(st?.n || '')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" aria-label="${end === 'from' ? 'From' : end === 'to' ? 'To' : 'Via'}">`;
+  return `<input data-end="${end}" value="${esc(st?.n || '')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="${end === 'from' ? 'From' : end === 'to' ? 'To' : 'Via'}">`;
 }
 
 function formHtml() {
@@ -575,7 +637,8 @@ function formHtml() {
 }
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
-const favRoutes = () => storage.get('trakz.favRoutes', []).filter((r) => state.stationByCrs.has(r.from) && state.stationByCrs.has(r.to));
+const knownEnd = (c) => !!c && (state.stationByCrs.has(c) || !!ensurePlace(c));
+const favRoutes = () => storage.get('trakz.favRoutes', []).filter((r) => knownEnd(r.from) && knownEnd(r.to));
 
 /** The search, folded into a card above the connections: From / To, date and time, options. */
 function summaryHtml() {
@@ -615,7 +678,7 @@ function summaryHtml() {
 }
 
 function startHtml() {
-  const recent = storage.get('trakz.recentRoutes', []).filter((r) => state.stationByCrs.has(r.from) && state.stationByCrs.has(r.to));
+  const recent = storage.get('trakz.recentRoutes', []).filter((r) => knownEnd(r.from) && knownEnd(r.to));
   const trips = savedTrips();
   const now = wallNow();
   return `
@@ -813,7 +876,7 @@ function rideHtml(s, key, last) {
   const clip = (t) => (t.length > 150 ? `${t.slice(0, 147).replace(/\s+\S*$/, '')}…` : t);
   const msgs = [...(status && status.sev !== 10 ? [`${status.name}: ${status.desc}`] : []), ...(s.notes || []).slice(0, 1)].map(clip);
   const n = s.stops;
-  return `<section class="db-leg link">
+  return `<section class="db-leg ride-link">
     ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
     <div class="db-ride">
       <div class="db-tc db-dur">${durShort(s.arrW - s.depW).replace(' ', '<br>')}</div>
@@ -1181,28 +1244,116 @@ function render() {
     <header class="db-head"><div class="db-titles"><h2>${wide() ? 'Plan a journey' : 'Trakz <span class="brand-sub">Journeys</span>'}</h2><p>Trains, Tube, buses and trams across Great Britain</p></div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     <div class="db-search"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results"><div class="jp-results">${startHtml()}</div>
-    <p class="fineprint">Direct trains, journeys with up to two changes, Tube links across London and bus or tram links between stations in other towns and cities. Times are UK time.</p></div></div>`;
+    <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p></div></div>`;
   wire(el);
 }
 
-function wire(el) {
-  if (!document.getElementById('station-names')) {
-    const dl = document.createElement('datalist');
-    dl.id = 'station-names';
-    dl.innerHTML = state.stations.map((s) => `<option value="${esc(s.n)}">${esc(s.c)}</option>`).join('');
-    document.body.append(dl);
-  }
-  const fresh = () => { route.earlier = 0; route.later = 0; search(true); };
-  el.querySelectorAll('input[data-end]').forEach((inp) => {
-    inp.onchange = () => {
-      const end = inp.dataset.end;
-      if (end === 'via' && !inp.value.trim()) { route.via = null; fresh(); return; }
-      const st = findStation(inp.value);
-      if (!st) { emit('toast', `No station called "${inp.value}"`); return; }
-      route[end] = st.c;
-      fresh();
-    };
+// ---------- Station and stop search: a dropdown under the From / To / Via fields ----------
+const STOP_MODE = (modes = []) => (modes.some((m) => /TRAM|LIGHT_RAIL/.test(m)) ? 'Tram' : modes.some((m) => /SUBWAY|METRO/.test(m)) ? 'Metro'
+  : modes.some((m) => /RAIL/.test(m)) ? 'Rail' : modes.some((m) => /FERRY/.test(m)) ? 'Ferry' : modes.some((m) => /COACH/.test(m)) ? 'Coach' : 'Bus');
+let sugg = null;
+function suggBox() {
+  if (sugg) return sugg;
+  sugg = document.createElement('ul');
+  sugg.id = 'jp-sugg';
+  sugg.className = 'jp-sugg';
+  sugg.setAttribute('role', 'listbox');
+  sugg.hidden = true;
+  document.body.append(sugg);
+  return sugg;
+}
+
+/** A field that suggests rail stations at once, and metro, tram and bus stops after a short pause. */
+function suggest(inp, pick) {
+  const box = suggBox();
+  let items = [];
+  let active = -1;
+  let timer = 0;
+  let typed = false;
+  const place = () => {
+    const r = inp.closest('label')?.getBoundingClientRect() || inp.getBoundingClientRect();
+    box.style.left = `${r.left + window.scrollX}px`;
+    box.style.top = `${r.bottom + window.scrollY + 4}px`;
+    box.style.width = `${Math.max(r.width, 280)}px`;
+  };
+  const close = () => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; };
+  const draw = (loading) => {
+    if (!items.length && !loading) { close(); return; }
+    box.innerHTML = items.map((x, i) => `<li role="option" id="jp-sugg-${i}" data-i="${i}" class="${i === active ? 'on' : ''}" aria-selected="${i === active}">
+        <span class="sg-ic">${x.stop ? (STOP_MODE(x.modes) === 'Bus' || STOP_MODE(x.modes) === 'Coach' ? ICON.bus : ICON.tram) : ICON.train}</span>
+        <span class="sg-n"><b>${esc(x.n)}</b>${x.stop ? `<small>${esc([STOP_MODE(x.modes), x.area].filter(Boolean).join(' · '))}</small>` : ''}</span>
+        ${x.stop ? '' : `<span class="sg-c">${esc(x.c)}</span>`}
+      </li>`).join('') + (loading ? '<li class="sg-more" aria-hidden="true">Looking for metro, tram and bus stops…</li>' : '');
+    place();
+    box.hidden = false;
+    inp.setAttribute('aria-expanded', 'true');
+    if (active >= 0) inp.setAttribute('aria-activedescendant', `jp-sugg-${active}`); else inp.removeAttribute('aria-activedescendant');
+    box.querySelectorAll('li[data-i]').forEach((li) => {
+      li.onpointerdown = (e) => { e.preventDefault(); choose(Number(li.dataset.i)); };
+    });
+  };
+  const choose = (i) => {
+    const x = items[i];
+    if (!x) return;
+    typed = false;
+    close();
+    const code = x.stop ? stopCode(x) : x.c;
+    if (x.stop) ensurePlace(code);
+    inp.value = x.stop ? state.stationByCrs.get(code).n : x.n;
+    pick(code);
+  };
+  const update = () => {
+    const q = inp.value.trim();
+    typed = true;
+    clearTimeout(timer);
+    items = matchStations(q, 6);
+    active = items.length ? 0 : -1;
+    if (q.length < 3) { draw(false); return; }
+    draw(true);
+    timer = setTimeout(async () => {
+      const stops = await matchStops(q);
+      if (inp.value.trim() !== q || document.activeElement !== inp) return;
+      items = [...items, ...stops.map((p) => ({ ...p, stop: true }))];
+      if (active < 0 && items.length) active = 0;
+      draw(false);
+    }, 220);
+  };
+  inp.addEventListener('input', update);
+  inp.addEventListener('focus', () => { if (inp.value) inp.select(); });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (box.hidden) return;
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      draw(false);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!box.hidden && items[active]) choose(active);
+      else if (typed) { const st = findStation(inp.value); if (st) { typed = false; pick(st.c); } else emit('toast', `No station or stop called "${inp.value}"`); }
+    } else if (e.key === 'Escape') close();
   });
+  inp.addEventListener('blur', () => {
+    clearTimeout(timer);
+    close();
+    if (!typed) return;
+    typed = false;
+    // Typed a name and left the field: take the station if it's an exact match, else put the old name back
+    const st = findStation(inp.value);
+    if (inp.dataset.end === 'via' && !inp.value.trim()) { pick(null); return; }
+    if (st && st.n.toLowerCase() === inp.value.trim().toLowerCase()) pick(st.c);
+    else inp.value = state.stationByCrs.get(route[inp.dataset.end])?.n || '';
+  });
+}
+
+function wire(el) {
+  const fresh = () => { route.earlier = 0; route.later = 0; search(true); };
+  el.querySelectorAll('input[data-end]').forEach((inp) => suggest(inp, (code) => {
+    const end = inp.dataset.end;
+    if (end === 'via' && !code) { route.via = null; fresh(); return; }
+    if (end === 'via' && isStop(code)) { emit('toast', 'Via works with rail stations only'); render(); return; }
+    route[end] = code;
+    fresh();
+  }));
   el.querySelector('[data-act="swap"]')?.addEventListener('click', () => { [route.from, route.to] = [route.to, route.from]; fresh(); });
   el.querySelector('[data-act="add-via"]')?.addEventListener('click', () => { route.showVia = true; render(); el.querySelector('input[data-end="via"]')?.focus(); });
   el.querySelector('[data-act="no-via"]')?.addEventListener('click', (e) => { e.preventDefault(); route.showVia = false; const had = route.via; route.via = null; if (had) fresh(); else render(); });
@@ -1299,7 +1450,7 @@ function wireDetail(el, j) {
   };
   el.querySelector('[data-act="share"]').onclick = async () => {
     const text = `${name(j.legs[0].from)} → ${name(j.legs.at(-1).to)}, ${dayLabel(wallDate(j.depW))} ${fmtWall(j.depW)}–${fmtWall(j.arrW)}${j.legs.length > 1 ? ` (${viaText(j)})` : ''}`;
-    const url = `${location.origin}/#route/${j.legs[0].from}/${j.legs.at(-1).to}`;
+    const url = `${location.origin}/#route/${encodeURIComponent(j.legs[0].from)}/${encodeURIComponent(j.legs.at(-1).to)}`;
     try {
       if (navigator.share) await navigator.share({ title: 'Journey', text, url });
       else { await navigator.clipboard.writeText(`${text}\n${url}`); emit('toast', 'Journey copied'); }
