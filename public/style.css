@@ -958,6 +958,8 @@ em.ok { color: var(--ok); } em.late, em.bad { color: var(--late); }
 .db-cname a { color: inherit; text-decoration: none; }
 .db-calls li.mine .db-cname, .db-calls li.end .db-cname { color: var(--md-on-surface); font-weight: 800; }
 .db-cpl { font: 500 15px/22px var(--font); white-space: nowrap; }
+.db-cpl.changed { color: var(--late); font-weight: 700; }
+.db-times .struck { text-decoration: line-through; }
 .db-infos { padding: 16px; background: var(--card); }
 .db-infos h3 { margin: 0 0 8px; font: 800 16px/22px var(--font); }
 .db-infos p { display: flex; gap: 12px; align-items: center; margin: 10px 0; font: 500 15px/20px var(--font); }

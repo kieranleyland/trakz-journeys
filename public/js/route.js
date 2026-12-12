@@ -7,7 +7,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
-import { ldbDepartures, departureEntry, hm, diffMin } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, stopEntries, hm, diffMin } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -1063,29 +1063,38 @@ function infoHtml(j, k) {
   const st = state.stationByCrs;
   const calls = svc.calls.filter((x) => !x.isPass);
   const v = live?.v ?? 0;
+  // Darwin's estimates for the boarding station and every later stop (before TRUST has seen the train)
+  const iFrom = calls.findIndex((c) => c.crs === l.from);
+  const est = stopEntries(route.live[liveKey(l)]?.s, l.from);
+  const estAt = (c, i) => (i >= iFrom && iFrom >= 0 ? est.get(c.crs) : null);
   const seenAt = (c) => {
     const sx = c.stanox ? [c.stanox] : st.get(c.crs)?.sx || [];
     for (const s of sx) if (live?.seen?.[s]) return live.seen[s];
     return null;
   };
   let lastSeen = -1;
-  calls.forEach((c, i) => { if (seenAt(c)) lastSeen = i; });
-  const t2 = (sched, actual, passed) => {
+  calls.forEach((c, i) => { if (seenAt(c) || estAt(c, i)?.done) lastSeen = i; });
+  const t2 = (sched, actual, passed, e) => {
     if (sched === null || sched === undefined) return '<span></span><span></span>';
-    const exp = actual ?? (live && !passed ? sched + Math.max(0, v) * 60_000 : null);
+    if (e?.x) return `<span class="struck">${fmtWall(sched)}</span><em class="late">Canc.</em>`;
+    let exp = actual ?? null;
+    if (exp === null && e && Number.isFinite(e.late) && (!passed || e.done)) exp = sched + e.late * 60_000;
+    if (exp === null && live && !passed) exp = sched + Math.max(0, v) * 60_000;
+    if (exp === null && e?.delayed) return `<span>${fmtWall(sched)}</span><em class="late">Delayed</em>`;
     const late = exp !== null ? Math.round((exp - sched) / 60_000) : 0;
     return `<span>${fmtWall(sched)}</span>${exp !== null ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(exp)}</em>` : '<span></span>'}`;
   };
   const rows = calls.map((c, i) => {
     const seen = seenAt(c);
+    const e = estAt(c, i);
     const passed = i <= lastSeen;
     const mine = c.crs === l.from || c.crs === l.to;
     const ends = i === 0 || i === calls.length - 1;
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''}">
-      <div class="db-times">${c.arrW !== null && i > 0 ? `<div>${t2(c.arrW, seen?.a ?? null, passed)}</div>` : ''}${c.depW !== null && i < calls.length - 1 ? `<div>${t2(c.depW, seen?.d ?? null, passed)}</div>` : ''}</div>
+      <div class="db-times">${c.arrW !== null && i > 0 ? `<div>${t2(c.arrW, seen?.a ?? null, passed, e)}</div>` : ''}${c.depW !== null && i < calls.length - 1 ? `<div>${t2(c.depW, seen?.d ?? null, passed, e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</div>
-      <span class="db-cpl">${c.plat ? `Pl. ${esc(c.plat)}` : ''}</span>
+      ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
     </li>`;
   }).join('');
   const mainCol = `${top}
@@ -1492,6 +1501,17 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
   const jobs = [loadTrust(x.key), loadConsist(x.key)];
   if (!route.svc.has(x.key)) jobs.push(service(x.uid, x.date).then((s) => s && route.svc.set(x.key, s)).catch(() => {}));
   await Promise.all(jobs);
+  // Arrivals (or no match on the board): ask Darwin about the train's departure from where it starts
+  if (!lv || mode !== 'dep') {
+    const l = leg(route.svc.get(x.key));
+    const t = l.dep.depW;
+    const now = wallNow();
+    if (t !== null && t > now - 2 * H && t < now + 4 * H) {
+      const got = await ldbDepartures(l.from, t - 60_000, t + 60_000).catch(() => null);
+      const s = got && matchService(got.services, t, x.dest, (n) => state.stations.find((y) => y.n === n)?.c || null);
+      if (s) route.live[liveKey(l)] = { e: departureEntry(s), s };
+    }
+  }
   if (route.trust.has(x.key)) route.liveAt = wallNow();
   show();
 }
