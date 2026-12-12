@@ -1,5 +1,5 @@
-// What each type of train usually has on board. No live feed publishes these, so they come from
-// each fleet's standard fit and are shown as typical for the class.
+// On-board features: icons and names, and where bikes and wheelchairs go on fleets whose
+// operator publishes it.
 const I = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const FEAT_ICON = {
   wifi: I('<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>'),
@@ -18,24 +18,19 @@ export const FEAT_NAME = {
   wifi: 'Free Wi-Fi', power: 'Plug sockets', usb: 'USB charging', ac: 'Air conditioning', bike: 'Bike spaces',
   access: 'Wheelchair spaces', toilet: 'Toilets', quiet: 'Quiet coach',
 };
-const MODERN = ['wifi', 'power', 'usb', 'ac', 'bike', 'access', 'toilet'];
-const INTERCITY = ['wifi', 'power', 'ac', 'bike', 'access', 'toilet', 'quiet'];
-const METRO = ['ac', 'access'];
-const FLEET = {
-  // Long distance
-  390: INTERCITY, 800: INTERCITY, 801: INTERCITY, 802: INTERCITY, 805: [...INTERCITY, 'usb'], 807: [...INTERCITY, 'usb'], 810: [...INTERCITY, 'usb'],
-  221: ['wifi', 'ac', 'bike', 'access', 'toilet'], 220: ['wifi', 'ac', 'bike', 'access', 'toilet'],
-  222: ['wifi', 'ac', 'bike', 'access', 'toilet'], 745: ['wifi', 'power', 'usb', 'ac', 'bike', 'access', 'toilet'], 397: MODERN,
-  // Regional
-  720: MODERN, 755: MODERN, 195: MODERN, 331: MODERN, 197: MODERN, 730: MODERN, 701: MODERN, 756: MODERN, 231: MODERN, 769: ['ac', 'bike', 'access', 'toilet'],
-  379: ['wifi', 'power', 'ac', 'bike', 'access', 'toilet'], 387: ['ac', 'bike', 'access', 'toilet'], 185: ['wifi', 'ac', 'bike', 'access', 'toilet'],
-  700: ['ac', 'bike', 'access', 'toilet'], 717: METRO, 345: METRO, 710: METRO, 378: METRO, 707: METRO, 777: ['usb', 'ac', 'bike', 'access'],
-  350: ['ac', 'bike', 'access', 'toilet'], 375: ['ac', 'bike', 'access', 'toilet'], 377: ['ac', 'bike', 'access', 'toilet'],
-  444: ['ac', 'bike', 'access', 'toilet'], 450: ['ac', 'bike', 'access', 'toilet'], 458: ['ac', 'bike', 'access', 'toilet'],
-  170: ['ac', 'bike', 'access', 'toilet'], 172: ['ac', 'bike', 'access', 'toilet'], 158: ['ac', 'bike', 'access', 'toilet'],
-  385: ['wifi', 'power', 'usb', 'ac', 'bike', 'access', 'toilet'], 380: ['ac', 'bike', 'access', 'toilet'],
-};
 /** Class number from a fleet id ("720/5" -> "720"). */
 export const fleetClass = (id) => (String(id || '').match(/^\d{2,3}/) || [''])[0];
-/** Typical on-board features for a fleet id, or []. */
-export const fleetFeatures = (id) => FLEET[fleetClass(id)] || [];
+
+// Where bikes and wheelchairs go, by coach letter, from operators' published seating plans
+// (operator + class -> coach count -> letter -> features). Only fleets with a published plan.
+//   Avanti Pendolino: avantiwestcoast.co.uk Pendolino page and seating plan (bikes A; wheelchairs B, D, J)
+//   LNER Azuma: lner.co.uk Azuma seat maps (wheelchair spaces)
+const LAYOUT = {
+  'VT390': { 9: { A: ['bike'], B: ['access'] }, 11: { A: ['bike'], B: ['access'], D: ['access'], J: ['access'] } },
+  'GR800': { 5: { E: ['access'] }, 9: { A: ['access'], M: ['access'] }, 10: { E: ['access'], M: ['access'] } },
+  'GR801': { 5: { E: ['access'] }, 9: { A: ['access'], M: ['access'] }, 10: { E: ['access'], M: ['access'] } },
+};
+/** Features at one coach from the operator's seating plan, or []. */
+export function coachLayout(atoc, fleetId, coaches, letter) {
+  return LAYOUT[`${atoc}${fleetClass(fleetId)}`]?.[coaches]?.[String(letter || '').toUpperCase()] || [];
+}

@@ -86,12 +86,12 @@ export function lengthChanges(s, here) {
   return out;
 }
 
-/** Per-station status for the service: the board station plus its later stops, keyed by CRS. */
+/** Per-station status for the service: earlier stops, the board station and later stops, keyed by CRS. */
 export function stopEntries(s, crs) {
   const out = new Map();
   if (!s) return out;
   out.set(crs, { ...departureEntry(s), dep: true });
-  for (const [c, , st, et, at, x] of s.cp || []) {
+  for (const [c, , st, et, at, x] of [...(s.pc || []), ...(s.cp || [])]) {
     const e = c && entry(st, et, at, x, {});
     if (e) out.set(c, e);
   }

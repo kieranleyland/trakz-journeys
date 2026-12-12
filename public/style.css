@@ -1357,3 +1357,6 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .bd-row.other .bd-t b, .bd-row.other .bd-name { color: var(--md-on-surface-variant); }
 .cat-frt { --tc: #7A5230; --ti: #fff; }
 .cat-ecs { --tc: #B4B9C3; --ti: #131821; }
+.db-cfeat { display: flex; justify-content: center; gap: 4px; min-height: 22px; font-style: normal; }
+.db-cfeat b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; background: var(--accent); color: #fff; }
+.db-cfeat svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
