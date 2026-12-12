@@ -1167,6 +1167,7 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
 .cat-lo { --tc: #EE7C0E; --ti: #fff; }
 .cat-xr { --tc: #6950A1; --ti: #fff; }
 .cat-me { --tc: #FFE500; --ti: #131821; }
+.cat-tw { --tc: #FEB300; --ti: #000; }
 .cat-rep { --tc: #A9455D; --ti: #fff; }
 html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .db-badge[class*="cat-"] { background: var(--tc); color: var(--ti); }
