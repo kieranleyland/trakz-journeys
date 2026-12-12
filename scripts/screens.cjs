@@ -49,9 +49,6 @@ const OUT = process.env.OUT || 'shots';
       await p.waitForSelector('.bd-row', { timeout: 30000 });
       await p.waitForTimeout(4000);
       await shot('6-departures');
-      await p.locator('[data-stops]').nth(1).click();
-      await p.waitForTimeout(3000);
-      await shot('7-departure-stops');
       await p.locator('[data-row]').nth(1).click();
       await p.waitForSelector('.db-calls li', { timeout: 30000 });
       await p.waitForTimeout(3000);
@@ -61,6 +58,13 @@ const OUT = process.env.OUT || 'shots';
       await p.click('[data-mode="arr"]');
       await p.waitForTimeout(4000);
       await shot('8-arrivals');
+      // Everything: passing trains, freight and not in service
+      await p.click('[data-mode="dep"]');
+      await p.click('[data-panel="filter"]');
+      for (const k of ['pass', 'freight', 'ecs']) await p.click(`.bd-tog:has([data-show="${k}"])`);
+      await p.waitForTimeout(5000);
+      await shot('9-board-everything');
+      console.log(name, 'board', await p.evaluate(() => ({ rows: document.querySelectorAll('.bd-row').length, other: document.querySelectorAll('.bd-row.other').length, tags: [...new Set([...document.querySelectorAll('.bd-tag')].map((x) => x.textContent))] })));
       console.log(name, await p.evaluate(() => ({ stops: document.querySelectorAll('.tm-stop').length, train: !!document.querySelector('.tm-train'), note: document.querySelector('.tm-note')?.textContent || '' })));
     } catch (e) {
       console.log(name, 'failed:', e.message.split('\n')[0]);
