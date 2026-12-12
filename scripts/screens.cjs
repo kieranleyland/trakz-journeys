@@ -39,7 +39,7 @@ const OUT = process.env.OUT || 'shots';
       await p.waitForTimeout(6000);
       await shot('4-journey-info');
       if (name.startsWith('phone')) {
-        await p.click('.db-tabs [data-tab="map"]');
+        await p.click('header [data-tab="map"]');
         await p.waitForTimeout(6000);
         await shot('5-map');
       }
