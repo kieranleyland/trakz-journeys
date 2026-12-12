@@ -1273,10 +1273,14 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .bd-msg { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 0; padding: 12px 14px; border-radius: var(--radius); background: var(--amber-bg, #fff4e5); color: var(--amber-ink, #6b4200); font: 500 14px/20px var(--font); }
 .bd-msg .db-ic { width: 20px; height: 20px; flex: none; }
 .bd-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.bd-row { background: var(--card); border-radius: var(--radius); overflow: hidden; animation: rise .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 25ms); }
+.bd-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; background: var(--card); border-radius: var(--radius); overflow: hidden; animation: rise .35s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 25ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 .bd-main { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
-.bd-main:hover { background: var(--md-surface-container-highest); }
+.bd-main:hover, .bd-exp:hover { background: var(--md-surface-container-highest); }
+.bd-exp { display: grid; place-items: start center; padding-top: 14px; border: 0; border-left: 1px solid var(--md-outline-variant); background: none; color: var(--md-on-surface-variant); cursor: pointer; }
+.bd-exp svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.bd-exp[aria-expanded="true"] svg { transform: rotate(180deg); }
+.bd-row > .bd-stops { grid-column: 1 / -1; }
 .bd-t { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
 .bd-t b { font: 700 18px/22px var(--font-head); }
 .bd-t b.struck { text-decoration: line-through; color: var(--md-on-surface-variant); }

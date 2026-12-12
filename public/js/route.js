@@ -1458,3 +1458,40 @@ function wireDetail(el, j) {
   };
 }
 window.addEventListener('themechange', () => render());
+
+/**
+ * Journey information for a train picked from a departures or arrivals board.
+ * `x` is the board's call at `crs`; `lv` its live Darwin entry ({...entry, s}) when known.
+ */
+export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet = false }) {
+  const leg = (svc) => {
+    const calls = (svc?.calls || []).filter((c) => !c.isPass && c.crs);
+    if (mode === 'arr') {
+      const o = calls[0];
+      return { from: o?.crs || crs, to: crs, dep: { ...x, depW: o?.depW ?? x.startW ?? x.arrW, plat: o?.plat || '' }, arr: { ...x } };
+    }
+    const d = calls.at(-1);
+    return { from: crs, to: d?.crs || crs, dep: x, arr: { ...x, arrW: d?.arrW ?? x.endW ?? x.depW, plat: d?.plat || '' } };
+  };
+  const show = () => {
+    if (!el.isConnected) return;
+    const j = { legs: [leg(route.svc.get(x.key))], changes: 0 };
+    const l = j.legs[0];
+    if (lv && mode === 'dep') { route.live[liveKey(l)] = { e: lv, s: lv.s }; }
+    el.innerHTML = infoHtml(j, 0).replace('Back to connection details', `Back to ${mode === 'arr' ? 'arrivals' : 'departures'}`);
+    el.querySelector('[data-act="info-back"]').onclick = onBack;
+    el.querySelectorAll('[data-tab]').forEach((t) => (t.onclick = () => { route.infoTab = t.dataset.tab; show(); window.scrollTo(0, 0); }));
+    const slot = el.querySelector('.db-mapslot');
+    if (slot) showMap(slot, trainSpec(j, 0)); else parkMap();
+  };
+  if (!quiet) route.infoTab = 'journey';
+  route.liveAt = lv || trust ? wallNow() : 0;
+  if (trust) route.trust.set(x.key, trust);
+  show();
+  if (!quiet) window.scrollTo(0, 0);
+  const jobs = [loadTrust(x.key), loadConsist(x.key)];
+  if (!route.svc.has(x.key)) jobs.push(service(x.uid, x.date).then((s) => s && route.svc.set(x.key, s)).catch(() => {}));
+  await Promise.all(jobs);
+  if (route.trust.has(x.key)) route.liveAt = wallNow();
+  show();
+}

@@ -5,14 +5,15 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { stationCalls, service, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON } from './route.js';
+import { suggest, trainCat, ICON, PERSON, openTrainInfo } from './route.js';
+import { parkMap } from './trainmap.js';
 
 const H = 3_600_000;
 const EVERY = 30_000;
 const b = {
   el: null, crs: null, mode: storage.get('trakz.boardMode', 'dep'), at: null, span: 2, early: 0,
   calls: [], ldb: {}, trust: {}, msgs: [], open: new Set(), svc: new Map(),
-  live: storage.get('trakz.boardLive', true), timer: null, tick: null, updated: 0, loading: false, error: null, seq: 0,
+  train: null, pushed: false, scroll: 0, live: storage.get('trakz.boardLive', true), timer: null, tick: null, updated: 0, loading: false, error: null, seq: 0,
 };
 
 const center = () => b.at ?? wallNow();
@@ -27,22 +28,55 @@ export function closeBoard() {
   b.el = null;
 }
 
-export async function openBoard(el, crs, mode) {
+export async function openBoard(el, crs, mode, train) {
   b.el = el;
   if (mode === 'arr' || mode === 'dep') b.mode = mode;
   const code = crs && state.stationByCrs.has(crs) ? crs : storage.get('trakz.boardCrs', null);
   if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.msgs = []; b.open = new Set(); }
+  let key = null;
+  try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
+  const leaving = b.train && !key;
+  b.train = key;
+  if (key) {
+    // A train's journey information, opened from a row (or a shared link)
+    if (!b.calls.some((x) => x.key === key) && b.crs) await load();
+    schedule();
+    if (b.train === key) await showTrain(false);
+    return;
+  }
+  parkMap();
+  if (leaving && b.calls.length) {
+    // Back from a train: the board as it was, where it was
+    render();
+    window.scrollTo(0, b.scroll);
+    schedule();
+    refresh().then(render);
+    return;
+  }
+  b.pushed = false;
   render();
   window.scrollTo(0, 0);
   if (b.crs) await load();
   schedule();
 }
 
+const boardHash = () => `#board/${b.crs || ''}${b.mode === 'arr' ? '/arr' : ''}`;
+
+/** Journey information for the open train, with live times when known. */
+async function showTrain(quiet) {
+  const x = b.calls.find((y) => y.key === b.train);
+  if (!x || !b.el) { b.train = null; render(); return; }
+  await openTrainInfo(b.el, x, {
+    crs: b.crs, mode: b.mode, lv: b.mode === 'dep' ? b.ldb[x.key] : null, trust: b.trust[x.key], quiet,
+    onBack: () => { if (b.pushed) history.back(); else location.hash = boardHash(); },
+  });
+}
+
 function schedule() {
   clearInterval(b.timer);
   clearInterval(b.tick);
   b.timer = null;
-  if (b.live && b.crs) b.timer = setInterval(() => { if (document.visibilityState === 'visible') refresh().then(render); }, EVERY);
+  if (b.live && b.crs) b.timer = setInterval(() => { if (document.visibilityState === 'visible') refresh().then(() => (b.train ? showTrain(true) : render())); }, EVERY);
   // Keep "updated N s ago" honest
   b.tick = setInterval(() => { const t = b.el?.querySelector('[data-updated]'); if (t) t.textContent = updatedText(); }, 5_000);
 }
@@ -167,7 +201,7 @@ function rowHtml(x, i) {
   const list = svc && here >= 0 ? (b.mode === 'dep' ? svc.calls.slice(here + 1) : svc.calls.slice(0, here)).filter((c) => !c.isPass) : null;
   const via = list ? list.filter((c) => c.name !== other).slice(0, 3).map((c) => c.name).join(', ') : '';
   return `<li class="bd-row ${st?.x ? 'x' : ''} ${open ? 'open' : ''}" style="--i:${Math.min(i, 12)}">
-    <button class="bd-main" data-row="${esc(x.key)}" aria-expanded="${open}">
+    <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(`${fmtWall(timeOf(x))} ${x.atoc || ''} ${x.hc || ''} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st ? `<em class="${st.cls}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-top"><span class="db-badge cat-${cat}">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(x.atoc || '')} ${esc(x.hc || '')}</b></span>${occ(busyLevel(l?.s))}</span>
@@ -177,6 +211,7 @@ function rowHtml(x, i) {
       </span>
       ${plat ? `<span class="bd-pl ${platChanged ? 'changed' : ''}">Pl. ${esc(plat)}</span>` : '<span></span>'}
     </button>
+    <button class="bd-exp" data-stops="${esc(x.key)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} calling points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     ${open ? `<div class="bd-stops" style="--lc:${cat === 'ld' ? 'var(--md-on-surface)' : 'var(--accent)'}">${list ? stopsHtml(x, svc, here, list) : '<p class="bd-load">Loading calling points…</p>'}</div>` : ''}
   </li>`;
 }
@@ -201,7 +236,7 @@ function stopsHtml(x, svc, here, list) {
 
 function render() {
   const el = b.el;
-  if (!el) return;
+  if (!el || b.train) return;
   const st = state.stationByCrs.get(b.crs);
   const c = center();
   const rows = visible();
@@ -268,8 +303,13 @@ function wire(el) {
   el.querySelector('[data-act="now"]').onclick = () => { b.at = null; b.span = 2; b.early = 0; load(); };
   el.querySelector('[data-act="earlier"]')?.addEventListener('click', () => { b.early += 1; render(); refresh().then(render); });
   el.querySelector('[data-act="later"]')?.addEventListener('click', () => { b.span += 2; render(); refresh().then(render); });
-  el.querySelectorAll('[data-row]').forEach((x) => (x.onclick = async () => {
-    const key = x.dataset.row;
+  el.querySelectorAll('[data-row]').forEach((x) => (x.onclick = () => {
+    b.scroll = window.scrollY;
+    b.pushed = true;
+    location.hash = `${boardHash()}${b.mode === 'arr' ? '' : '/dep'}/${encodeURIComponent(x.dataset.row)}`;
+  }));
+  el.querySelectorAll('[data-stops]').forEach((x) => (x.onclick = async () => {
+    const key = x.dataset.stops;
     if (b.open.has(key)) { b.open.delete(key); render(); return; }
     b.open.add(key);
     render();

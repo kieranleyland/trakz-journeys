@@ -34,7 +34,7 @@ on('close-panel', () => {});
 
 let opened = false;
 function show() {
-  const [kind, a, b] = location.hash.slice(1).split('/');
+  const [kind, a, b, c] = location.hash.slice(1).split('/');
   const ok = (c) => {
     if (!c) return undefined;
     let code = c;
@@ -47,7 +47,7 @@ function show() {
   if (page === 'board') {
     setPage('board');
     if (!opened) { openRoute(body, {}); opened = true; }
-    openBoard(body, (a || '').toUpperCase() || null, b);
+    openBoard(body, (a || '').toUpperCase() || null, b, c);
     return;
   }
   closeBoard();
