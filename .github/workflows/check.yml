@@ -1,0 +1,17 @@
+name: Check live site
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Endpoints
+        run: |
+          B=https://trakz-journeys.pages.dev
+          d=$(TZ=Europe/London date +%F)
+          for u in / /js/app.js /data/stations.json /tt/index.json "/tt/$d/st/CBG.json" /api/ldb/CBG /api/tfl/status; do
+            out=$(curl -s -o /tmp/b -w '%{http_code} %{content_type} %{size_download}' "$B$u")
+            echo "$u -> $out :: $(head -c 160 /tmp/b | tr '\n' ' ')"
+          done
