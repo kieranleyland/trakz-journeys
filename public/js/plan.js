@@ -144,6 +144,28 @@ export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, runn
 }
 
 /**
+ * One more train on the end of each journey: `firsts` reach a hub, `onwards` are direct trains from the
+ * hub to the destination. Each first journey gets the onward train that arrives soonest.
+ */
+export function extendJourneys(firsts, onwards, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
+  const sorted = [...onwards].sort((p, q) => p.depW - q.depW);
+  const out = [];
+  for (const j of firsts) {
+    const last = j.legs.at(-1);
+    const ready = j.arrW + (last.kind === 'tube' ? Math.max(0, minChange - MIN_CHANGE_MS) : minChange);
+    let best = null;
+    for (const o of sorted) {
+      if (o.depW < ready) continue;
+      if (o.depW > ready + maxWait) break;
+      if (last.dep && o.legs[0].dep.key === last.dep.key) continue; // same train: not a change
+      if (!best || o.arrW < best.arrW) best = o;
+    }
+    if (best) out.push(journey([...j.legs, ...best.legs]));
+  }
+  return out;
+}
+
+/**
  * Every direct train, plus the journeys with changes that no other journey beats
  * (leaves no earlier, arrives no later, with no more changes).
  */

@@ -3,7 +3,7 @@
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs } from './util.js';
 import { stationCalls, service } from './timetable.js';
-import { directJourneys, changeJourneys, tubeJourneys, bestJourneys } from './plan.js';
+import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
@@ -121,6 +121,13 @@ async function search(fit = false) {
         ]);
         if (seq !== route.seq) return;
         route.rows = bestJourneys([...route.rows, ...keep(extra), ...keep(city)]);
+        // Still not much: try one more change on the way
+        if (route.rows.length < 4) {
+          render();
+          const more = await hubJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []);
+          if (seq !== route.seq) return;
+          route.rows = bestJourneys([...route.rows, ...keep(more)]);
+        }
       }
       route.finding = false;
       render();
@@ -156,12 +163,14 @@ async function interchanges(from, to, here, there, start, end, dates) {
   const ins = sample(there, (c) => c.arrW !== null && c.arrW >= start && c.arrW <= end + 3 * 3_600_000, (c) => `${c.origin}|${c.atoc}|${c.hc?.[0]}`);
   const stops = async (list, crs, after) => {
     const set = new Set();
+    const count = new Map(); // how many of the sampled trains call there
+    set.count = count;
     const svcs = await Promise.all(list.map((c) => service(c.uid, c.date).catch(() => null)));
     for (const svc of svcs) {
       const calls = (svc?.calls || []).filter((x) => x.crs && !x.isPass);
       const i = calls.findIndex((x) => x.crs === crs);
       if (i < 0) continue;
-      for (const x of after ? calls.slice(i + 1) : calls.slice(0, i)) set.add(x.crs);
+      for (const x of after ? calls.slice(i + 1) : calls.slice(0, i)) { set.add(x.crs); count.set(x.crs, (count.get(x.crs) || 0) + 1); }
     }
     return set;
   };
@@ -173,6 +182,41 @@ async function interchanges(from, to, here, there, start, end, dates) {
     .sort((p, q) => p[1] - q[1]).slice(0, 8);
   const lists = await Promise.all(cands.map(([x]) => stationCalls(x, dates).catch(() => [])));
   return { via: new Map(cands.map(([x], i) => [x, lists[i]])), reach, feed };
+}
+
+/** Every journey with up to one change of train (plus Tube, bus or tram links) from one station to another. */
+async function planTo(from, to, here, there, start, end, dates, minChange) {
+  const direct = directJourneys(from, to, here, there, start, end);
+  const found = await interchanges(from, to, here, there, start, end, dates).catch(() => null);
+  if (!found) return direct;
+  const [lon, city] = await Promise.all([
+    londonJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
+    cityJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
+  ]);
+  return bestJourneys([...direct, ...changeJourneys(from, to, here, there, found.via, start, end, { minChange }), ...lon, ...city]);
+}
+
+/**
+ * Journeys with one more change: plan to a busy station that many trains into the destination call at
+ * (Manchester Piccadilly for Manchester Airport, say), then take a train on from there.
+ */
+async function hubJourneys(from, to, here, there, found, start, end, dates, minChange) {
+  const S = (c) => state.stationByCrs.get(c);
+  const a = S(from);
+  const b = S(to);
+  const direct = km(a, b);
+  const hubs = [...(found.feed?.count || new Map())]
+    .filter(([x]) => x !== from && x !== to && S(x) && km(a, S(x)) + km(S(x), b) <= direct * 1.4 + 20 && km(S(x), b) < direct)
+    .sort((p, q) => q[1] - p[1] || km(a, S(p[0])) + km(S(p[0]), b) - km(a, S(q[0])) - km(S(q[0]), b))
+    .slice(0, 3).map(([x]) => x);
+  const lists = await Promise.all(hubs.map(async (h) => {
+    const hc = found.via?.get(h) || await stationCalls(h, dates).catch(() => []);
+    const firsts = await planTo(from, h, here, hc, start, end, dates, minChange).catch(() => []);
+    if (!firsts.length) return [];
+    const onwards = directJourneys(h, to, hc, there, start, end + 8 * H);
+    return extendJourneys(firsts, onwards, { minChange });
+  }));
+  return lists.flat();
 }
 
 /** Journeys with a Tube (or walking) link between two London rail stations. */
@@ -478,7 +522,7 @@ function formHtml() {
         <label class="jp-optsel">Minimum time to change
           <select data-opt="minChange">${[5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === o.minChange ? 'selected' : ''}>${m} min${m === 5 ? ' (normal)' : ''}</option>`).join('')}</select>
         </label>
-        <p class="fineprint">Covers National Rail trains, rail replacement buses and Tube / DLR links between London stations, with up to one change of train.</p>
+        <p class="fineprint">Covers National Rail trains, rail replacement buses and Tube / DLR links between London stations, with up to two changes of train.</p>
       </div>
     </div>`;
 }
@@ -984,7 +1028,7 @@ function render() {
     <header class="db-head"><div class="db-titles"><h2>${wide() ? 'Plan a journey' : 'Trakz <span class="brand-sub">Journeys</span>'}</h2><p>Trains, Tube, buses and trams across Great Britain</p></div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     <div class="db-search"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results"><div class="jp-results">${listHtml()}</div>
-    <p class="fineprint">Direct trains, journeys with one change, Tube links across London and bus or tram links between stations in other towns and cities. Times are UK time.</p></div></div>`;
+    <p class="fineprint">Direct trains, journeys with up to two changes, Tube links across London and bus or tram links between stations in other towns and cities. Times are UK time.</p></div></div>`;
   wire(el);
 }
 

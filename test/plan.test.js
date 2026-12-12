@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { directJourneys, changeJourneys, bestJourneys } from '../public/js/plan.js';
+import { directJourneys, changeJourneys, bestJourneys, extendJourneys } from '../public/js/plan.js';
 
 const M = 60_000;
 const call = (key, arr, dep, flags = '') => ({ key, uid: key, date: '2026-12-11', arrW: arr === null ? null : arr * M, depW: dep === null ? null : dep * M, flags });
@@ -40,4 +40,16 @@ test('all direct trains kept; slower changes dropped', () => {
   const faster = { legs: [{ dep: { key: 'g' } }, {}], depW: 5, arrW: 40, changes: 1 };
   const kept = bestJourneys([direct, slowDirect, worse, faster]);
   assert.deepEqual(kept.map((j) => j.legs[0].dep.key), ['g', 'e', 'd'].sort((a, b) => ({ g: 5, e: 5, d: 10 }[a] - { g: 5, e: 5, d: 10 }[b]) || ({ g: 40, e: 90, d: 50 }[a] - { g: 40, e: 90, d: 50 }[b])));
+});
+
+test('two changes: a one-change journey to a hub, then the first good train on', () => {
+  // A -> X -> H (t1, t2), then H -> B: t6 leaves too soon, t7 is the one, t8 is the same train as t2
+  const firsts = changeJourneys('A', 'H', here, [call('t2', 70, null)], new Map([['X', xCalls]]), 0, 120 * M);
+  const hub = [call('t6', null, 72), call('t7', null, 80), call('t2', 70, 71), call('t8', null, 200)];
+  const dest = [call('t6', 90, null), call('t7', 110, null), call('t2', 95, null), call('t8', 230, null)];
+  const onwards = directJourneys('H', 'B', hub, dest, 0, 400 * M);
+  const j = extendJourneys(firsts, onwards);
+  assert.equal(j.length, 1);
+  assert.deepEqual(j[0].legs.map((l) => l.dep.key), ['t1', 't2', 't7']);
+  assert.deepEqual([j[0].depW / M, j[0].arrW / M, j[0].changes], [0, 110, 2]);
 });
