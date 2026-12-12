@@ -31,11 +31,14 @@ export async function tflStatus() {
 const wall = (s) => (s ? Date.parse(`${s}Z`) : null); // TfL gives UK local times without a zone
 
 /** TfL's quickest route between two places (stations with la/lo) leaving at a wall time. */
-export async function tflJourney(a, b, w) {
+export async function tflJourney(a, b, w, lines = null) {
   const ll = (s) => `${Number(s.la).toFixed(5)},${Number(s.lo).toFixed(5)}`;
   const at = `${wallDate(w).replace(/-/g, '')}${fmtWall(w).replace(':', '')}`;
   const list = await get(`/api/tfl/journey?from=${ll(a)}&to=${ll(b)}&at=${at}`, 60_000);
-  const j = list?.[0];
+  // With `lines` (the route already shown in the results), only accept TfL's option that rides
+  // those same lines in the same order, so the details match the list
+  const rides = (x) => x.legs.map((l) => l.lineId).filter(Boolean).join('>');
+  const j = lines ? (list || []).find((x) => rides(x) === lines.join('>')) : list?.[0];
   if (!j) return null;
   return {
     dep: wall(j.dep), arr: wall(j.arr), dur: j.dur,

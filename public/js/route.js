@@ -380,7 +380,7 @@ async function loadTfl(j) {
     if (!cur.j && !cur.failed) {
       const a = state.stationByCrs.get(l.from);
       const b = state.stationByCrs.get(l.to);
-      cur.j = a && b ? await tflJourney(a, b, l.depW).catch(() => null) : null;
+      cur.j = a && b ? await tflJourney(a, b, l.depW, tubeSteps(l).map((x) => tflLineId(x.name))).catch(() => null) : null;
       cur.failed = !cur.j;
     }
     const first = cur.j?.legs.find((x) => x.lineId && x.from?.id);
@@ -1005,7 +1005,10 @@ function coachesHtml(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
   const fm = sv?.fm || [];
   const cs = route.consist.get(l.dep.key);
-  const units = cs?.segs?.[0]?.u || [];
+  // The section of the train's working the rider boards in (units can change where trains split or join)
+  const hhmm = fmtWall(l.dep.depW);
+  const seg = cs?.segs?.find((g) => g.fd <= hhmm && hhmm < g.td) || cs?.segs?.find((g) => g.fd >= hhmm) || cs?.segs?.[0];
+  const units = seg?.u || [];
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
   const n = fm.length || sv?.n || nUnits || 0;
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
