@@ -1044,12 +1044,11 @@ function infoHtml(j, k) {
   const head = `<header class="db-head">
       <button class="db-iconbtn" data-act="info-back" aria-label="Back to connection details">${ICON.back}</button>
       <div class="db-titles"><h2>Journey information</h2></div>
-      <button class="db-iconbtn narrow-only" data-tab="map" aria-label="Show the route on a map">${ICON.map}</button>
+      <button class="db-iconbtn narrow-only" data-tab="${tab === 'map' ? 'journey' : 'map'}" aria-pressed="${tab === 'map'}" aria-label="${tab === 'map' ? 'Hide the map' : 'Show the route on a map'}">${ICON.map}</button>
     </header>
     <div class="db-tabs" role="tablist">
       <button role="tab" data-tab="journey" aria-selected="${tab === 'journey'}">Journey</button>
       <button role="tab" data-tab="coaches" aria-selected="${tab === 'coaches'}">Coach sequence</button>
-      <button role="tab" data-tab="map" class="narrow-only" aria-selected="${tab === 'map'}">Map</button>
     </div>
     <p class="db-updated">${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</p>`;
   if (tab === 'coaches') return head + coachesHtml(l, lv);
