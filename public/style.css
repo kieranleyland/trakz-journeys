@@ -1134,3 +1134,23 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
   .db-side .db-mapslot { height: calc(100vh - 170px); min-height: 420px; border-radius: var(--radius); overflow: hidden; }
   .db-tabs ~ .db-split .db-side .db-mapslot { height: calc(100vh - 220px); }
 }
+
+/* Tube, bus and tram rides laid out like train legs */
+.db-badge.line { background: var(--md-on-surface-variant); color: var(--card); }
+.db-leg.link .db-name { cursor: default; }
+.db-transfer.walk .db-linkhead, .db-transfer .db-linkhead { font: 500 15px/20px var(--font); }
+.db-linknote { padding: 4px 16px 12px calc(76px + 28px); background: var(--card); font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
+.db-linknote p { margin: 4px 0; }
+@media (max-width: 420px) { .db-linknote { padding-left: calc(64px + 26px); } }
+
+/* Occupancy: person icons */
+.occ { display: inline-flex; align-items: flex-end; gap: 0; vertical-align: middle; }
+.occ i { display: block; width: 15px; height: 17px; margin-right: -3px; color: var(--md-outline); }
+.occ i svg { width: 100%; height: 100%; fill: currentColor; stroke: none; }
+.occ i.on { color: var(--md-on-surface); }
+.occ.l2 i.on { color: var(--warn); }
+.occ.l3 i.on { color: var(--late); }
+.db-occ { display: flex; align-items: center; gap: 10px; margin: 2px 0 0; font: 600 13px/18px var(--font); }
+.db-occ small { font-weight: 500; color: var(--md-on-surface-variant); }
+.busy-why { margin: 0; color: var(--warn) !important; font-weight: 600; }
+.conn-busy { margin-top: 6px; font: 600 13px/18px var(--font); color: var(--warn); }

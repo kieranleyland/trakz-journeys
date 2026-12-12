@@ -52,6 +52,8 @@ export function compactJourneys(j) {
         to: point(l.arrivalPoint),
         dep: l.departureTime, arr: l.arrivalTime, dur: l.duration,
         stops: Math.max(0, (l.path?.stopPoints?.length || 1) - 1),
+        via: (l.path?.stopPoints || []).slice(0, -1).map((x) => x.name || null).filter(Boolean).slice(0, 40),
+        m: Number.isFinite(l.distance) ? Math.round(l.distance) : null,
         summary: l.instruction?.summary || null,
         notes: [...new Set((l.disruptions || []).map((d) => (d.description || '').trim()).filter(Boolean))].slice(0, 3),
       };

@@ -30,6 +30,9 @@ export function compactPlan(j) {
       rt: Boolean(l.realTime),
       dur: Math.round((l.duration || 0) / 60),
       stops: (l.intermediateStops || []).length,
+      via: (l.intermediateStops || []).slice(0, 40).map((x) => [x.name || '', x.arrival || x.departure || null]),
+      m: Number.isFinite(l.distance) ? Math.round(l.distance) : null,
+      fromTrack: l.from?.track || null,
     })),
   }));
 }

@@ -277,7 +277,7 @@ async function refreshLive() {
   await Promise.all(stations.map(async (crs) => {
     const ls = byStation.get(crs);
     const deps = ls.map((l) => l.dep.depW);
-    const got = await ldbDepartures(crs, Math.min(...deps), Math.max(...deps)).catch(() => null);
+    const got = await ldbDepartures(crs, Math.min(...deps) - 60 * 60_000, Math.max(...deps)).catch(() => null);
     if (!got) return;
     for (const l of ls) {
       const want = Math.round((l.dep.depW % 86_400_000) / 60_000);
@@ -291,7 +291,11 @@ async function refreshLive() {
         if (x) arrLate = 'x';
         else if (t !== null && hm(st) !== null) arrLate = diffMin(hm(st), t);
       }
-      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s };
+      // The train before this one to the same place: if it's cancelled, its passengers are on this one
+      const callsTo = (x) => (x.dc || []).includes(l.to) || (x.cp || []).some((p) => p[0] === l.to);
+      const prev = got.services.filter((x) => x !== s && x.x && hm(x.std) !== null && diffMin(hm(x.std), want) > 0 && diffMin(hm(x.std), want) <= 60 && callsTo(x))
+        .sort((p, q) => diffMin(hm(q.std), want) - diffMin(hm(p.std), want))[0];
+      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prev ? prev.std : null };
     }
   }));
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
@@ -433,6 +437,40 @@ function riskText(j) {
   return '';
 }
 
+// ---------- Occupancy ----------
+const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
+const OCC = ['', 'Low occupancy expected', 'High occupancy expected', 'Very high occupancy expected'];
+const SHORT_FORMED = /short[- ]formed|reduced (from \d+ )?to \d+ coaches|fewer (coaches|carriages)|only \d+ (coaches|carriages)|shorter than (planned|normal|usual)/i;
+
+/**
+ * How busy a train is expected to be: the operator's loading figures where it publishes them, raised to
+ * "likely busy" when the train before it is cancelled or it has fewer coaches than planned.
+ * { level 1..3, pct, likely, why: [..] } or null when nothing is known.
+ */
+function busyOf(l) {
+  if (l.kind === 'tube') return null;
+  const lv = route.live[liveKey(l)];
+  const sv = lv?.s;
+  if (!sv || sv.x) return null;
+  const loads = (sv.fm || []).map((c) => c[2]).filter((v) => Number.isFinite(v));
+  const pct = Number.isFinite(sv.al) ? sv.al : loads.length ? loads.reduce((a, b) => a + b, 0) / loads.length : null;
+  let level = pct !== null ? (pct >= 70 ? 3 : pct >= 35 ? 2 : 1) : null;
+  if (level === null && sv.lc !== null && sv.lc !== undefined) {
+    const n = parseInt(String(sv.lc).replace(/\D/g, ''), 10);
+    if (n) level = Math.min(3, Math.max(1, n));
+  }
+  const why = [];
+  if (lv.prevX) why.push(`the ${lv.prevX} to ${name(l.to)} is cancelled`);
+  if ([sv.r, ...(sv.aa || [])].some((t) => SHORT_FORMED.test(t || ''))) why.push('it has fewer coaches than planned');
+  if (why.length) level = Math.max(level || 0, why.length > 1 ? 3 : 2);
+  return level ? { level, pct, likely: why.length > 0, why } : null;
+}
+
+/** Person icons, filled to the level (1 low, 2 high, 3 very high), as in travel-planner apps. */
+const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${OCC[b.level]}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}</span>`;
+const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
+const whyText = (b) => `Likely busy: ${b.why.join(' and ')}.`;
+
 function connCard(j, i, now) {
   const first = j.legs[0];
   const last = j.legs.at(-1);
@@ -458,6 +496,7 @@ function connCard(j, i, now) {
   const warn = cancelled ? 'Cancelled: part of this journey is not running.' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
   const reason = lives.find((l) => l.reason && (l.x || l.delayed || (l.dep ?? 0) >= 5))?.reason || '';
   const past = j.depW < now - 60_000 && !l0.done && !l0.known;
+  const busy = busiest(j);
   return `
     <li class="conn ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
       <div class="conn-top">
@@ -470,10 +509,12 @@ function connCard(j, i, now) {
       <div class="conn-meta">
         <span class="conn-ch">${changesText(j.changes)}</span>
         <span class="chips">${j.legs.map(chip).join('<span class="chev">›</span>')}</span>
+        ${busy ? occIcons(busy) : ''}
         ${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}
       </div>
       ${j.legs.length > 1 ? `<div class="conn-via">${esc(viaText(j))}</div>` : ''}
       ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
+      ${busy?.likely && !cancelled ? `<div class="conn-busy">${esc(whyText(busy))}</div>` : ''}
     </li>`;
 }
 
@@ -701,36 +742,131 @@ function localHtml(l, lo, nextRail) {
   return { head, sub, steps, extra };
 }
 
-/** A Tube, bus, tram or walking link between two stations, drawn as a transfer band. */
-function linkHtml(j, k) {
-  const l = j.legs[k];
-  const nextRail = j.legs.slice(k + 1).find((x) => x.kind !== 'tube');
-  let head, sub, steps, extra = '', icon;
+// Tube, bus, tram and walking links, laid out stop by stop like the trains
+const TFL_MODE = { tube: 'SUBWAY', dlr: 'TRAM', tram: 'TRAM', bus: 'BUS', coach: 'COACH', overground: 'RAIL', 'elizabeth-line': 'RAIL', 'national-rail': 'RAIL', 'cable-car': 'TRAM', 'river-bus': 'BUS' };
+const inkOn = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16);
+  const y = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return y > 0.6 ? '#111' : '#fff';
+};
+
+/** The parts of a link: walks and rides, with times. */
+function linkSegs(l) {
+  const fromN = name(l.from);
+  const toN = name(l.to);
   if (isLocal(l)) {
-    ({ head, sub, steps, extra } = localHtml(l, route.local.get(tflKey(l)), nextRail));
-    icon = l.t.walk ? ICON.walk : ICON.bus;
-  } else {
-    const tf = route.tfl.get(tflKey(l));
-    const live = tfl(l, tf, nextRail);
-    const tube = tubeSteps(l).length > 0;
-    icon = tube ? ICON.tube : ICON.walk;
-    head = `${tube ? 'Tube' : 'Walk'}: ${esc(name(l.from))} → ${esc(name(l.to))}`;
-    sub = live.head || `About ${l.t.mins} min, including walking to the platforms and waiting. Typical times${tf ? ' (TfL had no route)' : ', checking TfL…'}`;
-    steps = live.steps || l.t.steps.map((x) => (x.kind === 'tube'
-      ? `<li><span class="db-mode" style="--c:${esc(x.colour)}">${ICON.tube}<b>${esc(shortLine(x.name))}</b></span><span>${esc(x.from)} → ${esc(x.to)}<small>${x.stops} stop${x.stops === 1 ? '' : 's'} · ${x.mins} min</small></span></li>`
-      : `<li><span class="db-mode walk">${ICON.walk}</span><span>${esc(RAIL_TUBE[x.from] ? name(x.from) : x.from)} → ${esc(RAIL_TUBE[x.to] ? name(x.to) : x.to)}<small>about ${x.mins} min</small></span></li>`)).join('');
-    extra = live.extra;
+    const lo = route.local.get(tflKey(l));
+    const its = lo?.its || [];
+    const pick = its.find((it) => isoWall(it.dep) >= l.depW - 60_000) || its[0];
+    if (pick) {
+      const segs = [];
+      for (const x of pick.legs) {
+        const f = x.from?.name === 'START' ? fromN : x.from?.name || '';
+        const t = x.to?.name === 'END' ? toN : x.to?.name || '';
+        if (x.mode === 'WALK') { if (x.dur > 0 || x.m > 0) segs.push({ walk: true, to: t, mins: x.dur, m: x.m, depW: isoWall(x.dep), arrW: isoWall(x.arr) }); continue; }
+        const late = x.rt && x.sdep ? Math.round((Date.parse(x.dep) - Date.parse(x.sdep)) / 60_000) : null;
+        segs.push({
+          mode: x.mode, label: `${modeName(x.mode)}${x.route ? ` ${x.route}` : ''}`, colour: x.colour, head: x.head, op: x.agency, from: f, to: t,
+          depW: isoWall(x.sdep || x.dep), late, arrW: isoWall(x.sarr || x.arr), arrLate: x.rt && x.sarr ? Math.round((Date.parse(x.arr) - Date.parse(x.sarr)) / 60_000) : null,
+          plat: x.fromTrack, stops: x.stops ?? null, via: (x.via || []).map(([n, at]) => [n, at ? isoWall(at) : null]),
+        });
+      }
+      return { segs, pick, its, lo };
+    }
+    if (l.t.walk) return { segs: [{ walk: true, to: toN, mins: l.t.mins, m: Math.round(l.t.km * 1300), depW: l.depW, arrW: l.arrW }] };
+    return { segs: [{ mode: 'BUS', label: 'Bus or tram', est: true, loading: !lo, from: fromN, to: toN, depW: l.depW, arrW: l.arrW, stops: null, via: [] }], lo };
   }
-  return `<div class="db-transfer via">
-    <div class="db-tc db-dur">${durShort(l.arrW - l.depW)}</div>
-    <div class="db-dots" aria-hidden="true"></div>
-    <div class="db-body">
-      <p class="db-linkhead"><span class="db-ic">${icon}</span><b>${head}</b></p>
-      <p class="db-small">${sub}</p>
-      ${steps ? `<ol class="db-steps">${steps}</ol>` : ''}
-      ${extra}
-    </div>
+  const tf = route.tfl.get(tflKey(l));
+  if (tf?.j) {
+    return { tf, segs: tf.j.legs.map((x) => (x.mode === 'walking'
+      ? { walk: true, to: cleanStop(x.to?.name) || toN, mins: x.dur, m: x.m, depW: x.dep, arrW: x.arr }
+      : { mode: TFL_MODE[x.mode] || 'SUBWAY', label: shortLine(lineLabel(x) || ''), colour: x.colour, head: x.dirs?.[0] ? cleanStop(x.dirs[0]) : '', op: '', lineId: x.lineId,
+        from: cleanStop(x.from?.name), to: cleanStop(x.to?.name), depW: x.dep, arrW: x.arr, plat: x.from?.plat?.replace(/^Platform\s*/i, '') || '', stops: x.stops, via: (x.via || []).map((n) => [cleanStop(n), null]), notes: x.notes || [] })) };
+  }
+  // Typical times: the step times leave out getting to the platform and waiting, so split that time
+  // between the start and the end of the link
+  const slack = Math.max(0, l.t.mins - l.t.steps.reduce((n, x) => n + x.mins, 0)) * 60_000;
+  let t = l.depW + Math.round(slack / 120_000) * 60_000;
+  return { tf, segs: l.t.steps.map((x) => {
+    const at = t;
+    t += x.mins * 60_000;
+    return x.kind === 'tube'
+      ? { mode: 'SUBWAY', label: shortLine(x.name), colour: x.colour, from: x.from, to: x.to, depW: at, arrW: t, stops: x.stops, via: [], typical: true }
+      : { walk: true, to: RAIL_TUBE[x.to] ? name(x.to) : x.to, mins: x.mins, depW: at, arrW: t };
+  }) };
+}
+
+function plainStop(label, time, plat, { last = false, first = false } = {}) {
+  return `<div class="db-stop ${first ? 'first' : ''} ${last ? 'last' : ''}">
+    <div class="db-tc">${time}</div>
+    <div class="db-dot" aria-hidden="true">${last ? ICON.pin : '<i></i>'}</div>
+    <span class="db-name">${esc(label)}</span>
+    ${plat ? `<span class="db-pl">${/^[A-Z]{1,2}\d?$/i.test(plat) && !/^\d+$/.test(plat) ? 'Stop' : 'Pl.'} ${esc(plat)}</span>` : ''}
   </div>`;
+}
+const band = (mins, icon, text, cls = '') => `<div class="db-transfer ${cls}"><div class="db-tc">${Math.max(0, Math.round(mins))}min</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${icon}</span>${text}</p></div></div>`;
+const walkText = (s) => (s.m ? `${s.m < 1000 ? `${Math.round(s.m / 10) * 10}m` : `${(s.m / 1000).toFixed(1)}km`} by foot (approx. ${Math.max(1, s.mins)}min)` : `Walk to ${esc(s.to)} (approx. ${Math.max(1, s.mins)}min)`);
+
+function rideHtml(s, key, last) {
+  const open = route.stopsOpen.has(key);
+  const c = s.colour || null;
+  const ink = c ? inkOn(c) : null;
+  const status = s.lineId ? route.tflStatus.get(s.lineId) : null;
+  const msgs = [...(status && status.sev !== 10 ? [`${status.name}: ${status.desc}`] : []), ...(s.notes || []).slice(0, 1)];
+  const n = s.stops;
+  return `<section class="db-leg link">
+    ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
+    <div class="db-ride">
+      <div class="db-tc db-dur">${durShort(s.arrW - s.depW).replace(' ', '<br>')}</div>
+      <div class="db-line" style="${c ? `background:${esc(c)}` : ''}" aria-hidden="true"></div>
+      <div class="db-body">
+        <span class="db-badge line" style="${c ? `background:${esc(c)};color:${ink}` : ''}">${modeIcon(s.mode)}<i></i><b>${esc(s.label)}</b></span>
+        ${s.head ? `<p class="db-to">to ${esc(s.head)}</p>` : ''}
+        ${s.op ? `<p class="db-op">${esc(s.op)}</p>` : ''}
+        ${s.est ? `<p class="db-small">${s.loading ? 'Checking local buses and trams…' : 'About'} ${Math.round((s.arrW - s.depW) / 60_000)} min including waiting (estimate)</p>` : ''}
+        ${s.typical ? '<p class="db-small">Typical times</p>' : ''}
+        ${msgs.map((m) => `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(m)}</span></p>`).join('')}
+        ${n !== null && n !== undefined ? `<button class="db-stops" data-stops="${key}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n > 1 ? `${n - 1} stop${n === 2 ? '' : 's'}` : 'No stops in between'}</button>` : ''}
+        ${open ? `<ol class="db-mini">${(s.via || []).slice(0, Math.max(0, (n || 1) - 1)).map(([nm, at]) => `<li><span>${at ? fmtWall(at) : ''}</span>${esc(nm)}</li>`).join('') || '<li>No list of stops for this one</li>'}</ol>` : ''}
+      </div>
+    </div>
+    ${plainStop(s.to, dbTime(s.arrW, s.arrLate ?? null, s.arrLate !== null && s.arrLate !== undefined, false), '', { last })}
+  </section>`;
+}
+
+/** A link between two rail stations, stop by stop: walks as bands, each ride as its own leg. */
+function linkLegHtml(j, k) {
+  const l = j.legs[k];
+  const prev = j.legs[k - 1];
+  const next = j.legs[k + 1];
+  const nextRail = j.legs.slice(k + 1).find((x) => x.kind !== 'tube');
+  const { segs, tf, lo } = linkSegs(l);
+  const out = [];
+  if (k === 0 && segs[0]?.walk) out.push(`<section class="db-leg plain">${dbStop(l.from, dbTime(l.depW, 0, false, false), '', { first: true })}</section>`);
+  let prevArr = prev ? (prev.arr?.arrW ?? prev.arrW) : null;
+  segs.forEach((s, i) => {
+    const after = segs[i + 1];
+    if (s.walk) {
+      const until = after ? (after.walk ? s.arrW : after.depW) : (next?.dep?.depW ?? s.arrW);
+      out.push(band(((until ?? s.arrW) - (prevArr ?? s.depW)) / 60_000 || s.mins, ICON.walk, walkText(s), 'walk'));
+      prevArr = s.arrW;
+      return;
+    }
+    if (prevArr !== null && (i === 0 ? prev : !segs[i - 1].walk)) out.push(band((s.depW - prevArr) / 60_000, ICON.transfer, 'Transfer'));
+    out.push(rideHtml(s, `${k}.${i}`, k === j.legs.length - 1 && i === segs.length - 1));
+    prevArr = s.arrW;
+  });
+  const lastSeg = segs.at(-1);
+  if (lastSeg && !lastSeg.walk && next) out.push(band(((next.dep?.depW ?? next.depW) - lastSeg.arrW) / 60_000, ICON.transfer, 'Transfer'));
+  if (k === j.legs.length - 1 && lastSeg?.walk) out.push(`<section class="db-leg plain">${dbStop(l.to, dbTime(l.arrW, 0, false, false), '', { last: true })}</section>`);
+  // Line status, next trains, spare time and credits under the link
+  let extra = '';
+  if (isLocal(l)) extra = localHtml(l, lo, nextRail).extra;
+  else extra = tfl(l, tf, nextRail).extra;
+  if (extra) out.push(`<div class="db-linknote">${extra}</div>`);
+  return out.join('');
 }
 
 function railHtml(j, k, lv) {
@@ -756,6 +892,7 @@ function railHtml(j, k, lv) {
         <span class="db-badge">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(operatorName(l.dep.atoc))}${bus ? ' · rail replacement bus' : ''}</p>
+        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.pct !== null && !b.likely ? ` <small>(${Math.round(b.pct)}% full)</small>` : ''}</span></p>${b.likely ? `<p class="db-small busy-why">${esc(whyText(b))}</p>` : ''}`; })() : ''}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
         <button class="db-stops" data-stops="${k}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops in between'}</button>
@@ -775,9 +912,7 @@ function detailHtml(j) {
   j.legs.forEach((l, k) => {
     const lv = lives[k];
     if (l.kind === 'tube') {
-      if (k === 0) parts.push(`<section class="db-leg plain">${dbStop(l.from, dbTime(l.depW, 0, false, false), '', { first: true })}</section>`);
-      parts.push(linkHtml(j, k));
-      if (k === j.legs.length - 1) parts.push(`<section class="db-leg plain">${dbStop(l.to, dbTime(l.arrW, 0, false, false), '', { last: true })}</section>`);
+      parts.push(linkLegHtml(j, k));
       return;
     }
     if (lv.x) alerts.push(`${l.dep.hc} from ${name(l.from)} is cancelled.`);
@@ -1126,6 +1261,7 @@ function wireDetail(el, j) {
     const k = b.dataset.stops;
     if (route.stopsOpen.has(k)) route.stopsOpen.delete(k); else route.stopsOpen.add(k);
     render();
+    if (k.includes('.')) return; // a Tube, bus or tram ride: its stops are already here
     const l = j.legs[Number(k)];
     if (!route.svc.has(l.dep.key)) {
       const svc = await service(l.dep.uid, l.dep.date).catch(() => null);
