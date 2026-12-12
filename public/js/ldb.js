@@ -103,10 +103,18 @@ export function lengthChanges(s, here) {
 export function stopEntries(s, crs) {
   const out = new Map();
   if (!s) return out;
-  out.set(crs, { ...departureEntry(s), dep: true });
+  const here = departureEntry(s);
+  out.set(crs, { ...here, dep: true });
   for (const [c, , st, et, at, x] of [...(s.pc || []), ...(s.cp || [])]) {
     const e = c && entry(st, et, at, x, {});
-    if (e) out.set(c, e);
+    if (!e) continue;
+    if (c === crs) {
+      // An earlier station's view of the arrival here: a train whose departure from here is cancelled
+      // but whose arrival isn't terminates here (dx: departure cancelled)
+      if (here?.x && !e.x) out.set(crs, { ...e, dep: true, dx: true, plat: here.plat, reason: here.reason });
+      continue;
+    }
+    out.set(c, e);
   }
   return out;
 }

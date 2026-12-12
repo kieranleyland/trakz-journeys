@@ -1144,7 +1144,7 @@ function infoHtml(j, k) {
     const showArr = c.arrW !== null && i > 0 && !startHere;
     const showDep = c.depW !== null && i < calls.length - 1 && !endHere;
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
-      <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e)}</div>` : ''}</div>
+      <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}${endHere ? '<small class="db-ends">Terminates here</small>' : startHere ? '<small class="db-ends">Starts here</small>' : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
@@ -1598,7 +1598,7 @@ async function loadEarlier(x, crs) {
   const s = got && matchService(got.services, first.depW, x.dest, (n) => state.stations.find((y) => y.n === n)?.c || null);
   if (!s) return;
   const rows = [[first.crs, first.name || first.crs, s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x ? 1 : 0, s.n]];
-  for (const r of s.cp || []) { if (r[0] === crs) break; rows.push(r); }
+  for (const r of s.cp || []) { rows.push(r); if (r[0] === crs) break; } // up to and including the arrival here
   route.prevStops.set(x.key, rows);
   if (route.prevStops.size > 50) route.prevStops.delete(route.prevStops.keys().next().value);
 }
