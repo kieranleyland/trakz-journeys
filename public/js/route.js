@@ -770,6 +770,8 @@ export const ICON = {
   walk: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l3-4 3 2 3 1M12 8l-1 5"/></svg>',
   tube: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M3 12h18"/></svg>',
   transfer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17c2-6 8-9 14-7M15 6l4 4-4 3"/></svg>',
+  xcircle: '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico-x"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg>',
+  okcircle: '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico-ok"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>',
   alert: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="fill"/><path d="M12 7v6M12 16.5v.5" class="ink"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>',
   save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg>',
@@ -1118,7 +1120,7 @@ function infoHtml(j, k) {
   calls.forEach((c, i) => { if (seenAt(c) || estAt(c)?.done) lastSeen = i; });
   const t2 = (sched, actual, passed, e) => {
     if (sched === null || sched === undefined) return '<span></span><span></span>';
-    if (e?.x) return `<span class="struck">${fmtWall(sched)}</span><em class="late">Canc.</em>`;
+    if (e?.x) return `<span>${fmtWall(sched)}</span><span></span>`; // DB style: the stop's note says it's cancelled
     let exp = actual ?? null;
     if (exp === null && e && Number.isFinite(e.late) && (!passed || e.done)) exp = sched + e.late * 60_000;
     if (exp === null && live && !passed) exp = sched + Math.max(0, v) * 60_000;
@@ -1141,13 +1143,17 @@ function infoHtml(j, k) {
     const ends = i === 0 || i === calls.length - 1;
     const endHere = endsEarly && i === lastRun;
     const startHere = startsLate && i === firstRun;
-    const showArr = c.arrW !== null && i > 0 && !startHere;
-    const showDep = c.depW !== null && i < calls.length - 1 && !endHere;
+    const showArr = c.arrW !== null && i > 0;
+    const showDep = c.depW !== null && i < calls.length - 1;
+    const stopNote = xs[i] ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>`
+      : endHere || e?.dx ? `<div class="db-stopnote">${ICON.okcircle}<span>Exit only, no entry allowed</span></div>`
+        : startHere ? `<div class="db-stopnote">${ICON.okcircle}<span>Entry only, no exit allowed</span></div>` : '';
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
-      <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
+      <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}${endHere ? '<small class="db-ends">Terminates here</small>' : startHere ? '<small class="db-ends">Starts here</small>' : ''}</div>
+      <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
+      ${stopNote}
     </li>`;
   }).join('');
   const mainCol = `${top}

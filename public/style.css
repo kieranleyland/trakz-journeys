@@ -1361,4 +1361,12 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .db-cfeat { display: flex; justify-content: center; gap: 4px; min-height: 22px; font-style: normal; }
 .db-cfeat b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; background: var(--accent); color: #fff; }
 .db-cfeat svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.db-ends { display: block; font-size: 13px; font-weight: 700; color: var(--late); }
+/* Per-stop notes, as DB Navigator: "Stop cancelled", "Exit only, no entry allowed" */
+.db-stopnote { grid-column: 3 / 5; display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 10px 14px; border-radius: 8px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 500 16px/22px var(--font); }
+.db-stopnote svg { width: 24px; height: 24px; flex: none; }
+.db-stopnote .ico-ok circle { fill: var(--ok, #3fb950); stroke: none; }
+.db-stopnote .ico-ok path { fill: none; stroke: var(--card); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.db-stopnote.bad { background: var(--md-error-container); color: var(--late); }
+.db-stopnote .ico-x circle { fill: var(--late); stroke: none; }
+.db-stopnote .ico-x path { fill: none; stroke: var(--md-error-container); stroke-width: 2.6; stroke-linecap: round; }
+.bd-alert.x { font-size: 12px; }
