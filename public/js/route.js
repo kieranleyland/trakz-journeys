@@ -467,7 +467,7 @@ function busyOf(l) {
 }
 
 /** Person icons, filled to the level (1 low, 2 high, 3 very high), as in travel-planner apps. */
-const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${OCC[b.level]}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}</span>`;
+const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
 const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}.`;
 
@@ -514,7 +514,6 @@ function connCard(j, i, now) {
       </div>
       ${j.legs.length > 1 ? `<div class="conn-via">${esc(viaText(j))}</div>` : ''}
       ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
-      ${busy?.likely && !cancelled ? `<div class="conn-busy">${esc(whyText(busy))}</div>` : ''}
     </li>`;
 }
 
@@ -653,12 +652,7 @@ function tfl(l, tf, nextRail) {
   out.steps = tj.legs.map((x) => (x.mode === 'walking'
     ? `<li><span class="line-pill walk">Walk</span><span>${esc(x.summary || 'Walk')}<small>${x.dur} min</small></span></li>`
     : `<li><span class="line-pill" style="--c:${esc(x.colour || '#555')}">${esc(lineLabel(x))}</span><span>${esc(cleanStop(x.from?.name))} → ${esc(cleanStop(x.to?.name))}<small>${fmtWall(x.dep)}–${fmtWall(x.arr)} · ${x.stops} stop${x.stops === 1 ? '' : 's'} · ${x.dur} min${x.dirs?.[0] ? ` · towards ${esc(cleanStop(x.dirs[0]))}` : ''}</small>${x.notes.map((n) => `<small class="tfl-note">${esc(n)}</small>`).join('')}</span></li>`)).join('');
-  const ids = [...new Set(tj.legs.map((x) => x.lineId).filter(Boolean))];
-  const st = ids.map((id) => route.tflStatus.get(id)).filter(Boolean);
-  const bad = st.filter((x) => x.sev !== 10);
-  let extra = bad.length
-    ? bad.map((x) => `<p class="conn-warn">${esc(lineLabel({ line: x.name, lineId: x.id }))}: ${esc(x.desc)}${x.reason ? `<small class="tfl-note">${esc(x.reason)}</small>` : ''}</p>`).join('')
-    : st.length ? `<p class="tfl-ok">Good service on the ${esc(st.map((x) => lineLabel({ line: x.name, lineId: x.id })).join(' and '))}</p>` : '';
+  let extra = ''; // line problems show on the ride itself
   const first = tj.legs.find((x) => x.lineId && x.from?.id);
   if (tf.next?.length && first) {
     const mins = tf.next.map((a) => Math.max(0, Math.round(a.t / 60)));
@@ -667,7 +661,6 @@ function tfl(l, tf, nextRail) {
   if (nextRail) {
     const spare = Math.round((nextRail.dep.depW - tj.arr) / 60_000);
     if (spare < 2) extra += `<p class="conn-warn">TfL gets you to ${esc(name(l.to))} at ${fmtWall(tj.arr)}: ${spare < 0 ? 'too late for' : 'very tight for'} the ${fmtWall(nextRail.dep.depW)}.</p>`;
-    else if (spare < 6) extra += `<p class="tfl-note">${spare} min to spare at ${esc(name(l.to))} by TfL's times.</p>`;
   }
   out.extra = extra;
   return out;
@@ -827,7 +820,6 @@ function rideHtml(s, key, last) {
         ${s.head ? `<p class="db-to">to ${esc(s.head)}</p>` : ''}
         ${s.op ? `<p class="db-op">${esc(s.op)}</p>` : ''}
         ${s.est ? `<p class="db-small">${s.loading ? 'Checking local buses and trams…' : 'About'} ${Math.round((s.arrW - s.depW) / 60_000)} min including waiting (estimate)</p>` : ''}
-        ${s.typical ? '<p class="db-small">Typical times</p>' : ''}
         ${msgs.map((m) => `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(m)}</span></p>`).join('')}
         ${n !== null && n !== undefined ? `<button class="db-stops" data-stops="${key}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n > 1 ? `${n - 1} stop${n === 2 ? '' : 's'}` : 'No stops in between'}</button>` : ''}
         ${open ? `<ol class="db-mini">${(s.via || []).slice(0, Math.max(0, (n || 1) - 1)).map(([nm, at]) => `<li><span>${at ? fmtWall(at) : ''}</span>${esc(nm)}</li>`).join('') || '<li>No list of stops for this one</li>'}</ol>` : ''}
@@ -893,7 +885,7 @@ function railHtml(j, k, lv) {
         <span class="db-badge">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(operatorName(l.dep.atoc))}${bus ? ' · rail replacement bus' : ''}</p>
-        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.pct !== null && !b.likely ? ` <small>(${Math.round(b.pct)}% full)</small>` : ''}</span></p>${b.likely ? `<p class="db-small busy-why">${esc(whyText(b))}</p>` : ''}`; })() : ''}
+        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
         <button class="db-stops" data-stops="${k}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops in between'}</button>
