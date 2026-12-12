@@ -10,6 +10,7 @@ import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
 import { ldbDepartures, departureEntry, matchService, stopEntries, hm, diffMin } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, fleetFeatures } from './fleet.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -1040,14 +1041,28 @@ function coachesHtml(l, lv) {
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : ''}
     </div>`).join('');
+  // Per unit: what this type of train has on board (typical for the class)
+  const unitInfo = groups.filter((g) => g.no).map((g) => {
+    const u = order.find((x) => x[0] === g.no);
+    const feats = fleetFeatures(u?.[1]);
+    return `<section class="db-unitfeat">
+      <h3>Unit ${esc(g.no)}</h3>
+      <p class="db-small">${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
+      ${feats.length ? `<ul class="db-feats">${feats.map((f) => `<li><span class="db-ic">${FEAT_ICON[f]}</span>${FEAT_NAME[f]}</li>`).join('')}</ul>
+      <p class="db-small">Usually on class ${esc(fleetClass(u[1]))} trains.</p>` : ''}
+    </section>`;
+  }).join('');
+  const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
   const list = fm.length ? coaches.map(([num, c, load, toilet], i) => `
     <section class="db-carriage">
       <h3>Coach ${esc(num || String(i + 1))}</h3>
-      <p><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</p>
-      ${load !== null && load !== undefined ? `<p><span class="db-ic">${ICON.info}</span><span class="${loadCls(load)}">${loadText(load)}</span> <small class="db-small">(${load}% full)</small></p>` : ''}
-      ${toilet && toilet !== 'None' ? `<p><span class="db-ic">${ICON.info}</span>${/access/i.test(toilet) ? 'Accessible toilet' : 'Toilet'}</p>` : ''}
+      <ul class="db-feats">
+        <li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</li>
+        ${toilet && toilet !== 'None' ? (/access/i.test(toilet) ? featLine('access', 'Accessible toilet and wheelchair area') : featLine('toilet', 'Toilet')) : ''}
+        ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
+      </ul>
     </section>`).join('') : '';
-  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${list}`;
+  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${unitInfo}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */

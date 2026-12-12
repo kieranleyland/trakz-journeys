@@ -11,7 +11,7 @@ jobs:
         run: |
           B=https://trakz-journeys.pages.dev
           d=$(TZ=Europe/London date +%F)
-          for u in / /js/app.js /js/trainmap.js /js/board.js /js/places.js /rail/index.json "/api/train?uid=X00000&date=$d" /data/stations.json /tt/index.json "/tt/$d/st/CBG.json" /api/ldb/CBG /api/tfl/status "/api/local?from=53.47740,-2.23090&to=53.48750,-2.24230&at=$(date -u +%Y-%m-%dT%H:%M:00Z)"; do
+          for u in / /js/app.js /js/trainmap.js /js/board.js /js/places.js /js/fleet.js /rail/index.json "/api/train?uid=X00000&date=$d" /data/stations.json /tt/index.json "/tt/$d/st/CBG.json" /api/ldb/CBG /api/tfl/status "/api/local?from=53.47740,-2.23090&to=53.48750,-2.24230&at=$(date -u +%Y-%m-%dT%H:%M:00Z)"; do
             out=$(curl -s -o /tmp/b -w '%{http_code} %{content_type} %{size_download}' "$B$u")
             echo "$u -> $out :: $(head -c 400 /tmp/b | tr '\n' ' ')"
           done
