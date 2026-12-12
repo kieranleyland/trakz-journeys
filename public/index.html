@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-design="midnight">
+<html lang="en" data-theme="light" data-design="daylight">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,19 +8,21 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <meta name="theme-color" content="#13161C">
+  <meta name="theme-color" content="#FFFFFF">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <script>
     // Apply the chosen design before the page draws (see js/designs.js)
     try {
-      var d = JSON.parse(localStorage.getItem('trakz.design') || '"midnight"');
-      var light = { daylight: 1, paper: 1 };
+      var d = JSON.parse(localStorage.getItem('trakz.design') || '"daylight"');
+      var m = JSON.parse(localStorage.getItem('trakz.mode') || '"auto"');
+      var t = { paper: 'light', midnight: 'dark', signal: 'dark', platform: 'dark' }[d];
+      if (!t) t = m === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m;
       document.documentElement.dataset.design = d;
-      document.documentElement.dataset.theme = light[d] ? 'light' : 'dark';
-    } catch (e) { document.documentElement.dataset.design = 'midnight'; }
+      document.documentElement.dataset.theme = t;
+    } catch (e) { document.documentElement.dataset.design = 'daylight'; document.documentElement.dataset.theme = 'light'; }
   </script>
-  <link id="design-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link id="design-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="jp-site">
@@ -32,6 +34,7 @@
     </footer>
   </main>
   <nav class="db-tabbar" aria-label="Main">
+    <a class="db-brand" href="#route" aria-label="Trakz Journeys home">Trakz <span class="brand-sub">Journeys</span></a>
     <a href="#route" data-page="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><path d="M8.5 6H15a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h9M15 17l3 3-3 3"/></svg><span>Search</span></a>
     <a href="#trips" data-page="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg><span>My journeys</span></a>
     <a href="https://trakz.pages.dev/#stations" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Departures</span></a>

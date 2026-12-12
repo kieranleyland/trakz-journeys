@@ -1,0 +1,38 @@
+name: Screenshots
+
+# Takes screenshots of the live site and saves them on the `screenshots` branch.
+on:
+  workflow_dispatch:
+    inputs:
+      route:
+        description: "From/To station codes"
+        default: "EUS/MAN"
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        run: git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}" .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Playwright
+        run: npm i --no-save playwright@1.48.2 && npx playwright install --with-deps chromium
+      - name: Take screenshots
+        env:
+          ROUTE: ${{ inputs.route }}
+        run: mkdir -p shots && node scripts/screens.cjs
+      - name: Save to the screenshots branch
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd shots
+          git init -q --object-format=sha256 -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Screenshots of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" screenshots

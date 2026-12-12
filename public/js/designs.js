@@ -14,14 +14,29 @@ export const DESIGNS = [
     bg: '#FFFDF8', ink: '#2A251F', rt: '#2E7D32', plat: '#2A251F', platInk: '#FFFDF8', badge: '#2A251F', badgeInk: '#FFFDF8', accent: '#8A4B2A', accentInk: '#FFFDF8', r: 3, face: 'Fraunces' },
 ];
 
-export const currentDesign = () => DESIGNS.find((d) => d.id === storage.get('trakz.design', 'midnight')) || DESIGNS[0];
+export const DEFAULT_DESIGN = 'daylight';
+export const currentDesign = () => DESIGNS.find((d) => d.id === storage.get('trakz.design', DEFAULT_DESIGN)) || DESIGNS[1];
+
+// Light / dark: Daylight follows the device setting unless chosen here. The other designs keep their own.
+export const MODES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
+export const currentMode = () => storage.get('trakz.mode', 'auto');
+const dark = window.matchMedia('(prefers-color-scheme: dark)');
+function themeFor(d) {
+  if (d.id !== 'daylight') return d.theme;
+  const m = currentMode();
+  return m === 'auto' ? (dark.matches ? 'dark' : 'light') : m;
+}
+dark.addEventListener('change', () => applyDesign(currentDesign().id));
+export function setMode(m) { storage.set('trakz.mode', m); applyDesign(currentDesign().id); }
 
 export function applyDesign(id) {
-  const d = DESIGNS.find((x) => x.id === id) || DESIGNS[0];
+  const d = DESIGNS.find((x) => x.id === id) || DESIGNS[1];
   storage.set('trakz.design', d.id);
   const html = document.documentElement;
   html.dataset.design = d.id;
-  html.dataset.theme = d.theme;
+  const before = html.dataset.theme;
+  html.dataset.theme = themeFor(d);
+  if (before !== html.dataset.theme) window.dispatchEvent(new Event('themechange'));
   const link = document.getElementById('design-font');
   const href = `https://fonts.googleapis.com/css2?family=${d.font}&display=swap`;
   if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
@@ -42,12 +57,15 @@ export function openDesigns() {
   sheet.innerHTML = `<div class="db-sheet-body" role="dialog" aria-modal="true" aria-label="Choose a design">
     <h2>Choose a design</h2>
     <p>Same layout, different look. Saved on this device.</p>
+    <div class="db-modes" role="group" aria-label="Light or dark (Daylight)"><span>Daylight appearance</span>${MODES.map(([m, label]) => `<button data-mode-pick="${m}" aria-pressed="${currentMode() === m}">${label}</button>`).join('')}</div>
     <div class="db-designs">${DESIGNS.map((d) => `
       <button class="db-design" data-design="${d.id}" aria-pressed="${d.id === cur}">${preview(d)}<span class="nm">${d.name}<small>${d.note}</small></span></button>`).join('')}
     </div>
   </div>`;
   sheet.hidden = false;
   sheet.onclick = (e) => {
+    const m = e.target.closest('[data-mode-pick]');
+    if (m) { applyDesign('daylight'); setMode(m.dataset.modePick); openDesigns(); return; }
     const b = e.target.closest('[data-design]');
     if (b) { applyDesign(b.dataset.design); openDesigns(); return; }
     if (e.target === sheet) sheet.hidden = true;

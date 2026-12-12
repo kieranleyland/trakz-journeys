@@ -1,0 +1,221 @@
+// In-site map of a train's route: the line it runs along (following the track where Trakz has it),
+// its stops, and where the train is now. MapLibre GL with OpenFreeMap tiles (free, no key).
+// One map element is kept for the whole visit and moved into each page that shows a map, so
+// re-drawing the page every few seconds doesn't rebuild the map.
+import { route as railRoute } from './rail.js';
+import { esc } from './util.js';
+
+const LIB = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl';
+const STYLES = {
+  light: 'https://tiles.openfreemap.org/styles/liberty',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+  fallback: 'https://tiles.openfreemap.org/styles/positron',
+};
+const GB = [[-8.2, 49.8], [1.9, 58.8]];
+
+let lib = null;
+function loadLib() {
+  lib ??= new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = `${LIB}.css`;
+    document.head.append(css);
+    const s = document.createElement('script');
+    s.src = `${LIB}.js`;
+    s.onload = () => (window.maplibregl ? resolve(window.maplibregl) : reject(new Error('no maplibre')));
+    s.onerror = () => { lib = null; reject(new Error('map library did not load')); };
+    document.head.append(s);
+  });
+  return lib;
+}
+
+const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+const cssVar = (name, fallback) => getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+
+let wrap = null;   // persistent element holding the map
+let map = null;
+let mapTheme = null;
+let ready = null;  // Promise resolving when the style has loaded
+let shown = null;  // key of the spec on the map
+let stopMarkers = [];
+let trainMarker = null;
+let trainTimer = 0;
+let spec = null;
+
+/** Geometry for a run of points [lon, lat]: along the track between neighbours, else straight. */
+const geomCache = new Map();
+async function alongTrack(points) {
+  const key = points.map((p) => p.join(',')).join(';');
+  if (geomCache.has(key)) return geomCache.get(key);
+  const pairs = points.slice(1).map((b, i) => [points[i], b]);
+  const parts = new Array(pairs.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < pairs.length) {
+      const i = next++;
+      const [a, b] = pairs[i];
+      parts[i] = (await railRoute(a, b).catch(() => null)) || [a, b];
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
+  const out = [];
+  for (const p of parts) out.push(...(out.length ? p.slice(1) : p));
+  geomCache.set(key, out);
+  return out;
+}
+
+function ensureWrap() {
+  if (wrap) return wrap;
+  wrap = document.createElement('div');
+  wrap.className = 'tm';
+  wrap.innerHTML = `<div class="tm-map"></div>
+    <div class="tm-card" hidden></div>
+    <p class="tm-note" hidden></p>`;
+  return wrap;
+}
+
+async function ensureMap() {
+  const gl = await loadLib();
+  const want = theme();
+  if (map && mapTheme === want) return ready;
+  if (map) {
+    mapTheme = want;
+    ready = new Promise((res) => map.once('styledata', () => res()));
+    map.setStyle(STYLES[want]);
+    shown = null;
+    return ready;
+  }
+  mapTheme = want;
+  map = new gl.Map({
+    container: wrap.querySelector('.tm-map'),
+    style: STYLES[want],
+    bounds: GB,
+    attributionControl: { compact: true, customAttribution: 'Route: <a href="https://trakz.pages.dev/" target="_blank" rel="noopener">Trakz</a>, track © OpenStreetMap' },
+    dragRotate: false,
+    pitchWithRotate: false,
+  });
+  map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
+  map.touchZoomRotate.disableRotation();
+  let fellBack = false;
+  map.on('error', (e) => {
+    // A style that can't load (e.g. a renamed dark style): use the plain one instead
+    if (!fellBack && !map.isStyleLoaded() && /style/i.test(String(e?.error?.message || ''))) {
+      fellBack = true;
+      map.setStyle(STYLES.fallback);
+    }
+  });
+  ready = new Promise((res) => map.once('load', () => res()));
+  return ready;
+}
+
+function addLayers() {
+  const accent = cssVar('--accent', '#0A5BD3');
+  const muted = cssVar('--line', '#8A93A3');
+  const casing = theme() === 'light' ? '#ffffff' : '#0b0d12';
+  if (!map.getSource('tm-lines')) map.addSource('tm-lines', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const layer = (id, paint, filter) => { if (!map.getLayer(id)) map.addLayer({ id, type: 'line', source: 'tm-lines', filter, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint }); };
+  layer('tm-other', { 'line-color': muted, 'line-width': 3, 'line-opacity': 0.8 }, ['==', ['get', 'kind'], 'other']);
+  layer('tm-link', { 'line-color': muted, 'line-width': 3, 'line-dasharray': [1, 1.6] }, ['==', ['get', 'kind'], 'link']);
+  layer('tm-casing', { 'line-color': casing, 'line-width': 9 }, ['==', ['get', 'kind'], 'mine']);
+  layer('tm-mine', { 'line-color': accent, 'line-width': 5 }, ['==', ['get', 'kind'], 'mine']);
+}
+
+function stopEl(s) {
+  const el = document.createElement('div');
+  el.className = `tm-stop ${s.role}`;
+  el.innerHTML = `<i></i>${s.label ? `<span>${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</span>` : ''}`;
+  el.title = s.sub ? `${s.name} ${s.sub}` : s.name;
+  return el;
+}
+
+async function draw(sp) {
+  await ensureMap();
+  if (spec !== sp) return;
+  addLayers();
+  const gl = await loadLib();
+  const fc = (lines) => ({ type: 'FeatureCollection', features: lines.filter((l) => l.coords.length > 1).map((l) => ({ type: 'Feature', properties: { kind: l.kind }, geometry: { type: 'LineString', coordinates: l.coords } })) });
+  // Straight lines first, then the same lines along the track once the tiles have loaded
+  map.getSource('tm-lines').setData(fc(sp.lines.map((l) => ({ kind: l.kind, coords: l.points }))));
+  for (const m of stopMarkers) m.remove();
+  stopMarkers = sp.stops.map((s) => new gl.Marker({ element: stopEl(s), anchor: 'center' }).setLngLat(s.ll).addTo(map));
+  const all = sp.lines.filter((l) => l.kind !== 'other' || !sp.lines.some((x) => x.kind === 'mine')).flatMap((l) => l.points);
+  map.resize();
+  if (all.length) {
+    const b = all.reduce((bb, p) => bb.extend(p), new gl.LngLatBounds(all[0], all[0]));
+    const wide = wrap.clientWidth > 700;
+    map.fitBounds(b, { padding: { top: 60, bottom: wrap.querySelector('.tm-card').hidden ? 40 : 150, left: wide ? 80 : 30, right: wide ? 200 : 150 }, maxZoom: 12, duration: 0 });
+  }
+  const tracked = await Promise.all(sp.lines.map(async (l) => ({ kind: l.kind, coords: l.kind === 'link' ? l.points : await alongTrack(l.points) })));
+  if (spec !== sp || !map.getSource('tm-lines')) return;
+  map.getSource('tm-lines').setData(fc(tracked));
+}
+
+async function updateTrain() {
+  const sp = spec;
+  clearTimeout(trainTimer);
+  if (!sp?.train || !wrap?.isConnected) return;
+  let t = null;
+  try {
+    const r = await fetch(`/api/train?uid=${encodeURIComponent(sp.train.uid)}&date=${sp.train.date}`);
+    const d = await r.json();
+    t = d.found ? d.train : null;
+  } catch { /* keep the last position */ }
+  if (spec !== sp) return;
+  const note = wrap.querySelector('.tm-note');
+  if (t && map) {
+    const gl = await loadLib();
+    if (!trainMarker) {
+      const el = document.createElement('div');
+      el.className = 'tm-train';
+      trainMarker = new gl.Marker({ element: el, anchor: 'center' });
+    }
+    trainMarker.getElement().innerHTML = `<b>${esc(sp.train.hc || t.descr || '')}</b>`;
+    trainMarker.getElement().classList.toggle('late', (t.v ?? 0) >= 2);
+    trainMarker.setLngLat([t.lon, t.lat]).addTo(map);
+    const where = t.location ? `near ${t.location}` : 'on the map';
+    const delay = t.v === null || t.v === undefined ? '' : t.v >= 1 ? `, ${t.v} min late` : t.v <= -1 ? `, ${-t.v} min early` : ', on time';
+    note.textContent = `Train ${where}${delay}. Live position from Trakz.`;
+    note.hidden = false;
+  } else {
+    trainMarker?.remove();
+    note.textContent = sp.train.note || 'No live position for this train right now. It shows here once it is running.';
+    note.hidden = false;
+  }
+  trainTimer = setTimeout(updateTrain, 20_000);
+}
+
+/**
+ * Put the map into `slot` and show `sp`:
+ *   { key, lines: [{ kind: 'mine'|'other'|'link', points: [[lon, lat], ...] }],
+ *     stops: [{ name, ll, role: 'end'|'mine'|'stop'|'change', label, sub }],
+ *     train: { uid, date, hc } | null, card: html | '' }
+ */
+export function showMap(slot, sp) {
+  ensureWrap();
+  if (wrap.parentNode !== slot) slot.replaceChildren(wrap);
+  const card = wrap.querySelector('.tm-card');
+  card.innerHTML = sp.card || '';
+  card.hidden = !sp.card;
+  const themeChanged = map && mapTheme !== theme();
+  if (shown !== sp.key || themeChanged) {
+    shown = sp.key;
+    spec = sp;
+    trainMarker?.remove();
+    wrap.querySelector('.tm-note').hidden = true;
+    draw(sp).catch(() => {
+      const note = wrap.querySelector('.tm-note');
+      note.textContent = 'The map could not load. Check your connection and try again.';
+      note.hidden = false;
+    }).then(() => updateTrain());
+  } else {
+    spec.card = sp.card;
+    requestAnimationFrame(() => map?.resize());
+    if (!trainTimer) updateTrain();
+  }
+}
+
+/** The map left the page: stop asking where the train is. */
+export function parkMap() {
+  clearTimeout(trainTimer);
+  trainTimer = 0;
+}

@@ -32,6 +32,8 @@ and optionally `TFL_APP_KEY`.
 - Bus and tram routing: [Transitous](https://transitous.org/sources/) (community-run, open data;
   see their sources page for the data used).
 - Live Tube data: Powered by TfL Open Data. Contains OS data © Crown copyright and database rights.
+- Route maps: [MapLibre GL](https://maplibre.org) with [OpenFreeMap](https://openfreemap.org) tiles (© OpenMapTiles, © OpenStreetMap contributors);
+  track geometry from OpenStreetMap and live train positions, both via Trakz.
 
 ## Licence
 

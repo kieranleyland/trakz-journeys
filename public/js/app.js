@@ -2,10 +2,14 @@
 import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
 import { openRoute, setPage } from './route.js';
-import { applyDesign, currentDesign, openDesigns } from './designs.js';
+import { applyDesign, currentDesign, openDesigns, setMode } from './designs.js';
 
 applyDesign(currentDesign().id);
-document.addEventListener('click', (e) => { if (e.target.closest('[data-act="designs"]')) openDesigns(); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="designs"]')) openDesigns();
+  const m = e.target.closest('[data-act="mode"]');
+  if (m) setMode(m.dataset.to);
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('designs').hidden = true; });
 const designParam = new URLSearchParams(location.search).get('design');
 if (designParam) applyDesign(designParam);
