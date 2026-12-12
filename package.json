@@ -1,0 +1,14 @@
+{
+  "name": "trakz-journeys",
+  "version": "0.1.0",
+  "description": "UK journey planner: trains with live times, and Tube, bus and tram connections",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "tube": "node scripts/build-tube.mjs",
+    "deploy": "wrangler pages deploy public --project-name trakz-journeys"
+  }
+}

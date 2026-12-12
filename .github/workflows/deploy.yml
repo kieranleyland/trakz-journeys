@@ -1,0 +1,42 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TFL_APP_KEY: ${{ secrets.TFL_APP_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Check secrets
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Skipping deploy. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create the Pages project (first run only)
+        if: steps.check.outputs.ok == 'true'
+        run: npx --yes wrangler@4.148.0 pages project create trakz-journeys --production-branch main || true
+      - name: TfL key for the site
+        if: steps.check.outputs.ok == 'true' && env.TFL_APP_KEY != ''
+        run: printf '%s' "$TFL_APP_KEY" | npx --yes wrangler@4.148.0 pages secret put TFL_APP_KEY --project-name trakz-journeys
+      - name: Deploy
+        if: steps.check.outputs.ok == 'true'
+        run: npx --yes wrangler@4.148.0 pages deploy public --project-name trakz-journeys --branch main --commit-dirty=true

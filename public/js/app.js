@@ -1,0 +1,39 @@
+// Trakz Journeys: a standalone UK journey planner. Trains and live times come from Trakz.
+import { state, on, TRAKZ } from './state.js';
+import { getJSON } from './util.js';
+import { openRoute } from './route.js';
+
+const body = document.getElementById('page-body');
+const banner = document.getElementById('banner');
+
+let toastTimer = 0;
+on('toast', (text) => {
+  banner.textContent = text;
+  banner.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (banner.hidden = true), 3500);
+});
+// Trains and stations open in Trakz (live positions, departures)
+on('open-service', ({ uid, date }) => window.open(`${TRAKZ}/#service/${encodeURIComponent(uid)}/${date}`, '_blank', 'noopener'));
+on('select-station', ({ crs }) => window.open(`${TRAKZ}/#station/${crs}`, '_blank', 'noopener'));
+on('back', () => show());
+on('close-panel', () => {});
+
+function show() {
+  const [kind, a, b] = location.hash.slice(1).split('/');
+  const ok = (c) => c && state.stationByCrs.has(c.toUpperCase()) ? c.toUpperCase() : undefined;
+  openRoute(body, kind === 'route' ? { from: ok(a), to: ok(b) } : {});
+}
+
+async function start() {
+  try {
+    state.stations = await getJSON('/data/stations.json');
+  } catch {
+    body.innerHTML = '<p class="jp-empty">Couldn\'t load the station list. Check your connection and reload.</p>';
+    return;
+  }
+  state.stationByCrs = new Map(state.stations.map((s) => [s.c, s]));
+  show();
+  window.addEventListener('hashchange', show);
+}
+start();
