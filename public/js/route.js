@@ -1507,10 +1507,10 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
     const calls = (svc?.calls || []).filter((c) => !c.isPass && c.crs);
     if (mode === 'arr') {
       const o = calls[0];
-      return { from: o?.crs || crs, to: crs, dep: { ...x, depW: o?.depW ?? x.startW ?? x.arrW, plat: o?.plat || '' }, arr: { ...x } };
+      return { from: o?.crs || crs, to: crs, dep: { ...x, depW: o?.depW ?? x.startW ?? x.arrW ?? x.passW, plat: o?.plat || '' }, arr: { ...x, arrW: x.arrW ?? x.passW } };
     }
     const d = calls.at(-1);
-    return { from: crs, to: d?.crs || crs, dep: x, arr: { ...x, arrW: d?.arrW ?? x.endW ?? x.depW, plat: d?.plat || '' } };
+    return { from: crs, to: d?.crs || crs, dep: { ...x, depW: x.depW ?? x.passW }, arr: { ...x, arrW: d?.arrW ?? x.endW ?? x.depW ?? x.passW, plat: d?.plat || '' } };
   };
   const show = () => {
     if (!el.isConnected) return;

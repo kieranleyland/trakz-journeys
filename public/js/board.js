@@ -3,7 +3,7 @@
 // 30 seconds while Live is on.
 import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
-import { stationCalls, service, ttIndex } from './timetable.js';
+import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo } from './route.js';
 import { parkMap } from './trainmap.js';
@@ -12,12 +12,17 @@ const H = 3_600_000;
 const EVERY = 30_000;
 const b = {
   el: null, crs: null, mode: storage.get('trakz.boardMode', 'dep'), at: null, span: 2, early: 0,
-  calls: [], ldb: {}, trust: {}, msgs: [], open: new Set(), svc: new Map(),
+  calls: [], ldb: {}, trust: {}, msgs: [], panel: null, filter: { via: null, op: null }, viaAt: null, others: [],
+  show: { pax: true, bus: true, pass: false, freight: false, ecs: false, ...storage.get('trakz.boardShow', {}) },
   train: null, pushed: false, scroll: 0, live: storage.get('trakz.boardLive', true), timer: null, tick: null, updated: 0, loading: false, error: null, seq: 0,
 };
 
 const center = () => b.at ?? wallNow();
-const timeOf = (c) => (b.mode === 'arr' ? c.arrW : c.depW);
+const timeOf = (c) => c.passW ?? (b.mode === 'arr' ? c.arrW : c.depW);
+/** Kind of movement, for the "show" settings. */
+const kindOf = (x) => (x.flags.includes('F') ? 'freight' : x.flags.includes('E') ? 'ecs' : x.passW !== null && x.passW !== undefined ? 'pass' : x.flags.includes('B') ? 'bus' : 'pax');
+const SHOW = [['pax', 'Passenger trains'], ['bus', 'Rail replacement buses'], ['pass', 'Passing trains'], ['freight', 'Freight trains'], ['ecs', 'Not in service']];
+const wantOthers = () => b.show.pass || b.show.freight;
 const lateCls = (v) => (v >= MAJOR_DELAY_MIN ? 'late' : v >= MINOR_DELAY_MIN ? 'warn' : 'ok');
 
 export function closeBoard() {
@@ -32,14 +37,14 @@ export async function openBoard(el, crs, mode, train) {
   b.el = el;
   if (mode === 'arr' || mode === 'dep') b.mode = mode;
   const code = crs && state.stationByCrs.has(crs) ? crs : storage.get('trakz.boardCrs', null);
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.msgs = []; b.open = new Set(); }
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
   b.train = key;
   if (key) {
     // A train's journey information, opened from a row (or a shared link)
-    if (!b.calls.some((x) => x.key === key) && b.crs) await load();
+    if (![...b.calls, ...b.others].some((x) => x.key === key) && b.crs) await load();
     schedule();
     if (b.train === key) await showTrain(false);
     return;
@@ -64,7 +69,7 @@ const boardHash = () => `#board/${b.crs || ''}${b.mode === 'arr' ? '/arr' : ''}`
 
 /** Journey information for the open train, with live times when known. */
 async function showTrain(quiet) {
-  const x = b.calls.find((y) => y.key === b.train);
+  const x = [...b.calls, ...b.others].find((y) => y.key === b.train);
   if (!x || !b.el) { b.train = null; render(); return; }
   await openTrainInfo(b.el, x, {
     crs: b.crs, mode: b.mode, lv: b.mode === 'dep' ? b.ldb[x.key] : null, trust: b.trust[x.key], quiet,
@@ -84,7 +89,7 @@ function schedule() {
 function updatedText() {
   if (!b.updated) return b.live ? 'Live: connecting…' : 'Timetable';
   const s = Math.round((Date.now() - b.updated) / 1000);
-  return `${b.live ? 'Live · ' : ''}updated ${s < 10 ? 'just now' : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`}`;
+  return `Updated ${s < 10 ? 'just now' : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`}`;
 }
 
 async function load() {
@@ -97,9 +102,10 @@ async function load() {
     const all = new Set([...dates, ...ahead]);
     const c = center();
     const want = [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => all.has(d));
-    const calls = await stationCalls(b.crs, want);
+    const [calls, others] = await Promise.all([stationCalls(b.crs, want, { ecs: true }), wantOthers() ? stationOthers(b.crs, want).catch(() => []) : []]);
     if (seq !== b.seq) return;
     b.calls = calls;
+    b.others = others;
     b.loading = false;
     render();
     await refresh();
@@ -114,7 +120,15 @@ function visible() {
   const c = center();
   const from = c - 10 * 60_000 - b.early * H;
   const to = c + b.span * H;
-  return b.calls.filter((x) => { const t = timeOf(x); return t !== null && t >= from && t <= to; })
+  const { via, op } = b.filter;
+  return [...b.calls, ...(wantOthers() ? b.others : [])].filter((x) => {
+    const t = timeOf(x);
+    if (t === null || t === undefined || t < from || t > to) return false;
+    if (!b.show[kindOf(x)]) return false;
+    if (op && x.atoc !== op) return false;
+    if (via && b.viaAt) { const v = b.viaAt.get(x.key); if (v === undefined || v === null || (b.mode === 'dep' ? v <= t : v >= t)) return false; }
+    return true;
+  })
     .sort((p, q) => timeOf(p) - timeOf(q));
 }
 
@@ -137,7 +151,7 @@ async function refresh() {
       if (!got || crs !== b.crs) return;
       b.msgs = got.msgs;
       for (const x of calls) {
-        if (x.depW === null) continue;
+        if (x.depW === null || x.passW != null) continue;
         const s = matchService(got.services, x.depW, x.dest, destCrsOf);
         const e = departureEntry(s);
         if (e) b.ldb[x.key] = { ...e, s };
@@ -189,49 +203,45 @@ const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low', 'High', 'V
 
 function rowHtml(x, i) {
   const st = status(x);
-  const open = b.open.has(x.key);
   const other = b.mode === 'dep' ? x.dest : x.origin;
   const l = b.ldb[x.key];
   const plat = l?.plat || x.plat || '';
   const platChanged = l?.plat && x.plat && l.plat !== x.plat;
-  const cat = trainCat(x);
+  const kind = kindOf(x);
+  const cat = kind === 'freight' ? 'frt' : kind === 'ecs' ? 'ecs' : trainCat(x);
   const bus = x.flags.includes('B');
-  const svc = b.svc.get(x.key);
-  const here = svc ? svc.calls.findIndex((c) => !c.isPass && c.crs === b.crs) : -1;
-  const list = svc && here >= 0 ? (b.mode === 'dep' ? svc.calls.slice(here + 1) : svc.calls.slice(0, here)).filter((c) => !c.isPass) : null;
-  const via = list ? list.filter((c) => c.name !== other).slice(0, 3).map((c) => c.name).join(', ') : '';
-  return `<li class="bd-row ${st?.x ? 'x' : ''} ${open ? 'open' : ''}" style="--i:${Math.min(i, 12)}">
-    <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(`${fmtWall(timeOf(x))} ${x.atoc || ''} ${x.hc || ''} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`)}">
+  const tag = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : '';
+  const passing = x.passW !== null && x.passW !== undefined;
+  const what = `${fmtWall(timeOf(x))} ${x.atoc || ''} ${x.hc || ''} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`;
+  return `<li class="bd-row ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
+    <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st ? `<em class="${st.cls}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="db-badge cat-${cat}">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(x.atoc || '')} ${esc(x.hc || '')}</b></span>${occ(busyLevel(l?.s))}</span>
-        <span class="bd-dest">${b.mode === 'dep' ? '' : '<small>from </small>'}${esc(other)}</span>
-        ${via ? `<span class="bd-via">${b.mode === 'dep' ? 'via' : 'from'} ${esc(via)}</span>` : ''}
-        ${st?.reason ? `<span class="bd-warn">${esc(st.reason)}</span>` : ''}
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${bus ? ICON.bus : ICON.train}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : `${esc(x.atoc || '')} ${esc(x.hc || '')}`}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s))}</span>
+        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${b.mode === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
+        ${st?.reason ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason)}</span>` : ''}
       </span>
-      ${plat ? `<span class="bd-pl ${platChanged ? 'changed' : ''}">Pl. ${esc(plat)}</span>` : '<span></span>'}
+      <span class="bd-pl ${platChanged ? 'changed' : ''}">${plat ? `Pl. ${esc(plat)}` : ''}</span>
     </button>
-    <button class="bd-exp" data-stops="${esc(x.key)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} calling points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-    ${open ? `<div class="bd-stops" style="--lc:${cat === 'ld' ? 'var(--md-on-surface)' : 'var(--accent)'}">${list ? stopsHtml(x, svc, here, list) : '<p class="bd-load">Loading calling points…</p>'}</div>` : ''}
   </li>`;
 }
 
-function stopsHtml(x, svc, here, list) {
-  const me = svc.calls[here];
-  const rows = b.mode === 'dep' ? [me, ...list] : [...list, me];
-  const op = operatorName(x.atoc);
-  return `<p class="bd-op">${esc(op || '')}${svc.calls.length ? ` · ${b.mode === 'dep' ? `${list.length} stop${list.length === 1 ? '' : 's'} to ${esc(x.dest)}` : `${list.length} stop${list.length === 1 ? '' : 's'} from ${esc(x.origin)}`}` : ''}</p>
-    ${rows.map((c, k) => {
-      const t = c === me ? timeOf(x) : (b.mode === 'dep' ? c.arrW ?? c.depW : c.depW ?? c.arrW);
-      const end = k === 0 || k === rows.length - 1;
-      return `<div class="db-istop bd-is ${c === me ? 'me' : ''} ${end ? 'end' : ''}">
-        <div class="db-tc"><span>${t !== null ? fmtWall(t) : ''}</span></div>
-        <div class="db-iline" aria-hidden="true"><i></i></div>
-        <div class="db-iname">${c.crs && c !== me ? `<a href="#board/${esc(c.crs)}">${esc(c.name)}</a>` : esc(c.name)}</div>
-        ${c.plat ? `<span class="db-ipl">Pl. ${esc(c.plat)}</span>` : '<span></span>'}
-      </div>`;
-    }).join('')}
-    <a class="bd-plan" href="#route/${esc(b.crs)}/${esc(destCrsOf(b.mode === 'dep' ? x.dest : x.origin) || '')}">Plan a journey ${b.mode === 'dep' ? 'to' : 'from'} ${esc(b.mode === 'dep' ? x.dest : x.origin)}</a>`;
+const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+const SLIDERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
+const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+function filterText() {
+  const f = [];
+  if (b.filter.via) f.push(`${b.mode === 'dep' ? 'Calls at' : 'From'} ${state.stationByCrs.get(b.filter.via)?.n || b.filter.via}`);
+  if (b.filter.op) f.push(operatorName(b.filter.op) || b.filter.op);
+  const on = SHOW.filter(([k]) => b.show[k]);
+  const std = b.show.pax && b.show.bus && !b.show.pass && !b.show.freight && !b.show.ecs;
+  const short = { pax: 'Passenger', bus: 'Buses', pass: 'Passing', freight: 'Freight', ecs: 'Not in service' };
+  if (!std) {
+    const extra = ['pass', 'freight', 'ecs'].filter((k) => b.show[k]).map((k) => short[k]);
+    f.push(b.show.pax && b.show.bus ? `All + ${extra.join(', ')}` : on.length ? on.map(([k]) => short[k]).join(', ') : 'Nothing');
+  }
+  return f.length ? f.join(' · ') : 'All';
 }
 
 function render() {
@@ -240,31 +250,62 @@ function render() {
   const st = state.stationByCrs.get(b.crs);
   const c = center();
   const rows = visible();
-  const day = new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+  const dayOf = (w) => new Date(dateWallMs(wallDate(w))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+  const when = `${b.at === null || wallDate(c) === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`;
+  const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
   el.innerHTML = `
-    <header class="db-head"><div class="db-titles"><h2>${b.mode === 'dep' ? 'Departures' : 'Arrivals'}</h2><p data-updated>${updatedText()}</p></div>
-      <label class="bd-live" title="Update automatically every 30 seconds"><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span><span class="lb"><i class="${b.live ? 'on' : ''}"></i>Live</span></label></header>
+    <header class="bd-head">
+      <button class="db-iconbtn" data-act="back" aria-label="Back">${ICON.back}</button>
+      <div class="bd-tabs" role="tablist">
+        <button role="tab" data-mode="dep" aria-selected="${b.mode === 'dep'}">Departures</button>
+        <button role="tab" data-mode="arr" aria-selected="${b.mode === 'arr'}">Arrivals</button>
+      </div>
+    </header>
     <div class="bd-wrap">
       <div class="bd-form">
-        <label class="cx-field bd-field"><span class="bd-ic">${ICON.pin}</span><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
-        <div class="bd-ctl">
-          <div class="jp-seg" role="group" aria-label="Departures or arrivals"><button type="button" data-mode="dep" aria-pressed="${b.mode === 'dep'}">Departures</button><button type="button" data-mode="arr" aria-pressed="${b.mode === 'arr'}">Arrivals</button></div>
-          <label class="jp-date cx-date"><span>${b.at === null ? 'Today' : day}</span><input type="date" data-act="day" value="${wallDate(c)}" aria-label="Date"></label>
-          <input type="time" class="bd-time" data-act="time" value="${fmtWall(c)}" aria-label="Time (UK)">
-          <button type="button" class="cx-btn ${b.at === null ? 'on' : ''}" data-act="now">Now</button>
-        </div>
+        <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
+        <button type="button" class="bd-opt" data-panel="date" aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date</span><b>${esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
+        ${b.panel === 'date' ? `<div class="bd-panel">
+          <label>Date<input type="date" data-act="day" value="${wallDate(c)}"></label>
+          <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
+        </div>` : ''}
+        <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
+        ${b.panel === 'filter' ? `<div class="bd-panel">
+          <label>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}<input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg"></label>
+          <label>Operator<select data-act="op"><option value="">All operators</option>${ops.map((o) => `<option value="${esc(o)}" ${o === b.filter.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label>
+          <fieldset class="bd-show"><legend>Show</legend>${SHOW.map(([k, n]) => `<label class="bd-tog"><span>${n}</span><input type="checkbox" role="switch" data-show="${k}" ${b.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</fieldset>
+          ${b.filter.via || b.filter.op ? '<button type="button" class="bd-clear" data-act="clear">Clear filters</button>' : ''}
+        </div>` : ''}
       </div>
       <div class="bd-list">
+        <div class="bd-status">
+          <label class="bd-live" title="Update automatically every 30 seconds"><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span><span class="lb"><i class="${b.live ? 'on' : ''}"></i>Live</span></label>
+          <span data-updated>${updatedText()}</span>
+        </div>
+        <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
         ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
           : b.loading && !b.calls.length ? '<p class="jp-empty">Loading the timetable…</p>'
           : b.error ? `<p class="jp-empty">Couldn't load this station (${esc(b.error)}).</p>`
           : `${b.msgs.length ? `<div class="bd-msg"><span class="db-ic">${ICON.alert}</span><span>${esc(b.msgs[0])}</span></div>` : ''}
-            <div class="cx-dateline"><span>${day}${st ? ` · ${esc(st.n)}` : ''}</span><button type="button" class="cx-btn" data-act="earlier">Earlier</button></div>
-            <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'} in this time range.</li>`}</ul>
+            <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'}${b.filter.via || b.filter.op ? ' match the filter' : ''} in this time range.</li>`}</ul>
             <button class="jp-more" data-act="later">Later</button>`}
       </div>
     </div>`;
   wire(el);
+}
+
+/** Times the trains on the board call at the filter station: key -> wall time. */
+async function loadVia() {
+  b.viaAt = null;
+  const via = b.filter.via;
+  if (!via) return;
+  const { dates = [], ahead = [] } = await ttIndex();
+  const all = new Set([...dates, ...ahead]);
+  const c = center();
+  const want = [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => all.has(d));
+  const calls = await stationCalls(via, want).catch(() => []);
+  if (via !== b.filter.via) return;
+  b.viaAt = new Map(calls.map((y) => [y.key, b.mode === 'dep' ? y.arrW ?? y.depW : y.depW ?? y.arrW]));
 }
 
 function wire(el) {
@@ -274,50 +315,63 @@ function wire(el) {
     storage.set('trakz.boardCrs', code);
     location.hash = `#board/${code}${b.mode === 'arr' ? '/arr' : ''}`;
   }, { railOnly: true });
+  el.querySelector('[data-act="back"]').onclick = () => { if (history.length > 1) history.back(); else location.hash = '#route'; };
   el.querySelector('[data-act="live"]').onchange = (e) => {
     b.live = e.target.checked;
     storage.set('trakz.boardLive', b.live);
     schedule();
     if (b.live) refresh().then(render); else render();
   };
-  el.querySelectorAll('[data-mode]').forEach((x) => (x.onclick = () => {
+  el.querySelectorAll('[data-mode]').forEach((x) => (x.onclick = async () => {
     if (b.mode === x.dataset.mode) return;
     b.mode = x.dataset.mode;
     storage.set('trakz.boardMode', b.mode);
-    b.open = new Set();
     history.replaceState(null, '', `#board/${b.crs || ''}${b.mode === 'arr' ? '/arr' : ''}`);
     render();
+    if (b.filter.via) { await loadVia(); render(); }
     refresh().then(render);
   }));
+  el.querySelectorAll('[data-panel]').forEach((x) => (x.onclick = () => { b.panel = b.panel === x.dataset.panel ? null : x.dataset.panel; render(); }));
   const day = el.querySelector('[data-act="day"]');
   const time = el.querySelector('[data-act="time"]');
   const setAt = () => {
-    const [h, m] = (time.value || '00:00').split(':').map(Number);
-    b.at = dateWallMs(day.value) + (h * 60 + m) * 60_000;
-    b.span = 2; b.early = 0; b.open = new Set();
-    load();
+    const [h, m] = (time?.value || fmtWall(center())).split(':').map(Number);
+    b.at = dateWallMs(day?.value || wallDate(center())) + (h * 60 + m) * 60_000;
+    b.span = 2; b.early = 0;
+    load().then(async () => { if (b.filter.via) { await loadVia(); render(); } });
   };
-  day.onchange = () => { if (day.value) setAt(); };
-  day.closest('.jp-date')?.addEventListener('click', (e) => { if (e.target !== day) { e.preventDefault(); try { day.showPicker(); } catch { day.focus(); } } });
-  time.onchange = setAt;
-  el.querySelector('[data-act="now"]').onclick = () => { b.at = null; b.span = 2; b.early = 0; load(); };
-  el.querySelector('[data-act="earlier"]')?.addEventListener('click', () => { b.early += 1; render(); refresh().then(render); });
+  if (day) day.onchange = () => { if (day.value) setAt(); };
+  if (time) time.onchange = setAt;
+  const via = el.querySelector('input[data-end="via"]');
+  if (via) {
+    suggest(via, async (code) => {
+      if (!code || !state.stationByCrs.has(code)) return;
+      b.filter.via = code;
+      render();
+      await loadVia();
+      render();
+    }, { railOnly: true });
+  }
+  el.querySelectorAll('[data-show]').forEach((t) => (t.onchange = async () => {
+    b.show[t.dataset.show] = t.checked;
+    storage.set('trakz.boardShow', b.show);
+    if (wantOthers() && !b.others.length && b.calls.length) {
+      const c = center();
+      const { dates = [] } = await ttIndex();
+      b.others = await stationOthers(b.crs, [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => dates.includes(d))).catch(() => []);
+    }
+    render();
+    refresh().then(render);
+  }));
+  const op = el.querySelector('[data-act="op"]');
+  if (op) op.onchange = () => { b.filter.op = op.value || null; render(); };
+  el.querySelector('[data-act="clear"]')?.addEventListener('click', () => { b.filter = { via: null, op: null }; b.viaAt = null; render(); });
+  el.querySelector('[data-act="now"]').onclick = () => { b.at = null; b.span = 2; b.early = 0; load().then(async () => { if (b.filter.via) { await loadVia(); render(); } }); };
+  el.querySelector('[data-act="earlier"]').onclick = () => { b.early += 1; render(); refresh().then(render); };
   el.querySelector('[data-act="later"]')?.addEventListener('click', () => { b.span += 2; render(); refresh().then(render); });
   el.querySelectorAll('[data-row]').forEach((x) => (x.onclick = () => {
     b.scroll = window.scrollY;
     b.pushed = true;
     location.hash = `${boardHash()}${b.mode === 'arr' ? '' : '/dep'}/${encodeURIComponent(x.dataset.row)}`;
-  }));
-  el.querySelectorAll('[data-stops]').forEach((x) => (x.onclick = async () => {
-    const key = x.dataset.stops;
-    if (b.open.has(key)) { b.open.delete(key); render(); return; }
-    b.open.add(key);
-    render();
-    if (!b.svc.has(key)) {
-      const call = b.calls.find((y) => y.key === key);
-      const svc = call ? await service(call.uid, call.date).catch(() => null) : null;
-      if (svc) b.svc.set(key, svc);
-      render();
-    }
   }));
 }

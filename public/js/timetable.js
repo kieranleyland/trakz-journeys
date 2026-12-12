@@ -41,12 +41,13 @@ export async function stationDay(date, crs) {
  * Calls at a station across the given dates, with absolute wall-clock times.
  * Row: { uid, hc, atoc, origin, dest, arr, dep, plat, flags, date, key, arrW, depW, startW, endW }
  */
-export async function stationCalls(crs, dates) {
+export async function stationCalls(crs, dates, { ecs = false } = {}) {
   const out = [];
   for (const date of dates) {
     const base = dateWallMs(date);
     const rows = await stationDay(date, crs).catch(() => []);
     for (const [uid, hc, atoc, origin, dest, arr, dep, plat, flags, oDep, dArr] of rows) {
+      if (!ecs && flags.includes('E')) continue; // not in service (empty coaching stock)
       out.push({
         uid, hc, atoc, origin, dest, arr, dep, plat, flags, date, key: `${uid}@${date}`,
         arrW: arr === null ? null : base + arr * 60_000,
@@ -59,13 +60,40 @@ export async function stationCalls(crs, dates) {
   return out;
 }
 
+const others = new Map(); // "date/AB" -> Promise({ CRS: rows })
+/**
+ * Movements at a station that aren't public calls (dated timetables only): passenger trains passing
+ * through (flag P) and freight (flag F), as station calls with passW set for passes.
+ */
+export async function stationOthers(crs, dates) {
+  const idx = await ttIndex();
+  const out = [];
+  for (const date of dates) {
+    if (!(idx.dates || []).includes(date)) continue;
+    const key = `${date}/${crs.slice(0, 2)}`;
+    if (!others.has(key)) others.set(key, getJSON(`/tt/${date}/x/${crs.slice(0, 2)}.json`).catch(() => ({})));
+    const base = dateWallMs(date);
+    const w = (t) => (t === null || t === undefined ? null : base + t * 60_000);
+    for (const [uid, hc, atoc, origin, dest, arr, dep, plat, flags, pass] of (await others.get(key))[crs] || []) {
+      out.push({ uid, hc, atoc, origin, dest, arr, dep, plat, flags, date, key: `${uid}@${date}`, arrW: w(arr), depW: w(dep), passW: w(pass), startW: null, endW: null });
+    }
+  }
+  return out;
+}
+
 /** Calling pattern of one train on a date: { hc, atoc, flags, calls: [{name, crs, arr, dep, plat, arrW, depW}] } */
 export async function service(uid, date) {
   if (!uid || !date) return null;
   const i = await aheadIndex(date);
   const key = i >= 0 ? `ahead/${uid.slice(0, 2)}` : `${date}/${uid.slice(0, 2)}`;
   if (!buckets.has(key)) buckets.set(key, getJSON(i >= 0 ? `/tt/ahead/uid/${uid.slice(0, 2)}.json` : `/tt/${date}/uid/${uid.slice(0, 2)}.json`).catch(() => ({})));
-  const got = (await buckets.get(key))[uid];
+  let got = (await buckets.get(key))[uid];
+  if (!got && i < 0) {
+    // Freight lives in its own buckets
+    const xk = `${date}/x${uid.slice(0, 2)}`;
+    if (!buckets.has(xk)) buckets.set(xk, getJSON(`/tt/${date}/xuid/${uid.slice(0, 2)}.json`).catch(() => ({})));
+    got = (await buckets.get(xk))[uid];
+  }
   const s = i >= 0 ? (got || []).find((v) => onDay(v.m, i)) : got;
   if (!s) return null;
   const base = dateWallMs(date);
