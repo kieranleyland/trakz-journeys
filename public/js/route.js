@@ -1150,10 +1150,7 @@ function infoHtml(j, k) {
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
     </li>`;
   }).join('');
-  const note = [endsEarly ? `Terminates at ${calls[lastRun].name}${calls[lastRun].arrW !== null ? `, arriving ${fmtWall(calls[lastRun].arrW + Math.max(0, estAt(calls[lastRun])?.late || 0) * 60_000)}` : ''}. Later stops are cancelled.` : '',
-    startsLate ? `Starts at ${calls[firstRun].name}. Earlier stops are cancelled.` : ''].filter(Boolean).join(' ');
   const mainCol = `${top}
-    ${note ? `<p class="db-msg static db-partial"><span class="db-ic">${ICON.alert}</span><span>${esc(note)}</span></p>` : ''}
     <ol class="db-calls">${rows}</ol>
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
     <section class="db-infos"><h3>Information</h3>
