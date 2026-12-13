@@ -260,12 +260,7 @@ function render() {
     <div class="db-search"><div class="db-search-form">
       <div class="jp-form bd-form jp-dbform">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
-        <button type="button" class="bd-opt" ${whenDialog() ? 'data-whendlg' : 'data-panel="date"'} aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
-        ${b.panel === 'date' && !whenDialog() ? `<div class="bd-panel">
-          <label class="bd-live bd-liverow" title="Update automatically every 30 seconds"><span class="bd-oi lb"><i class="${b.live ? 'on' : ''}"></i></span><span>Live</span><span class="bd-upd" data-updated>${updatedText()}</span><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>
-          <label>Date<input type="date" data-act="day" value="${wallDate(c)}"></label>
-          <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
-        </div>` : ''}
+        <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
         <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
         ${b.panel === 'filter' ? `<div class="bd-panel">
           <label>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}<input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg"></label>
@@ -325,7 +320,7 @@ function wire(el) {
     refresh().then(render);
   }));
   el.querySelector('[data-whendlg]')?.addEventListener('click', () => openWhen({
-    title: 'Date and time', at: b.at, live: { on: b.live, label: 'Live (updates every 30 seconds)' },
+    title: whenDialog() ? 'Date and time' : 'Date / time', at: b.at, live: { on: b.live, label: 'Live (updates every 30 seconds)' },
     onApply: ({ at, live: lv }) => {
       if (lv !== b.live) { b.live = lv; storage.set('trakz.boardLive', b.live); schedule(); }
       b.at = at; b.span = 2; b.early = 0;

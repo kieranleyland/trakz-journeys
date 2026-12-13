@@ -981,21 +981,11 @@ function formHtml() {
   const v = state.stationByCrs.get(route.via);
   const c = route.at ?? wallNow();
   // From today to the last day with a timetable (about four weeks ahead)
-  const dateOpts = [wallDate(wallNow()), route.maxDate || wallDate(wallNow() + 6 * 86_400_000)];
   const cDate = wallDate(c);
   const o = route.opts;
   const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? 'Now' : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
   const optsText = optionsText();
-  const whenPanel = `<div class="bd-panel">
-        <div class="jp-seg" role="group" aria-label="Departure or arrival time">
-          <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
-          <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
-        </div>
-        <label>Date<input type="date" data-act="day" value="${cDate}" min="${dateOpts[0]}" max="${dateOpts.at(-1)}"></label>
-        <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
-        <button type="button" class="bd-clear" data-act="now">Now</button>
-      </div>`;
-  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : panel === 'when' && whenDialog() ? 'data-whendlg' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
+  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : panel === 'when' ? 'data-whendlg' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
   if (route.showResults && a && b && route.from !== route.to && !wide()) {
     // Phone, with connections: a compact card (From, stopovers, To, date) and a row of option chips, as DB Navigator
     const chip = (attr, label, on, badge = '') => `<button type="button" class="cxc-chip ${on ? 'on' : ''}" ${attr} aria-pressed="${on}">${on ? CHIP_TICK : ''}${label}${badge}</button>`;
@@ -1009,8 +999,7 @@ function formHtml() {
         <label class="bd-field">${stationInput('to', b, 'To')}</label>
         <button type="button" class="jp-dbswap cxc-swap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
       </div>
-      <button type="button" class="cxc-when" data-fpanel="when" aria-expanded="${route.fPanel === 'when'}"><span class="bd-oi">${F_CAL}</span>${esc(when)}</button>
-      ${route.fPanel === 'when' ? whenPanel : ''}
+      <button type="button" class="cxc-when" data-whendlg><span class="bd-oi">${F_CAL}</span>${esc(when)}</button>
     </div>
     <div class="cxc-chips" role="toolbar" aria-label="Search options">
       <button type="button" class="cxc-chip cxc-opts" data-optpage="opts"><span class="cxc-oi">${F_SLIDERS}${n ? '<i></i>' : ''}</span>Options${n ? ` (${n})` : ''}</button>
@@ -1029,7 +1018,7 @@ function formHtml() {
         <button type="button" class="jp-dbswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
       </div>
       ${opt('when', F_CAL, 'Date/Time', when)}
-      ${route.fPanel === 'when' && !whenDialog() ? whenPanel : ''}
+      
       ${opt('opts', F_SLIDERS, 'Options', optsText)}
       <button type="button" class="jp-dbgo" data-act="go">Search</button>
     </div>`;
@@ -2066,11 +2055,11 @@ function wire(el) {
   el.querySelector('[data-act="go"]')?.addEventListener('click', () => { route.showResults = true; fresh(); window.scrollTo(0, 0); });
   el.querySelector('[data-act="opts"]')?.addEventListener('click', () => { route.showOpts = !route.showOpts; render(); });
   el.querySelectorAll('[data-optpage]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optpage; render(); window.scrollTo(0, 0); }));
-  el.querySelector('[data-whendlg]')?.addEventListener('click', () => openWhen({
-    title: 'Date and time', at: route.at, mode: route.mode, modes: [['dep', 'Departure'], ['arr', 'Arrival']],
+  el.querySelectorAll('[data-whendlg]').forEach((x) => x.addEventListener('click', () => openWhen({
+    title: whenDialog() ? 'Date and time' : 'Date / time', at: route.at, mode: route.mode, modes: [['dep', 'Departure'], ['arr', 'Arrival']],
     min: wallDate(wallNow()), max: route.maxDate || wallDate(wallNow() + 6 * 86_400_000),
-    onApply: ({ at, mode }) => { route.at = at; route.mode = mode; fresh(); },
-  }));
+    onApply: ({ at, mode }) => { route.at = at; route.mode = mode; route.fPanel = null; fresh(); },
+  })));
   el.querySelectorAll('[data-chip]').forEach((x) => (x.onclick = () => {
     const k = x.dataset.chip;
     route.opts[k] = k === 'fastest' ? route.opts.fastest === false : !route.opts[k];
