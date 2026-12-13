@@ -24,6 +24,7 @@ const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and met
 const METRO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5l7 8 7-8v14" stroke-width="2.6"/></svg>';
 const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'] };
 const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'metro' ? METRO_ICON : ICON[i]}</span>`; };
+const STAY_TIMES = [0, 15, 30, 45, 60, 90, 120, 180];
 const CHANGE_TIMES = [5, 10, 15, 20, 25, 30, 35, 40, 45];
 
 function loadOpts() {
@@ -37,11 +38,11 @@ function loadOpts() {
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: loadOpts(), showOpts: false, fPanel: null, optPage: null, kindMenu: false,
-  rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
+  viaMins: 0, rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
 const H = 3_600_000;
-const sigOf = () => [route.from, route.to, route.via, route.mode, route.at, route.earlier, route.later, route.opts.direct, route.opts.minChange].join('|');
+const sigOf = () => [route.from, route.to, route.via, route.mode, route.at, route.earlier, route.later, route.opts.direct, route.opts.minChange, route.viaMins, JSON.stringify(route.opts.modes), route.opts.viable].join('|');
 
 const findStation = (text) => {
   const q = (text || '').trim().toLowerCase();
@@ -69,6 +70,7 @@ export function openRoute(el, { from, to } = {}) {
   route.from = f;
   route.to = t;
   if (!from && !to && last.via !== undefined && !same) route.via = known(last.via);
+  if (!from && !to && !same) route.viaMins = Number(last.viaMins) || 0;
   clearInterval(route.timer);
   route.timer = setInterval(() => route.el && route.rows.length && refreshLive().then(render), 60_000);
   // Coming back from a train: keep the results (and the open connection) if they are recent
@@ -131,7 +133,7 @@ async function anywhere(seq, c) {
 function remember() {
   const { from, to, via } = route;
   if (!from || !to) return;
-  storage.set('trakz.route', { from, to, via });
+  storage.set('trakz.route', { from, to, via, viaMins: route.viaMins });
   const recent = storage.get('trakz.recentRoutes', []).filter((r) => !(r.from === from && r.to === to && (r.via || null) === (via || null)));
   storage.set('trakz.recentRoutes', [{ from, to, via }, ...recent].slice(0, 6));
 }
@@ -177,7 +179,8 @@ async function search(fit = false) {
     const [here, there, viaCalls] = await Promise.all([stationCalls(from, dates), stationCalls(to, dates), via ? stationCalls(via, dates) : null]);
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
-    if (viaCalls) {
+    if (viaCalls && route.viaMins > 0) direct = []; // a stop there means getting off
+    else if (viaCalls) {
       // Via a station: direct trains must call there on the way
       const at = new Map(viaCalls.filter((x) => x.arrW !== null || x.depW !== null).map((x) => [x.key, x]));
       direct = direct.filter((j) => { const v = at.get(j.legs[0].dep.key); const t = v && (v.arrW ?? v.depW); return t && t > j.depW && t < j.arrW; });
@@ -187,7 +190,19 @@ async function search(fit = false) {
     route.finding = true; // one spinner until everything below (changes, TfL buses, live times) is in
     route.searchedAt = Date.now();
     render();
-    if (!route.opts.direct) {
+    if (viaCalls && route.viaMins > 0 && !route.opts.direct) {
+      // A stopover with time there: plan to the stopover and on from it, at least that long apart
+      route.rows = [];
+      const stay = Math.max(minChange, route.viaMins * 60_000);
+      const [firsts, onwards] = await Promise.all([
+        planTo(from, via, here, viaCalls, start, end, dates, minChange).catch(() => []),
+        planTo(via, to, viaCalls, there, start, end + stay + 8 * H, dates, minChange).catch(() => []),
+      ]);
+      if (seq !== route.seq) return;
+      route.rows = bestJourneys(keep(extendJourneys(firsts, onwards, { minChange: stay, maxWait: stay + 2 * H })));
+      await prefetchLocal();
+      if (seq !== route.seq) return;
+    } else if (!route.opts.direct) {
       const found = viaCalls ? { via: new Map([[via, viaCalls]]) } : await interchanges(from, to, here, there, start, end, dates).catch(() => ({ via: new Map() }));
       if (seq !== route.seq) return;
       route.rows = bestJourneys([...route.rows, ...keep(changeJourneys(from, to, here, there, found.via, start, end, { minChange }))]);
@@ -291,7 +306,8 @@ async function hubJourneys(from, to, here, there, found, start, end, dates, minC
   const direct = km(a, b);
   const hubs = [...(found.feed?.count || new Map())]
     .filter(([x]) => x !== from && x !== to && S(x) && km(a, S(x)) + km(S(x), b) <= direct * 1.4 + 20 && km(S(x), b) < direct)
-    .sort((p, q) => q[1] - p[1] || km(a, S(p[0])) + km(S(p[0]), b) - km(a, S(q[0])) - km(S(q[0]), b))
+    // Busiest first; on a tie the one furthest back along the line (the junction a branch line starts at)
+    .sort((p, q) => q[1] - p[1] || km(S(q[0]), b) - km(S(p[0]), b))
     .slice(0, 3).map(([x]) => x);
   const lists = await Promise.all(hubs.map(async (h) => {
     const hc = found.via?.get(h) || await stationCalls(h, dates).catch(() => []);
@@ -710,7 +726,7 @@ function optionsText() {
   const o = route.opts;
   const v = state.stationByCrs.get(route.via);
   const off = MODES.filter(([k]) => !o.modes?.[k]).length;
-  return [off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${v.n}` : ''].filter(Boolean).join(' · ') || 'Standard';
+  return [off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${v.n}${route.viaMins ? ` (${route.viaMins} min)` : ''}` : ''].filter(Boolean).join(' · ') || 'Standard';
 }
 function modesText() {
   const on = MODES.filter(([k]) => route.opts.modes?.[k]);
@@ -760,6 +776,7 @@ function optionsHtml() {
   if (pg === 'via') {
     const v = state.stationByCrs.get(route.via);
     return `${head('Select stopover', false)}<div class="op-pad"><label class="bd-field">${stationInput('via', v, 'Station')}</label>
+      ${v ? `<p class="op-sub">Stopover duration</p><div class="op-list">${STAY_TIMES.map((m) => `<button type="button" class="op-row op-radio" data-stay="${m}" aria-pressed="${route.viaMins === m}"><i aria-hidden="true"></i><span>${m === 0 ? 'Stay on the train or change' : m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`}</span></button>`).join('')}</div>` : ''}
       ${v ? '<button type="button" class="bd-clear" data-act="no-via">Remove stopover</button>' : ''}
       <p class="fineprint">Trains are planned through this station (rail stations only).</p></div>`;
   }
@@ -769,7 +786,7 @@ function optionsHtml() {
     ${tog('viable', 'Viable connections only', o.viable, 'Shows only connections without cancellations, and without changes that delays put at risk, based on live running information.')}
     ${tog('direct', 'Direct services only', o.direct)}
     ${link('transfer', 'Transfer time', o.minChange === 5 ? 'Standard' : `Min. ${o.minChange} minutes`)}
-    ${link('via', 'Stopovers', v ? v.n : 'None')}
+    ${link('via', 'Stopovers', v ? `${v.n}${route.viaMins ? ` · ${route.viaMins} min` : ''}` : 'None')}
   </div>
   <div class="op-pad"><button type="button" class="op-reset" data-optreset>Reset</button></div>`;
 }
@@ -793,7 +810,8 @@ function wireOptions(el) {
     if (code && isStop(code)) { emit('toast', 'Stopovers work with rail stations only'); return; }
     route.via = code || null; route.showVia = !!code; route.optPage = 'opts'; render();
   }));
-  el.querySelector('[data-act="no-via"]')?.addEventListener('click', () => { route.via = null; route.showVia = false; route.optPage = 'opts'; render(); });
+  el.querySelector('[data-act="no-via"]')?.addEventListener('click', () => { route.via = null; route.viaMins = 0; route.showVia = false; route.optPage = 'opts'; render(); });
+  el.querySelectorAll('[data-stay]').forEach((b) => (b.onclick = () => { route.viaMins = Number(b.dataset.stay); render(); }));
 }
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';

@@ -1431,3 +1431,5 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .jp-spin span { width: 40px; height: 40px; border-radius: 50%; border: 4px solid color-mix(in srgb, var(--text, currentColor) 15%, transparent); border-top-color: var(--accent, currentColor); animation: jp-spin .8s linear infinite; }
 @keyframes jp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .jp-spin span { animation-duration: 2.4s; } }
+
+.op-sub { margin: 18px 0 6px; font: 600 14px/20px var(--font); color: var(--md-on-surface-variant, inherit); text-transform: none; }
