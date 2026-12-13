@@ -1440,7 +1440,7 @@ function detailHtml(j) {
       const wait = next.dep.depW - l.arr.arrW;
       const risk = lv.arr !== null && wait - lv.arr * 60_000 < route.opts.minChange * 60_000;
       if (risk) alerts.push(`Connection at ${name(l.to)} at risk: the train is expected ${lv.arr} min late.`);
-      const night = wait >= 5 * H && wallDate(next.dep.depW) !== wallDate(l.arr.arrW);
+      const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
       parts.push(`<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
     }
   });
