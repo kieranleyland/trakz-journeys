@@ -28,7 +28,7 @@ on('toast', (text) => {
 });
 // Trains and stations open in Trakz (live positions, departures)
 on('open-service', ({ uid, date }) => window.open(`${TRAKZ}/#service/${encodeURIComponent(uid)}/${date}`, '_blank', 'noopener'));
-on('select-station', ({ crs }) => window.open(`${TRAKZ}/#station/${crs}`, '_blank', 'noopener'));
+on('select-station', ({ crs }) => { location.hash = `#board/${crs}`; });
 on('back', () => show());
 on('close-panel', () => {});
 

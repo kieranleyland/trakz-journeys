@@ -1900,7 +1900,7 @@ function infoHtml(j, k) {
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname">${c.crs ? `<a href="${TRAKZ}/#station/${esc(c.crs)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}</div>
+      <div class="db-cname">${c.crs ? `<a href="#board/${esc(c.crs)}">${esc(c.name)}</a>` : esc(c.name)}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
       ${stopNote}
     </li>`;
