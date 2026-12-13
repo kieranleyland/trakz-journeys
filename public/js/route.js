@@ -208,7 +208,7 @@ async function search(fit = false) {
           route.rows = bestJourneys([...route.rows, ...keep(more)]);
         }
       }
-      // London bus links: TfL's buses before the connections are shown
+      // Bus and tram links: the actual buses and trams before the connections are shown
       await prefetchLocal();
       if (seq !== route.seq) return;
     }
@@ -445,11 +445,20 @@ async function loadLocal(j) {
     const its = !a || !b ? null : RAIL_TUBE[l.from] && RAIL_TUBE[l.to]
       ? await tflLocal(a, b, l.depW).catch(() => null)
       : await localOptions(a, b, utc, { modes: transitModes() }).catch(() => null);
-    route.local.set(localKey(l), { its: its || [] });
+    route.local.set(localKey(l), { its: allowedIts(its || []) });
   }));
   if (route.detail === tripKey(j)) render();
 }
 
+// Some feeds call the Glasgow Subway or the Tyne and Wear Metro a tram: they belong with Underground and metro
+const METRO_AGENCY = /SPT Subway|Glasgow Subway|Tyne (and|&) Wear Metro|Nexus/i;
+/** Itineraries with metro rides marked as such, keeping only those that use the means of transport switched on. */
+function allowedIts(its) {
+  const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
+  const ok = (md) => (md === 'WALK' ? true : /SUBWAY|METRO/.test(md) ? m.metro : /TRAM|LIGHT_RAIL/.test(md) ? m.tram : /BUS|COACH/.test(md) ? m.bus : true);
+  return its.map((it) => ({ ...it, legs: (it.legs || []).map((x) => (METRO_AGENCY.test(x.agency || '') ? { ...x, mode: 'SUBWAY' } : x)) }))
+    .filter((it) => it.legs.every((x) => ok(x.mode || '')));
+}
 const TFL_LOCAL = { bus: ['BUS', '#DC241F'], tram: ['TRAM', '#66CC00'], 'river-bus': ['FERRY', '#00A0E2'], walking: ['WALK', null] };
 /** TfL journeys by bus or tram (whichever Options allow) between two London stations, as Transitous-style itineraries. */
 async function tflLocal(a, b, w) {
@@ -471,7 +480,7 @@ async function tflLocal(a, b, w) {
   }));
 }
 
-/** Show the actual buses in the list: load TfL's options for London bus links in the first connections. */
+/** Show the actual buses and trams in the list: load every bus or tram link before the connections are shown. */
 async function prefetchLocal() {
   const js = route.rows.filter(pendingLocal);
   if (js.length) await Promise.all(js.map((j) => loadLocal(j).catch(() => {})));
@@ -723,9 +732,8 @@ function modesAllow(j) {
 }
 /** "Viable connections only": nothing cancelled and no change put at risk by delays (from live data). */
 const viable = (j) => !j.legs.some((l) => l.kind !== 'tube' && legLive(l).x) && !riskText(j);
-/** A London bus link that TfL hasn't answered for yet: keep the connection back until it has. */
-const londonBus = (l) => isLocal(l) && !l.t.walk && RAIL_TUBE[l.from] && RAIL_TUBE[l.to];
-const pendingLocal = (j) => j.legs.some((l) => londonBus(l) && !route.local.has(localKey(l)));
+/** A bus or tram link not answered for yet (TfL in London, Transitous elsewhere): keep the connection back until it is. */
+const pendingLocal = (j) => j.legs.some((l) => isLocal(l) && !l.t.walk && !route.local.has(localKey(l)));
 const showable = (j) => !pendingLocal(j) && modesAllow(j) && (!route.opts.viable || viable(j));
 
 const OPT_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
