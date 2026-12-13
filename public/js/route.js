@@ -184,7 +184,7 @@ async function search(fit = false) {
     }
     route.rows = bestJourneys(keep(direct));
     route.loading = false;
-    route.finding = !route.opts.direct;
+    route.finding = true; // one spinner until everything below (changes, TfL buses, live times) is in
     route.searchedAt = Date.now();
     render();
     if (!route.opts.direct) {
@@ -211,11 +211,11 @@ async function search(fit = false) {
       // London bus links: TfL's buses before the connections are shown
       await prefetchLocal();
       if (seq !== route.seq) return;
-      route.finding = false;
-      render();
     }
-    await refreshLive();
-    if (seq === route.seq) render();
+    await refreshLive().catch(() => {});
+    if (seq !== route.seq) return;
+    route.finding = false;
+    render();
   } catch (err) {
     if (seq !== route.seq) return;
     route.loading = false;
@@ -866,7 +866,7 @@ function listHtml() {
   const b = state.stationByCrs.get(route.to);
   if (!a || !b) return startHtml();
   if (route.from === route.to) return '<p class="jp-empty">From and To are the same station.</p>';
-  if (route.loading) return '<p class="jp-empty">Finding connections…</p>';
+  if (route.loading || route.finding) return '<div class="jp-spin" role="status" aria-label="Finding connections"><span></span></div>';
   if (route.error) return `<p class="jp-empty">Couldn't load the timetable (${esc(route.error)}).</p>`;
   const now = wallNow();
   let day = null;
@@ -1442,7 +1442,7 @@ function render() {
     const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
     el.innerHTML = `
     <header class="db-head"><button class="db-iconbtn" data-act="back-search" aria-label="Back to search">${ICON.back}</button>
-      <div class="db-titles"><h2>Connections</h2><p>${route.loading ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p></div>
+      <div class="db-titles"><h2>Connections</h2><p>${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p></div>
       <button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button></header>
     <div class="db-search cx-page"><div class="db-search-form">${summaryHtml()}</div>
     <div class="db-search-results"><div class="jp-results">${listHtml()}</div></div></div>`;
