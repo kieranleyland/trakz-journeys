@@ -616,6 +616,7 @@ async function refreshLive() {
       route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prev ? prev.std : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
+  await loadConsists(legs.map((l) => l.dep.key));
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
   if (open) await loadTfl(open);
@@ -799,6 +800,32 @@ async function retimeLinks(j, minChange) {
   return journey(legs);
 }
 
+/** Units of many trains at once (refreshed with the live times: a shorter train can be swapped in on the day). */
+async function loadConsists(keys) {
+  const all = [...new Set(keys)].slice(0, 400);
+  await Promise.all(Array.from({ length: Math.ceil(all.length / 100) }, async (_, i) => {
+    const part = all.slice(i * 100, i * 100 + 100);
+    try {
+      const r = await fetch(`/api/consist?keys=${part.map(encodeURIComponent).join(',')}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const k of part) route.consist.set(k, d[k] || null);
+    } catch { /* offline: keep what we had */ }
+  }));
+}
+
+/** The section of a train's working (units can change where trains split or join) that a leg boards in. */
+export const segFor = (cs, depW) => {
+  const hhmm = fmtWall(depW);
+  return cs?.segs?.find((g) => g.fd <= hhmm && hhmm < g.td) || cs?.segs?.find((g) => g.fd >= hhmm) || cs?.segs?.[0] || null;
+};
+/** Fewer coaches allocated than first planned for the section the leg boards in (Trakz keeps the plan in `p`). */
+export function shorterThanPlanned(cs, depW) {
+  const seg = segFor(cs, depW);
+  const planned = seg && cs.p?.[`${seg.f}|${seg.t}`];
+  return !!planned && seg.u.reduce((n, u) => n + (u[2] || 0), 0) < planned;
+}
+
 /** Units in a train (numbers, class, coaches, seats) from Trakz. */
 async function loadConsist(key) {
   if (route.consist.has(key)) return;
@@ -916,7 +943,11 @@ function busyOf(l) {
   if (l.kind === 'tube') return null;
   const lv = route.live[liveKey(l)];
   const sv = lv?.s;
-  if (!sv || sv.x) return null;
+  // A shorter train than planned (from the units allocated, or the operator saying so) is busier: no caption,
+  // it raises the level like the operator's own figures would
+  const short = shorterThanPlanned(route.consist.get(l.dep.key), l.dep.depW) || [sv?.r, ...(sv?.aa || [])].some((t) => SHORT_FORMED.test(t || ''));
+  if (!sv) return short ? { level: 2, pct: null, likely: false, why: [], train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
+  if (sv.x) return null;
   const loads = (sv.fm || []).map((c) => c[2]).filter((v) => Number.isFinite(v));
   const pct = Number.isFinite(sv.al) ? sv.al : loads.length ? loads.reduce((a, b) => a + b, 0) / loads.length : null;
   let level = pct !== null ? (pct >= 90 ? 4 : pct >= 70 ? 3 : pct >= 35 ? 2 : 1) : null;
@@ -928,8 +959,8 @@ function busyOf(l) {
   if (lv.prevX) why.push(`the ${lv.prevX} from ${name(l.from)} to ${name(l.to)} is cancelled`);
   if (lv.alt?.x) why.push(`${lv.alt.x === 1 ? 'a train' : `${lv.alt.x} trains`} from ${name(l.from)} to ${lv.alt.to} around this time ${lv.alt.x === 1 ? 'is' : 'are'} cancelled`);
   if (lv.alt?.none) why.push(`there are no trains from ${name(l.from)} to ${lv.alt.none} around this time today`);
-  if ([sv.r, ...(sv.aa || [])].some((t) => SHORT_FORMED.test(t || ''))) why.push('it has fewer coaches than planned');
-  if (why.length) level = Math.min(4, Math.max((level || 1) + 1, why.length > 1 ? 3 : 2)); // already high and more on top: exceptional
+  const raise = why.length + (short ? 1 : 0);
+  if (raise) level = Math.min(4, Math.max((level || 1) + 1, raise > 1 ? 3 : 2)); // already high and more on top: exceptional
   return level ? { level, pct, likely: why.length > 0, why, train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
 }
 
@@ -1731,8 +1762,7 @@ function coachesHtml(l, lv) {
   const fm = sv?.fm || [];
   const cs = route.consist.get(l.dep.key);
   // The section of the train's working the rider boards in (units can change where trains split or join)
-  const hhmm = fmtWall(l.dep.depW);
-  const seg = cs?.segs?.find((g) => g.fd <= hhmm && hhmm < g.td) || cs?.segs?.find((g) => g.fd >= hhmm) || cs?.segs?.[0];
+  const seg = segFor(cs, l.dep.depW);
   // Passenger cars per unit. Older allocations counted the class 755/756 power pack as a coach.
   const CARS = { '755/3': 3, '755/4': 4, '756/0': 3, '756/1': 4 };
   const units = (seg?.u || []).map((u) => (CARS[u[1]] && u[2] > CARS[u[1]] ? [u[0], u[1], CARS[u[1]], ...u.slice(3)] : u));

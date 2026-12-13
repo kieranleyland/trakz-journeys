@@ -5,7 +5,7 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName } from './route.js';
+import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned } from './route.js';
 import { parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 
@@ -38,7 +38,7 @@ export async function openBoard(el, crs, mode, train) {
   b.el = el;
   if (mode === 'arr' || mode === 'dep') { b.mode = mode; storage.set('trakz.boardMode', mode); }
   const code = crs && state.stationByCrs.has(crs) ? crs : storage.get('trakz.boardCrs', null);
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
@@ -164,6 +164,10 @@ async function refresh() {
     jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
       if (crs === b.crs) Object.assign(b.trust, got || {});
     }).catch(() => {}));
+    // Units allocated (a shorter train than planned is busier)
+    jobs.push(fetch(`/api/consist?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
+      if (crs === b.crs) Object.assign(b.consist ||= {}, got || {});
+    }).catch(() => {}));
   }
   await Promise.all(jobs);
   if (crs === b.crs) b.updated = Date.now();
@@ -191,14 +195,17 @@ function status(x) {
   return null;
 }
 
-function busyLevel(s) {
-  if (!s) return 0;
-  if (s.lc && /^[123]$/.test(String(s.lc))) return Number(s.lc);
-  if (Number.isFinite(s.al)) return s.al >= 90 ? 4 : s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;
-  const ls = (s.fm || []).map((c) => c[2]).filter(Number.isFinite);
-  if (!ls.length) return 0;
-  const a = ls.reduce((p, q) => p + q, 0) / ls.length;
-  return a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1;
+function busyLevel(s, x) {
+  const short = !!x && x.depW !== null && shorterThanPlanned(b.consist?.[x.key], x.depW);
+  let n = 0;
+  if (s?.lc && /^[123]$/.test(String(s.lc))) n = Number(s.lc);
+  else if (Number.isFinite(s?.al)) n = s.al >= 90 ? 4 : s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;
+  else {
+    const ls = (s?.fm || []).map((c) => c[2]).filter(Number.isFinite);
+    if (ls.length) { const a = ls.reduce((p, q) => p + q, 0) / ls.length; n = a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1; }
+  }
+  // Shorter than planned: one level busier (at least medium)
+  return short ? Math.min(4, Math.max(n + 1, 2)) : n;
 }
 const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Exceptionally high demand'][n]} expected">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
 
@@ -217,7 +224,7 @@ function rowHtml(x, i) {
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s))}</span>
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s, x))}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${b.mode === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${(() => { const t = b.mode === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
         ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Stop cancelled</span>`
