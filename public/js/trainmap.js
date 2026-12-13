@@ -162,7 +162,11 @@ async function updateTrain() {
   if (!sp?.train || !wrap?.isConnected) return;
   let t = null;
   try {
-    const r = await fetch(`/api/train?uid=${encodeURIComponent(sp.train.uid)}&date=${sp.train.date}`);
+    const q = new URLSearchParams({ uid: sp.train.uid, date: sp.train.date });
+    // Trains the live map hasn't tied to the timetable (often freight): found by headcode near here
+    if (sp.train.hc) q.set('hc', sp.train.hc);
+    if (sp.train.near) q.set('near', `${sp.train.near[1].toFixed(4)},${sp.train.near[0].toFixed(4)}`);
+    const r = await fetch(`/api/train?${q}`);
     const d = await r.json();
     t = d.found ? d.train : null;
   } catch { /* keep the last position */ }

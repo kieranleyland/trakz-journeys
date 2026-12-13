@@ -1191,7 +1191,7 @@ function trainPoints(l) {
 
 const legDep = (l) => l.dep?.depW ?? l.depW;
 const legArr = (l) => l.arr?.arrW ?? l.arrW;
-const trainOf = (l) => ({ uid: l.dep.uid, date: l.dep.date, hc: l.dep.hc });
+const trainOf = (l) => ({ uid: l.dep.uid, date: l.dep.date, hc: l.dep.hc, near: ll(l.from) });
 
 function trainSpec(j, k) {
   const l = j.legs[k];
@@ -1533,13 +1533,14 @@ window.addEventListener('themechange', () => render());
  */
 export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet = false }) {
   const leg = (svc) => {
-    const calls = (svc?.calls || []).filter((c) => !c.isPass && c.crs);
+    // Where the train starts and ends (freight often starts or ends at a yard with no station code)
+    const calls = svc?.calls || [];
     if (mode === 'arr') {
       const o = calls[0];
-      return { from: o?.crs || crs, to: crs, dep: { ...x, depW: o?.depW ?? x.startW ?? x.arrW ?? x.passW, plat: o?.plat || '' }, arr: { ...x, arrW: x.arrW ?? x.passW } };
+      return { from: o?.crs || o?.name || crs, to: crs, dep: { ...x, depW: o?.depW ?? o?.passW ?? x.startW ?? x.arrW ?? x.passW, plat: o?.plat || '' }, arr: { ...x, arrW: x.arrW ?? x.passW } };
     }
     const d = calls.at(-1);
-    return { from: crs, to: d?.crs || crs, dep: { ...x, depW: x.depW ?? x.passW }, arr: { ...x, arrW: d?.arrW ?? x.endW ?? x.depW ?? x.passW, plat: d?.plat || '' } };
+    return { from: crs, to: d?.crs || d?.name || crs, dep: { ...x, depW: x.depW ?? x.passW }, arr: { ...x, arrW: d?.arrW ?? d?.passW ?? x.endW ?? x.depW ?? x.passW, plat: d?.plat || '' } };
   };
   const show = () => {
     if (!el.isConnected) return;

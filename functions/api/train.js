@@ -18,5 +18,15 @@ export async function onRequestGet({ request }) {
     if (t.lat === null || t.lon === null) continue;
     return json({ found: true, train: t });
   }
+  // Not tied to the timetable on the live map (common for freight and empty trains): the train
+  // showing this headcode, if exactly one is within 60 km of the station it was opened from
+  const hc = (u.searchParams.get('hc') || '').toUpperCase();
+  const near = (u.searchParams.get('near') || '').split(',').map(Number);
+  if (/^[0-9][A-Z][0-9]{2}$/.test(hc) && near.length === 2 && near.every(Number.isFinite)) {
+    const km = (la, lo) => Math.hypot((lo - near[1]) * Math.cos((near[0] * Math.PI) / 180), la - near[0]) * 111.2;
+    const hits = (data.trains || []).filter((a) => String(a[1] || '').toUpperCase() === hc && a[2] !== null && a[3] !== null
+      && (!a[12] || a[12] === uid) && km(a[2], a[3]) <= 60);
+    if (hits.length === 1) return json({ found: true, byHeadcode: true, train: Object.fromEntries(FIELDS.map((k, i) => [k, hits[0][i] ?? null])) });
+  }
   return json({ found: false });
 }
