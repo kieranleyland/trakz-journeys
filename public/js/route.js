@@ -1670,8 +1670,6 @@ function detailHtml(j) {
       if (prev && next && prev.kind !== 'tube' && next.kind !== 'tube') parts.push(`<div class="db-transfer db-morelink"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><button type="button" class="db-outline db-moretime" data-moretime="${k - 1}" data-moreout="${k + 1}">Increase transfer time</button></div></div>`);
       return;
     }
-    if (lv.depX) alerts.push(`Stop cancelled: ${l.dep.hc} won't call at ${name(l.from)}.`);
-    if (lv.arrX) alerts.push(`Stop cancelled: ${l.dep.hc} won't call at ${name(l.to)}.`);
     else if (lv.platChanged) alerts.push(`${l.dep.hc} departs ${name(l.from)} from platform ${lv.plat}.`);
     step(`${k}`, railHtml(j, k, lv));
     const next = j.legs[k + 1];
@@ -1679,10 +1677,9 @@ function detailHtml(j) {
       const wait = next.dep.depW - l.arr.arrW;
       const missed = ts.missed.has(k + 1);
       const risk = missed || ts.risk.has(k + 1);
-      if (missed) alerts.push(`Change at ${name(l.to)} can't be made: ${l.dep.hc} is expected ${fmtWall(ts.expArr(k))}, ${next.dep.hc} leaves ${fmtWall(ts.expDep(k + 1))}.`);
-      else if (risk) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
+      if (risk && !missed) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
       const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
-      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? '<b>Change can\'t be made</b>' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
+      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? '<b>Change can\'t be made</b>' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? `<p class="db-xnote">${ICON.xcircle}<span>${esc(l.dep.hc)} expected ${fmtWall(ts.expArr(k))}, ${esc(next.dep.hc)} leaves ${fmtWall(ts.expDep(k + 1))}</span></p>` : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
@@ -1699,7 +1696,7 @@ function detailHtml(j) {
     ${live ? `<div class="lt-bar"><button type="button" class="lt-btn" data-act="lt-refresh" aria-label="Refresh live times">${REFRESH}</button><span><b>Live tracking</b><small>${route.liveAt ? `Updated ${fmtWall(route.liveAt)}` : 'Timetable times'}</small></span>
       <button type="button" class="lt-btn lt-bell ${tripAlertsOn(tripKey(j)) ? 'on' : ''}" data-act="lt-alerts" aria-pressed="${tripAlertsOn(tripKey(j))}">${BELL}<span>${tripAlertsOn(tripKey(j)) ? 'Notifications on' : 'Notify me'}</span></button></div>
       ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
-    ${lives.some((x) => x.x) || ts.missed.size ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p>${live ? '<p>Look for an alternative below.</p>' : ''}</div></div>` : ''}
+    ${lives.some((x) => x.x) || ts.missed.size ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p></div></div>` : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
     <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); const cls = ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''; return h.replace('class="lt-step"', `class="lt-step ${cls}"`).replace(/(<div class="lt-step now"[^>]*>)/, '$1<p class="lt-here"><span>You are here</span></p>'); }).join(''); })() : parts.join('')}</div>
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
