@@ -38,7 +38,8 @@ export async function tflJourney(a, b, w, lines = null) {
   // With `lines` (the route already shown in the results), only accept TfL's option that rides
   // those same lines in the same order, so the details match the list
   const rides = (x) => x.legs.map((l) => l.lineId).filter(Boolean).join('>');
-  const j = lines ? (list || []).find((x) => rides(x) === lines.join('>')) : list?.[0];
+  // Without `lines`: TfL's quickest option (the one that gets there first)
+  const j = lines ? (list || []).find((x) => rides(x) === lines.join('>')) : [...(list || [])].sort((p, q) => Date.parse(p.arr) - Date.parse(q.arr))[0];
   if (!j) return null;
   return {
     dep: wall(j.dep), arr: wall(j.arr), dur: j.dur,

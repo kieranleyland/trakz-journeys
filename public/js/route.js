@@ -649,7 +649,7 @@ async function loadTfl(j) {
     if (!cur.j && !cur.failed) {
       const a = state.stationByCrs.get(l.from);
       const b = state.stationByCrs.get(l.to);
-      cur.j = a && b ? await tflJourney(a, b, l.depW, tubeSteps(l).map((x) => tflLineId(x.name))).catch(() => null) : null;
+      cur.j = a && b ? await tflJourney(a, b, l.depW).catch(() => null) : null;
       cur.failed = !cur.j;
     }
     const first = cur.j?.legs.find((x) => x.lineId && x.from?.id);
@@ -730,9 +730,43 @@ async function prefetchTube() {
   await Promise.all([...ls.values()].slice(0, 24).map(async (l) => {
     const a = state.stationByCrs.get(l.from);
     const b = state.stationByCrs.get(l.to);
-    const got = a && b ? await tflJourney(a, b, l.depW, tubeSteps(l).map((x) => tflLineId(x.name))).catch(() => null) : null;
+    const got = a && b ? await tflJourney(a, b, l.depW).catch(() => null) : null;
     if (!route.tfl.has(tflKey(l))) route.tfl.set(tflKey(l), { j: got, failed: !got });
   }));
+  // With TfL's real times across London: the earliest train on that each connection makes
+  const minChange = route.opts.minChange * 60_000;
+  route.rows = bestJourneys(await Promise.all(route.rows.map((j) => retimeLinks(j, minChange).catch(() => j))));
+}
+
+/**
+ * A connection with its Tube links timed by TfL (its quickest route from when the train gets in) and, after
+ * each link, the earliest train from there that still keeps the rest of the journey: an earlier one when
+ * TfL is quicker than the typical times, a later one when it's slower.
+ */
+async function retimeLinks(j, minChange) {
+  const legs = [...j.legs];
+  let changed = false;
+  for (let t = 1; t < legs.length - 1; t++) {
+    const l = legs[t];
+    const prev = legs[t - 1];
+    const next = legs[t + 1];
+    if (l.kind !== 'tube' || l.t.local || prev.kind === 'tube' || next.kind === 'tube') continue;
+    const tf = route.tfl.get(tflKey(l))?.j;
+    if (!tf) continue;
+    const arr = tf.arr;
+    const after = legs[t + 2];
+    const by = after ? (after.kind === 'tube' ? after.depW : after.dep.depW - minChange) : Infinity;
+    const days = [...new Set([wallDate(arr), wallDate(arr + 6 * H)])];
+    const [ys, zs] = await Promise.all([stationCalls(next.from, days), stationCalls(next.to, days)]);
+    const atZ = new Map(zs.filter((z) => z.arrW !== null).map((z) => [z.key, z]));
+    const best = ys.filter((c) => c.depW !== null && c.depW >= arr && c.depW <= arr + 3 * H && !c.flags?.includes('C'))
+      .map((c) => [c, atZ.get(c.key)]).filter(([c, z]) => z && z.arrW > c.depW && z.arrW <= by)
+      .sort((p, q) => p[1].arrW - q[1].arrW || q[0].depW - p[0].depW)[0];
+    legs[t] = { ...l, arrW: arr };
+    changed = true;
+    if (best && best[0].key !== next.dep.key) legs[t + 1] = { ...next, dep: best[0], arr: best[1] };
+  }
+  return changed ? journey(legs) : j;
 }
 
 /** Units in a train (numbers, class, coaches, seats) from Trakz. */
