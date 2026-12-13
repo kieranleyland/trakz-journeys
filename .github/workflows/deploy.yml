@@ -47,6 +47,9 @@ jobs:
         continue-on-error: true
         run: |
           W="npx --yes wrangler@4.148.0"
+          # What the token may do (HTTP status of a read on each; 200 = allowed)
+          api() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
+          echo "token verify: $(api /user/tokens/verify)  KV: $(api /accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces)  Workers: $(api /accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts)  Pages: $(api /accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects)"
           find() { $W kv namespace list 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s.slice(s.indexOf("[")));const n=a.find(x=>x.title==="trakz-journeys-push"||x.title.endsWith("-trakz-journeys-push"));process.stdout.write(n?n.id:"")}catch{}})'; }
           id=$(find)
           if [ -z "$id" ]; then $W kv namespace create trakz-journeys-push; id=$(find); fi
