@@ -18,7 +18,7 @@ const HOURS = 3;
 // Last date the timetable covers (for the calendar)
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
-const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, metro: true, bus: true, tram: true, ferry: true } };
+const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, modes: { rrb: true, metro: true, bus: true, tram: true, ferry: true } };
 const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
 // Colour and icon per means of transport (Options page)
 // Metro: London Underground and DLR, Tyne and Wear Metro, Glasgow Subway (a generic "M", not any one network's sign)
@@ -351,10 +351,16 @@ export async function planDeep(from, to, here, there, start, end, dates, minChan
   if (!a || !b) return base;
   const direct = km(a, b);
   const near = (x) => x !== from && x !== to && S(x) && km(a, S(x)) + km(S(x), b) <= direct * 1.5 + 30;
-  const rank = (m, toward) => [...(m || new Map())].filter(([x]) => near(x) && km(S(x), toward) < km(a === toward ? b : a, toward) - 5)
-    .sort((p, q) => q[1] - p[1] || km(S(p[0]), b) - km(S(q[0]), b)).slice(0, 2).map(([x]) => x);
+  // Two ways on: the busiest station (most trains go there) and the one that gets furthest (closest to the far end)
+  const rank = (m, toward) => {
+    const c = [...(m || new Map())].filter(([x]) => near(x) && km(S(x), toward) < km(a === toward ? b : a, toward) - 5);
+    const busiest = [...c].sort((p, q) => q[1] - p[1] || km(S(p[0]), toward) - km(S(q[0]), toward))[0]?.[0];
+    const furthest = [...c].filter(([, n]) => n >= 2 || c.length < 6).sort((p, q) => km(S(p[0]), toward) - km(S(q[0]), toward))[0]?.[0];
+    return [...new Set([furthest, busiest].filter(Boolean))];
+  };
   const fwd = rank(base.found.reach?.count, b); // trains from here go there, closer to the destination
   const bwd = rank(base.found.feed?.count, a).filter((x) => !fwd.includes(x)).slice(0, 1); // trains into the destination come from there
+  const wait = { minChange, maxWait: direct > 250 ? 5 * H : 2 * H }; // long journeys: rarer trains, longer waits
   const days = (lo, hi) => [...new Set([wallDate(lo), wallDate(hi), wallDate(hi + 6 * H)])];
   const callsAt = (x, d) => base.found.via?.get(x) || stationCalls(x, d).catch(() => []);
   const lists = await Promise.all([
@@ -363,18 +369,18 @@ export async function planDeep(from, to, here, there, start, end, dates, minChan
       const firsts = directJourneys(from, h, here, hc, start, end);
       if (!firsts.length) return [];
       const lo = Math.min(...firsts.map((f) => f.arrW));
-      const hi = Math.max(...firsts.map((f) => f.arrW)) + 2 * H;
+      const hi = Math.max(...firsts.map((f) => f.arrW)) + wait.maxWait;
       const rest = await planDeep(h, to, hc, there, lo, hi, days(lo, hi), minChange, depth - 1);
-      return joinStops(firsts, rest, 0, { minChange });
+      return joinStops(firsts, rest, 0, wait);
     }),
     ...bwd.map(async (h) => {
       const hc = await callsAt(h, days(start, end + 6 * H));
       const firsts = await planDeep(from, h, here, hc, start, end, dates, minChange, depth - 1);
       if (!firsts.length) return [];
       const lo = Math.min(...firsts.map((f) => f.arrW));
-      const hi = Math.max(...firsts.map((f) => f.arrW)) + 2 * H;
+      const hi = Math.max(...firsts.map((f) => f.arrW)) + wait.maxWait;
       const onwards = directJourneys(h, to, hc, there, lo, hi);
-      return joinStops(firsts, onwards, 0, { minChange });
+      return joinStops(firsts, onwards, 0, wait);
     }),
   ]);
   const out = bestJourneys([...base, ...lists.flat()].filter(modesAllow));
@@ -854,7 +860,41 @@ function formHtml() {
   const o = route.opts;
   const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? 'Now' : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
   const optsText = optionsText();
+  const whenPanel = `<div class="bd-panel">
+        <div class="jp-seg" role="group" aria-label="Departure or arrival time">
+          <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
+          <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
+        </div>
+        <label>Date<input type="date" data-act="day" value="${cDate}" min="${dateOpts[0]}" max="${dateOpts.at(-1)}"></label>
+        <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
+        <button type="button" class="bd-clear" data-act="now">Now</button>
+      </div>`;
   const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : panel === 'when' && whenDialog() ? 'data-whendlg' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
+  if (route.showResults && a && b && route.from !== route.to && !wide()) {
+    // Phone, with connections: a compact card (From, stopovers, To, date) and a row of option chips, as DB Navigator
+    const chip = (attr, label, on, badge = '') => `<button type="button" class="cxc-chip ${on ? 'on' : ''}" ${attr} aria-pressed="${on}">${on ? CHIP_TICK : ''}${label}${badge}</button>`;
+    const n = optionsCount();
+    const off = MODES.some(([k]) => !o.modes?.[k]);
+    return `
+    <div class="jp-form cxc">
+      <div class="cxc-fields">
+        <label class="bd-field">${stationInput('from', a, 'From')}</label>
+        ${v ? `<button type="button" class="cxc-via" data-optdirect="via"><span class="cxc-viaic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M12 9.5v5"/></svg></span>${esc(stopsText())}</button>` : ''}
+        <label class="bd-field">${stationInput('to', b, 'To')}</label>
+        <button type="button" class="jp-dbswap cxc-swap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
+      </div>
+      <button type="button" class="cxc-when" data-fpanel="when" aria-expanded="${route.fPanel === 'when'}"><span class="bd-oi">${F_CAL}</span>${esc(when)}</button>
+      ${route.fPanel === 'when' ? whenPanel : ''}
+    </div>
+    <div class="cxc-chips" role="toolbar" aria-label="Search options">
+      <button type="button" class="cxc-chip cxc-opts" data-optpage="opts"><span class="cxc-oi">${F_SLIDERS}${n ? '<i></i>' : ''}</span>Options${n ? ` (${n})` : ''}</button>
+      ${chip('data-chip="fastest"', 'Fastest connections', o.fastest !== false)}
+      ${chip('data-optdirect="via"', 'Stopovers', !!v)}
+      ${chip('data-optdirect="modes"', 'Means of transport', off)}
+      ${chip('data-chip="viable"', 'Viable connections only', !!o.viable)}
+      ${chip('data-chip="direct"', 'Direct services', !!o.direct)}
+    </div>`;
+  }
   return `
     <div class="jp-form bd-form jp-dbform">
       <div class="jp-dbfields">
@@ -863,18 +903,17 @@ function formHtml() {
         <button type="button" class="jp-dbswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
       </div>
       ${opt('when', F_CAL, 'Date/Time', when)}
-      ${route.fPanel === 'when' && !whenDialog() ? `<div class="bd-panel">
-        <div class="jp-seg" role="group" aria-label="Departure or arrival time">
-          <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
-          <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
-        </div>
-        <label>Date<input type="date" data-act="day" value="${cDate}" min="${dateOpts[0]}" max="${dateOpts.at(-1)}"></label>
-        <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
-        <button type="button" class="bd-clear" data-act="now">Now</button>
-      </div>` : ''}
+      ${route.fPanel === 'when' && !whenDialog() ? whenPanel : ''}
       ${opt('opts', F_SLIDERS, 'Options', optsText)}
       <button type="button" class="jp-dbgo" data-act="go">Search</button>
     </div>`;
+}
+
+const CHIP_TICK = '<svg class="cxc-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+/** How many options differ from the standard ones (the number on the Options chip). */
+function optionsCount() {
+  const o = route.opts;
+  return [o.fastest === false, MODES.some(([k]) => !o.modes?.[k]), o.viable, o.direct, o.minChange !== 5, !!route.via].filter(Boolean).length;
 }
 
 /** One line for the Options row: "Standard", or what's changed. */
@@ -882,7 +921,7 @@ function optionsText() {
   const o = route.opts;
   const v = state.stationByCrs.get(route.via);
   const off = MODES.filter(([k]) => !o.modes?.[k]).length;
-  return [off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${stopsText()}` : ''].filter(Boolean).join(' · ') || 'Standard';
+  return [o.fastest === false ? 'All connections' : '', off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${stopsText()}` : ''].filter(Boolean).join(' · ') || 'Standard';
 }
 function modesText() {
   const on = MODES.filter(([k]) => route.opts.modes?.[k]);
@@ -926,6 +965,25 @@ function optionsHtml() {
       ${MODES.map(([k, n]) => tog(`mode:${k}`, n, o.modes?.[k], '', k)).join('')}
     </div>`;
   }
+  if (pg === 'fastest') {
+    const tab = route.fastTab || 'dep';
+    const txt = tab === 'dep' ? `
+      <p>With this on, the list starts with the fastest connection from the time you chose: the one that gets you there soonest while leaving as late as possible.</p>
+      <p>Each connection after it is the fastest one leaving after the one before, so the list looks forward from your time.</p>
+      <p>What you won't see: connections that leave earlier than a shown one but don't arrive any sooner. They match your time but are slower. Turn this off to see them.</p>`
+      : `
+      <p>With this on, the list ends with the fastest connection for the time you chose: the one that arrives closest to that time while leaving as late as possible.</p>
+      <p>Each connection before it is the fastest one arriving before the one after it, so the list looks back from your time.</p>
+      <p>What you won't see: connections that leave earlier than a shown one but don't arrive any sooner. They match your time but are slower. Turn this off to see them.</p>`;
+    return `${head('Fastest connections')}<div class="op-list">${tog('fastest', 'Show fastest connections', o.fastest)}</div>
+    <div class="op-pad op-text">
+      <h3>What does showing fastest connections mean?</h3>
+      <p>It works a little differently when you search by departure time and when you search by arrival time:</p>
+      <div class="op-tabs" role="tablist">${[['dep', 'Departure search'], ['arr', 'Arrival search']].map(([k, l]) => `<button type="button" role="tab" data-fasttab="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+      ${txt}
+      <p>As well as the fastest connections, you may see one with fewer changes that takes longer (a comfort connection).</p>
+    </div>`;
+  }
   if (pg === 'transfer') {
     return `${head('Transfer time', false)}<div class="op-list">${CHANGE_TIMES.map((m) => `<button type="button" class="op-row op-radio" data-change="${m}" aria-pressed="${o.minChange === m}"><i aria-hidden="true"></i><span>${m === 5 ? 'Standard' : `Min. ${m} minutes`}</span></button>`).join('')}</div>`;
   }
@@ -954,6 +1012,7 @@ function optionsHtml() {
   const v = state.stationByCrs.get(route.via);
   return `${head('Options')}<div class="op-list">
     ${link('modes', 'Means of transport', modesText())}
+    ${link('fastest', 'Fastest connections', o.fastest ? 'On' : 'Off')}
     ${tog('viable', 'Viable connections only', o.viable, 'Shows only connections without cancellations, and without changes that delays put at risk, based on live running information.')}
     ${tog('direct', 'Direct services only', o.direct)}
     ${link('transfer', 'Transfer time', o.minChange === 5 ? 'Standard' : `Min. ${o.minChange} minutes`)}
@@ -964,16 +1023,17 @@ function optionsHtml() {
 
 function wireOptions(el) {
   const save = () => storage.set('trakz.routeOpts', route.opts);
-  const close = () => { route.optPage = null; if (route.showResults) search(true); else render(); window.scrollTo(0, 0); };
-  el.querySelector('[data-optback]').onclick = () => { if (route.optPage === 'opts') close(); else { route.optPage = 'opts'; render(); } };
+  const close = () => { route.optPage = null; route.optDirect = false; if (route.showResults) search(true); else render(); window.scrollTo(0, 0); };
+  el.querySelector('[data-optback]').onclick = () => { if (route.optPage === 'opts' || route.optDirect) close(); else { route.optPage = 'opts'; render(); } };
   el.querySelector('[data-optdone]')?.addEventListener('click', close);
-  el.querySelectorAll('[data-optpage]').forEach((b) => (b.onclick = () => { route.optPage = b.dataset.optpage; render(); }));
+  el.querySelectorAll('[data-optpage]').forEach((b) => (b.onclick = () => { route.optPage = b.dataset.optpage; route.optDirect = false; render(); }));
   el.querySelectorAll('[data-optkey]').forEach((i) => (i.onchange = () => {
     const k = i.dataset.optkey;
     if (k.startsWith('mode:')) route.opts.modes = { ...OPT_DEFAULTS.modes, ...route.opts.modes, [k.slice(5)]: i.checked };
     else route.opts[k] = i.checked;
     save(); render();
   }));
+  el.querySelectorAll('[data-fasttab]').forEach((b) => (b.onclick = () => { route.fastTab = b.dataset.fasttab; render(); }));
   el.querySelectorAll('[data-change]').forEach((b) => (b.onclick = () => { route.opts.minChange = Number(b.dataset.change); save(); route.optPage = 'opts'; render(); }));
   el.querySelector('[data-help]')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const t = el.querySelector('.op-tip'); t.hidden = !t.hidden; });
   el.querySelector('[data-optreset]')?.addEventListener('click', () => { route.opts = structuredClone(OPT_DEFAULTS); route.via = null; route.viaMins = 0; route.via2 = null; route.via2Mins = 0; route.showVia = false; save(); render(); });
@@ -1057,8 +1117,9 @@ function listHtml() {
   const now = wallNow();
   let day = null;
   let items = '';
+  const hide = route.opts.fastest ? slower(route.rows.filter(showable)) : new Set();
   route.rows.forEach((j, i) => {
-    if (!showable(j)) return;
+    if (!showable(j) || hide.has(j)) return;
     const d = wallDate(j.depW);
     if (d !== day) { if (day !== null) items += `<li class="jp-day">${new Date(dateWallMs(d)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</li>`; day = d; }
     items += connCard(j, i, now);
@@ -1070,6 +1131,24 @@ function listHtml() {
     ${route.finding ? '<p class="cx-finding">Looking for connections with changes…</p>' : ''}
     <ul class="jp-list cx-list">${items || `<li class="jp-empty">${route.finding ? 'No direct trains. Looking for journeys with a change…' : `No connections ${route.mode === 'dep' ? 'leaving' : 'arriving'} in this time range${route.opts.direct ? ' (direct only)' : ''}.`}</li>`}</ul>
     <button class="jp-more" data-more="later">Later</button>`;
+}
+
+/**
+ * "Fastest connections": hide a connection when another one leaves no earlier and arrives no later (it's
+ * slower and you'd wait for nothing). One of the hidden ones may stay as the comfort connection: the one
+ * with the fewest changes, if that's fewer than every connection that beats it.
+ */
+function slower(list) {
+  const ch = (j) => j.changes ?? j.legs.length - 1;
+  const idx = new Map(list.map((j, i) => [j, i]));
+  // Same times: the one with fewer changes (or listed first) stands for both (Victoria or Circle line across London)
+  const beats = (k, j) => k !== j && k.depW >= j.depW && k.arrW <= j.arrW
+    && (k.depW > j.depW || k.arrW < j.arrW || ch(k) < ch(j) || (ch(k) === ch(j) && idx.get(k) < idx.get(j)));
+  const hide = new Set(list.filter((j) => list.some((k) => beats(k, j))));
+  const comfort = [...hide].filter((j) => list.filter((k) => beats(k, j)).every((k) => ch(j) < ch(k)))
+    .sort((p, q) => ch(p) - ch(q) || (p.arrW - p.depW) - (q.arrW - q.depW))[0];
+  if (comfort) hide.delete(comfort);
+  return hide;
 }
 
 /** Saved journeys ("Your journeys"), dropping ones that finished over an hour ago. */
@@ -1303,6 +1382,10 @@ function detailHtml(j) {
     const lv = lives[k];
     if (l.kind === 'tube') {
       parts.push(linkLegHtml(j, k));
+      // Between two trains: more time for the change across town too
+      const prev = j.legs[k - 1];
+      const next = j.legs[k + 1];
+      if (prev && next && prev.kind !== 'tube' && next.kind !== 'tube') parts.push(`<div class="db-transfer db-morelink"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><button type="button" class="db-outline db-moretime" data-moretime="${k - 1}" data-moreout="${k + 1}">Increase transfer time</button></div></div>`);
       return;
     }
     if (lv.x) alerts.push(`${l.dep.hc} from ${name(l.from)} is cancelled.`);
@@ -1627,7 +1710,7 @@ window.matchMedia('(min-width: 1000px)').addEventListener('change', () => render
 // history entry, so the phone's back gesture closes that page instead of leaving for another tab.
 const nav = { depth: 0, hash: '', skip: 0 };
 const layerDepth = () => (route.detail ? 1 : 0) + (route.info !== null && route.detail ? 1 : 0)
-  + (route.jmap && route.detail ? 1 : 0) + (route.optPage ? (route.optPage === 'opts' ? 1 : 2) : 0);
+  + (route.jmap && route.detail ? 1 : 0) + (route.optPage ? (route.optPage === 'opts' || route.optDirect ? 1 : 2) : 0);
 function syncHistory() {
   const d = layerDepth();
   const kind = (location.hash || '#').split('/')[0];
@@ -1638,7 +1721,7 @@ function syncHistory() {
 }
 /** Back: close the top page. */
 function popLayer() {
-  if (route.optPage) { if (route.optPage === 'opts') { route.optPage = null; if (route.showResults) { nav.depth = layerDepth(); search(true); return; } } else route.optPage = 'opts'; }
+  if (route.optPage) { if (route.optPage === 'opts' || route.optDirect) { route.optPage = null; route.optDirect = false; if (route.showResults) { nav.depth = layerDepth(); search(true); return; } } else route.optPage = 'opts'; }
   else if (route.detail && route.jmap) route.jmap = false;
   else if (route.detail && route.info !== null) route.info = null;
   else if (route.detail) route.detail = null;
@@ -1855,6 +1938,13 @@ function wire(el) {
     min: wallDate(wallNow()), max: route.maxDate || wallDate(wallNow() + 6 * 86_400_000),
     onApply: ({ at, mode }) => { route.at = at; route.mode = mode; fresh(); },
   }));
+  el.querySelectorAll('[data-chip]').forEach((x) => (x.onclick = () => {
+    const k = x.dataset.chip;
+    route.opts[k] = k === 'fastest' ? route.opts.fastest === false : !route.opts[k];
+    storage.set('trakz.routeOpts', route.opts);
+    if (k === 'direct') fresh(); else render();
+  }));
+  el.querySelectorAll('[data-optdirect]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optdirect; route.optDirect = true; render(); window.scrollTo(0, 0); }));
   el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });
@@ -1902,10 +1992,11 @@ async function refreshTrip(t) {
  * train (same onward train) or leave on a later one (same train in). Re-planned from the timetable; the new
  * connection replaces the open one.
  */
-function moreTime(j, k) {
+function moreTime(j, k, kOut = k + 1) {
   const l = j.legs[k];
-  const next = j.legs[k + 1];
+  const next = j.legs[kOut];
   const at = l.to;
+  const out = next.from;
   const wait = next.dep.depW - l.arr.arrW;
   document.querySelector('.wd-back')?.remove();
   const back = document.createElement('div');
@@ -1918,7 +2009,7 @@ function moreTime(j, k) {
   const draw = () => {
     back.innerHTML = `<div class="wd tt" role="dialog" aria-modal="true" aria-labelledby="tt-title">
       <div class="wd-head"><h2 id="tt-title">Increase transfer time</h2><button type="button" class="wd-x" data-tt="cancel" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-      <p class="tt-line">${PIN_I}${esc(name(at))}</p>
+      <p class="tt-line">${PIN_I}${esc(name(at))}${out !== at ? ` → ${esc(name(out))}` : ''}</p>
       <p class="tt-line">${CLOCK_I}Current transfer time: ${durShort(wait)}</p>
       <div class="tt-opts" role="radiogroup" aria-label="How to get more time">
         ${[['earlier', 'Earlier arrival at stop'], ['later', 'Later departure from stop']].map(([v, t]) => `<button type="button" role="radio" class="tt-opt" data-ttpick="${v}" aria-checked="${pick === v}"><i aria-hidden="true"></i>${t}</button>`).join('')}
@@ -1938,9 +2029,9 @@ function moreTime(j, k) {
     if (b.dataset.tt === 'cancel') { close(); return; }
     if (b.dataset.tt !== 'ok') return;
     busy = true; note = ''; draw();
-    const found = await longerChange(j, k, pick).catch(() => null);
+    const found = await longerChange(j, k, kOut, pick).catch(() => null);
     busy = false;
-    if (!found) { note = pick === 'later' ? `No later connection on from ${name(at)} found.` : `No earlier arrival at ${name(at)} found.`; draw(); return; }
+    if (!found) { note = pick === 'later' ? `No later connection on from ${name(out)} found.` : `No earlier arrival at ${name(at)} found.`; draw(); return; }
     close();
     if (!route.rows.some((x) => tripKey(x) === tripKey(found))) route.rows = [...route.rows, found].sort((p, q) => p.depW - q.depW || p.arrW - q.arrW);
     route.detail = tripKey(found);
@@ -1957,10 +2048,10 @@ function moreTime(j, k) {
 }
 
 /** The connection with a longer change after leg k: an earlier way in, or a later way on. */
-async function longerChange(j, k, pick) {
+async function longerChange(j, k, kOut, pick) {
   const l = j.legs[k];
-  const next = j.legs[k + 1];
-  const at = l.to;
+  const next = j.legs[kOut];
+  const at = pick === 'later' ? next.from : l.to; // across town: on from the far station, in to the near one
   const minChange = route.opts.minChange * 60_000;
   const days = (a, b) => [...new Set([wallDate(a), wallDate(b)])];
   if (pick === 'later') {
@@ -1969,22 +2060,22 @@ async function longerChange(j, k, pick) {
     const hi = next.dep.depW + 4 * H;
     const dates = days(lo, hi + 6 * H);
     const [here, there] = await Promise.all([stationCalls(at, dates), stationCalls(dest, dates)]);
-    const on = (await planTo(at, dest, here, there, lo, hi, dates, minChange)).filter((o) => o.depW > next.dep.depW && o.legs[0].kind !== 'tube' && o.legs[0].dep.key !== l.dep.key);
+    const on = (await planDeep(at, dest, here, there, lo, hi, dates, minChange, 1)).filter((o) => o.depW > next.dep.depW && o.legs[0].kind !== 'tube' && o.legs[0].dep.key !== l.dep.key);
     const best = on.sort((p, q) => p.arrW - q.arrW || q.depW - p.depW)[0];
-    return best ? journey([...j.legs.slice(0, k + 1), ...best.legs]) : null;
+    return best ? journey([...j.legs.slice(0, kOut), ...best.legs]) : null;
   }
   const origin = j.legs[0].from ?? j.legs[0].dep?.crs;
   const hi = l.arr.arrW - 60_000;
   const lo = hi - 4 * H;
   const dates = days(lo - 6 * H, hi);
   const [here, there] = await Promise.all([stationCalls(origin, dates), stationCalls(at, dates)]);
-  const ins = (await planTo(origin, at, here, there, lo - 2 * H, hi, dates, minChange)).filter((o) => o.arrW < l.arr.arrW && o.legs.at(-1).kind !== 'tube' && o.legs.at(-1).dep.key !== next.dep.key);
+  const ins = (await planDeep(origin, at, here, there, lo - 2 * H, hi, dates, minChange, 1)).filter((o) => o.arrW < l.arr.arrW && o.legs.at(-1).kind !== 'tube' && o.legs.at(-1).dep.key !== next.dep.key);
   const best = ins.sort((p, q) => q.arrW - p.arrW || q.depW - p.depW)[0];
   return best ? journey([...best.legs, ...j.legs.slice(k + 1)]) : null;
 }
 
 function wireDetail(el, j) {
-  el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime))));
+  el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime), b.dataset.moreout ? Number(b.dataset.moreout) : undefined)));
   el.querySelector('[data-act="results"]').onclick = () => { route.detail = null; route.info = null; route.jmap = false; render(); };
   el.querySelector('[data-act="jmap"]')?.addEventListener('click', () => { route.jmap = true; render(); window.scrollTo(0, 0); });
   el.querySelectorAll('[data-info]').forEach((b) => (b.onclick = async () => {
