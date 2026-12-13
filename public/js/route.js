@@ -17,12 +17,12 @@ const HOURS = 3;
 // Last date the timetable covers (for the calendar)
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
-const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, metro: true, bus: true, tram: true } };
-const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams']];
+const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, metro: true, bus: true, tram: true, ferry: true } };
+const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
 // Colour and icon per means of transport (Options page)
 // Metro: London Underground and DLR, Tyne and Wear Metro, Glasgow Subway (a generic "M", not any one network's sign)
 const METRO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5l7 8 7-8v14" stroke-width="2.6"/></svg>';
-const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'] };
+const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'], ferry: ['#0B6E99', 'ferry'] };
 const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'metro' ? METRO_ICON : ICON[i]}</span>`; };
 const STAY_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const stopsText = () => [[route.via, route.viaMins], [route.via2, route.via2Mins]].filter(([c]) => c && state.stationByCrs.get(c))
@@ -612,10 +612,17 @@ const chip = (l) => (l.kind === 'tube'
 const LONG_DISTANCE = new Set(['VT', 'GR', 'XC', 'HT', 'GC', 'LD', 'CS', 'ES', 'TP']);
 // London Overground, the Elizabeth line, Merseyrail and the Tyne & Wear Metro keep their own colours
 const METRO_RAIL = { XR: 'xr', LO: 'lo', ME: 'me', TW: 'tw' };
-export const trainCat = (d) => (d.flags?.includes('B') ? 'rep'
+// Ferries: ship schedules in the rail timetable (flag S). Their operator code is the train company that
+// lists them, not the ferry company, so they are shown as "Ferry" without a company or headcode.
+export const isShip = (d) => !!d?.flags?.includes('S');
+export const svcIcon = (d) => (isShip(d) ? ICON.ferry : d?.flags?.includes('B') ? ICON.bus : ICON.train);
+export const svcName = (d) => (isShip(d) ? 'Ferry' : `${d.atoc || ''} ${d.hc || ''}`.trim());
+const svcOp = (d) => (isShip(d) ? 'Ferry' : operatorName(d.atoc));
+export const trainCat = (d) => (isShip(d) ? 'ferry' : d.flags?.includes('B') ? 'rep'
   : METRO_RAIL[d.atoc] ? METRO_RAIL[d.atoc]
     : LONG_DISTANCE.has(d.atoc) || (d.hc?.[0] === '1' && ['GW', 'EM', 'SR', 'AW', 'CH'].includes(d.atoc)) ? 'ld' : 'reg');
-const chipTrain = (l) => `<span class="tchip cat-${trainCat(l.dep)} ${l.dep.flags?.includes('B') ? 'bus' : ''}" title="${esc(operatorName(l.dep.atoc))}"><i>${esc(l.dep.atoc || '')}</i>${esc(l.dep.hc || '')}</span>`;
+const chipTrain = (l) => (isShip(l.dep) ? `<span class="tchip cat-ferry" title="Ferry">${ICON.ferry}Ferry</span>`
+  : `<span class="tchip cat-${trainCat(l.dep)} ${l.dep.flags?.includes('B') ? 'bus' : ''}" title="${esc(operatorName(l.dep.atoc))}"><i>${esc(l.dep.atoc || '')}</i>${esc(l.dep.hc || '')}</span>`);
 
 /** "Change at X (12 min)" / "Victoria line X → Y" between the legs of a journey. */
 function viaText(j) {
@@ -684,7 +691,7 @@ function legBadges(l) {
   if (l.kind !== 'tube') {
     const bus = l.dep.flags?.includes('B');
     const mins = Math.max(1, Math.round((l.arr.arrW - l.dep.depW) / 60_000));
-    return `<span class="cx-b cat-${trainCat(l.dep)}" style="flex-grow:${mins}" title="${esc(operatorName(l.dep.atoc))}">${bus ? ICON.bus : ''}${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</span>`;
+    return `<span class="cx-b cat-${trainCat(l.dep)}" style="flex-grow:${mins}" title="${esc(svcOp(l.dep))}">${bus || isShip(l.dep) ? svcIcon(l.dep) : ''}${esc(svcName(l.dep))}</span>`;
   }
   return linkSegs(l).segs.map((x) => {
     if (x.walk) return `<span class="cx-walk" title="Walk ${x.mins} min">${ICON.walk}</span>`;
@@ -786,7 +793,7 @@ function modesAllow(j) {
   const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
   const ok = (md) => (/SUBWAY|METRO/i.test(md) ? m.metro : /TRAM|LIGHT_RAIL/i.test(md) ? m.tram : /BUS|COACH/i.test(md) ? m.bus : true);
   return j.legs.every((l) => {
-    if (l.kind !== 'tube') return l.dep?.flags?.includes('B') ? m.rrb : l.dep?.atoc === 'TW' ? m.metro : true;
+    if (l.kind !== 'tube') return isShip(l.dep) ? m.ferry : l.dep?.flags?.includes('B') ? m.rrb : l.dep?.atoc === 'TW' ? m.metro : true;
     if (l.t?.local) {
       if (l.t.walk) return true;
       // Once the link is loaded its rides are known; before that it's a bus or tram
@@ -987,6 +994,7 @@ const dateLong = (w) => new Date(w).toLocaleDateString('en-GB', { weekday: 'shor
 const durShort = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m}min`; };
 export const ICON = {
   train: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 11h14M9 21l1.5-4M15 21l-1.5-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></svg>',
+  ferry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h16l-2.5 5h-11zM7 14V9h10v5M10 9V6h4v3M2 21c2 1 4 1 5 0 1 1 3 1 5 0 1 1 3 1 5 0 1 1 3 1 5 0"/></svg>',
   bus: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M7 21v-3M17 21v-3"/></svg>',
   tram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="13" rx="3"/><path d="M6 13h12M9 3h6M12 3v3M9 22l1-3M15 22l-1-3"/></svg>',
   walk: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l3-4 3 2 3 1M12 8l-1 5"/></svg>',
@@ -1169,9 +1177,9 @@ function railHtml(j, k, lv) {
       <div class="db-tc db-dur">${durShort(l.arr.arrW - l.dep.depW).replace(' ', '<br>')}</div>
       <div class="db-line ${bus ? 'bus' : ''}" aria-hidden="true"></div>
       <div class="db-body">
-        <span class="db-badge cat-${trainCat(l.dep)}">${bus ? ICON.bus : ICON.train}<i></i><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b></span>
+        <span class="db-badge cat-${trainCat(l.dep)}">${svcIcon(l.dep)}<i></i><b>${esc(svcName(l.dep))}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
-        <p class="db-op">${esc(operatorName(l.dep.atoc))}${bus ? ' · rail replacement bus' : ''}</p>
+        <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
         ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
@@ -1411,8 +1419,8 @@ function infoHtml(j, k) {
     <ol class="db-calls">${rows}</ol>
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
     <section class="db-infos"><h3>Information</h3>
-      <p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>
-      <p><span class="db-ic">${ICON.info}</span>Train ${esc(l.dep.hc || '')}, ${calls.length} stops from ${esc(calls[0]?.name || '')} to ${esc(calls.at(-1)?.name || '')}</p>
+      ${isShip(l.dep) ? `<p><span class="db-ic">${ICON.ferry}</span>Ferry crossing, listed in the rail timetable</p>` : `<p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>`}
+      <p><span class="db-ic">${ICON.info}</span>${isShip(l.dep) ? 'Sailing' : `Train ${esc(l.dep.hc || '')}`}, ${calls.length} stops from ${esc(calls[0]?.name || '')} to ${esc(calls.at(-1)?.name || '')}</p>
       ${l.dep.flags?.includes('B') ? `<p><span class="db-ic">${ICON.bus}</span>Rail replacement bus</p>` : ''}
       <p><span class="db-ic">${ICON.map}</span><a href="${TRAKZ}/#service/${encodeURIComponent(l.dep.uid)}/${l.dep.date}" target="_blank" rel="noopener">Every train on the Trakz live map ↗</a></p>
     </section>`;

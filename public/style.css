@@ -1455,3 +1455,7 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .op-confirm { display: block; width: 100%; margin-top: 16px; padding: 16px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: 700 17px/22px var(--font); cursor: pointer; }
 
 .cx-updated { margin: 4px 16px 0; font: 500 13px/18px var(--font); color: var(--md-on-surface-variant, inherit); opacity: .8; }
+
+/* Ferries (ship schedules in the rail timetable) */
+.cat-ferry { --tc: #0B6E99; --ti: #fff; }
+.tchip.cat-ferry svg { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 2; }

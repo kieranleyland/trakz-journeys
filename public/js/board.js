@@ -5,7 +5,7 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader } from './route.js';
+import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName } from './route.js';
 import { parkMap } from './trainmap.js';
 
 const H = 3_600_000;
@@ -209,15 +209,14 @@ function rowHtml(x, i) {
   const platChanged = l?.plat && x.plat && l.plat !== x.plat;
   const kind = kindOf(x);
   const cat = kind === 'freight' ? 'frt' : kind === 'ecs' ? 'ecs' : trainCat(x);
-  const bus = x.flags.includes('B');
   const tag = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : '';
   const passing = x.passW !== null && x.passW !== undefined;
-  const what = `${fmtWall(timeOf(x))} ${x.atoc || ''} ${x.hc || ''} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`;
+  const what = `${fmtWall(timeOf(x))} ${svcName(x)} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`;
   return `<li class="bd-row ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${bus ? ICON.bus : ICON.train}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : `${esc(x.atoc || '')} ${esc(x.hc || '')}`}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s))}</span>
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s))}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${b.mode === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${(() => { const t = b.mode === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
         ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Stop cancelled</span>`
