@@ -92,20 +92,20 @@ async function anywhere(seq, c) {
     const depW = isoWall(it.dep);
     const arrW = isoWall(it.arr);
     const l = { kind: 'tube', from: route.from, to: route.to, depW, arrW, t: { local: true, plan: true, walk: false, mins: it.dur, steps: [] } };
-    route.local.set(tflKey(l), { its: [it] });
+    route.local.set(localKey(l), { its: [it] });
     return { depW, arrW, changes: it.transfers || 0, legs: [l] };
   };
   try {
     let rows = [];
     if (route.mode === 'arr') {
-      rows = (await localOptions(a, b, utc(c + route.later * H), { arrive: true })) || [];
-      if (route.earlier) rows = [...rows, ...((await localOptions(a, b, utc(c - route.earlier * H), { arrive: true })) || [])];
+      rows = (await localOptions(a, b, utc(c + route.later * H), { arrive: true, modes: transitModes() })) || [];
+      if (route.earlier) rows = [...rows, ...((await localOptions(a, b, utc(c - route.earlier * H), { arrive: true, modes: transitModes() })) || [])];
     } else {
       // A few pages: each answer has about five journeys; ask again from just after the last one
       let t = c - route.earlier * H;
       const until = c + (2 + route.later) * H;
       for (let i = 0; i < 2 + Math.ceil(route.later / 2) && t < until; i++) {
-        const its = (await localOptions(a, b, utc(t))) || [];
+        const its = (await localOptions(a, b, utc(t), { modes: transitModes() })) || [];
         if (seq !== route.seq) return;
         rows.push(...its);
         const last = Math.max(...its.map((it) => isoWall(it.dep)));
@@ -172,7 +172,7 @@ async function search(fit = false) {
   }
   const dates = [...new Set([wallDate(start), wallDate(end), wallDate(end + 6 * H)])];
   const minChange = route.opts.minChange * 60_000;
-  const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi);
+  const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j)); // filter before bestJourneys prunes the alternatives
   try {
     const [here, there, viaCalls] = await Promise.all([stationCalls(from, dates), stationCalls(to, dates), via ? stationCalls(via, dates) : null]);
     if (seq !== route.seq) return;
@@ -272,7 +272,7 @@ async function planTo(from, to, here, there, start, end, dates, minChange) {
     londonJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
     cityJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
   ]);
-  return bestJourneys([...direct, ...changeJourneys(from, to, here, there, found.via, start, end, { minChange }), ...lon, ...city]);
+  return bestJourneys([...direct, ...changeJourneys(from, to, here, there, found.via, start, end, { minChange }), ...lon, ...city].filter(modesAllow));
 }
 
 /**
@@ -305,6 +305,7 @@ async function londonJourneys(from, to, here, there, { reach, feed, via }, start
   const london = (x) => RAIL_TUBE[x] && state.stationByCrs.has(x);
   const pick = (set, near, also) => [...set].filter((x) => london(x) && x !== from && x !== to)
     .sort((p, q) => km(state.stationByCrs.get(p), near) - km(state.stationByCrs.get(q), near)).slice(0, 4).concat(also ? [also] : []);
+  if (route.opts.modes?.metro === false) return [];
   const xs = pick(reach, b, london(from) ? from : null);
   const ys = pick(feed, a, london(to) ? to : null);
   if (!xs.length || !ys.length) return [];
@@ -322,15 +323,17 @@ async function cityJourneys(from, to, here, there, { reach, feed, via }, start, 
   const S = (c) => state.stationByCrs.get(c);
   const a = S(from);
   const b = S(to);
+  const metroOn = route.opts.modes?.metro !== false;
+  const busOn = route.opts.modes?.bus !== false || route.opts.modes?.tram !== false;
   const xsAll = [...reach, from].filter((x) => S(x) && x !== to);
   const ysAll = [...feed, to].filter((y) => S(y) && y !== from);
   const pairs = [];
   for (const x of xsAll) {
     if (x !== from && feed.has(x)) continue; // trains go on from there anyway
     for (const y of ysAll) {
-      if (x === y || (RAIL_TUBE[x] && RAIL_TUBE[y])) continue; // London: the Tube does this
+      if (x === y || (metroOn && RAIL_TUBE[x] && RAIL_TUBE[y])) continue; // London: the Tube does this, unless metro is switched off
       const t = localTransfer(S(x), S(y));
-      if (t) pairs.push([x, y, km(a, S(x)) + t.km + km(S(y), b)]);
+      if (t && (t.walk || busOn)) pairs.push([x, y, km(a, S(x)) + t.km + km(S(y), b)]);
     }
   }
   const best = pairs.sort((p, q) => p[2] - q[2]).slice(0, 6);
@@ -386,6 +389,13 @@ async function refreshLive() {
 const liveKey = (l) => `${l.from}|${l.dep.key}`;
 
 const tflKey = (l) => `${l.from}>${l.to}@${l.depW}`;
+/** Transitous modes for the means of transport switched on in Options ('' when all are on). */
+function transitModes() {
+  const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
+  if (m.metro && m.bus && m.tram) return '';
+  return ['RAIL', 'FERRY', ...(m.bus ? ['BUS', 'COACH'] : []), ...(m.tram ? ['TRAM'] : []), ...(m.metro ? ['SUBWAY', 'METRO'] : [])].join(',');
+}
+const localKey = (l) => `${tflKey(l)}|${transitModes()}`;
 const hasTube = (j) => j.legs.some((l) => l.kind === 'tube' && l.t.steps.some((x) => x.kind === 'tube'));
 
 /** Live TfL information for a journey's Tube legs: TfL's route and the next trains where you board. */
@@ -421,14 +431,14 @@ async function loadStops(j) {
 
 /** Bus and tram options (Transitous) for a journey's links outside London. */
 async function loadLocal(j) {
-  const ls = j.legs.filter((l) => l.kind === 'tube' && l.t.local && !l.t.walk && !route.local.has(tflKey(l)));
+  const ls = j.legs.filter((l) => l.kind === 'tube' && l.t.local && !l.t.walk && !route.local.has(localKey(l)));
   if (!ls.length) return;
   await Promise.all(ls.map(async (l) => {
     const a = state.stationByCrs.get(l.from);
     const b = state.stationByCrs.get(l.to);
     const utc = l.depW - ukOffsetMs(l.depW);
-    const its = a && b ? await localOptions(a, b, utc).catch(() => null) : null;
-    route.local.set(tflKey(l), { its: its || [] });
+    const its = a && b ? await localOptions(a, b, utc, { modes: transitModes() }).catch(() => null) : null;
+    route.local.set(localKey(l), { its: its || [] });
   }));
   if (route.detail === tripKey(j)) render();
 }
@@ -671,7 +681,7 @@ function modesAllow(j) {
     if (l.t?.local) {
       if (l.t.walk) return true;
       // Once the link is loaded its rides are known; before that it's a bus or tram
-      const it = route.local.get(tflKey(l))?.its?.[0];
+      const it = route.local.get(localKey(l))?.its?.[0];
       return it ? (it.legs || []).every((x) => ok(x.mode || '')) : m.bus || m.tram;
     }
     return m.metro || !l.t?.steps?.some((x) => x.kind === 'tube');
@@ -908,7 +918,7 @@ function linkSegs(l) {
   const fromN = name(l.from);
   const toN = name(l.to);
   if (isLocal(l)) {
-    const lo = route.local.get(tflKey(l));
+    const lo = route.local.get(localKey(l));
     const its = lo?.its || [];
     const pick = its.find((it) => isoWall(it.dep) >= l.depW - 60_000) || its[0];
     if (pick) {

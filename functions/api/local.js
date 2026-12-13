@@ -6,6 +6,7 @@ const API = 'https://api.transitous.org/api/v5/plan';
 const UA = 'trakz-journeys/0.1 (+https://github.com/kieranleyland/trakz-journeys; https://trakz-journeys.pages.dev)';
 const LATLON = /^-?\d{1,2}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/;
 const TTL = 300;
+const MODES = new Set(['RAIL', 'FERRY', 'BUS', 'COACH', 'TRAM', 'SUBWAY', 'METRO']);
 
 const json = (body, status = 200, maxAge = TTL) => new Response(JSON.stringify(body), {
   status,
@@ -44,12 +45,16 @@ export async function onRequestGet({ request }) {
   const at = Date.parse(u.searchParams.get('at') || '');
   const arrive = u.searchParams.get('arrive') === '1';
   if (!LATLON.test(from) || !LATLON.test(to) || !Number.isFinite(at)) return json({ error: 'bad request' }, 400, 60);
+  // Means of transport the user allows (Options); empty means Transitous's default (all of them)
+  const modes = (u.searchParams.get('modes') || '').split(',').filter(Boolean);
+  if (modes.some((m) => !MODES.has(m))) return json({ error: 'bad modes' }, 400, 60);
+  const tm = modes.length ? `&transitModes=${modes.join(',')}` : '';
   const t = new Date(Math.floor(at / 300_000) * 300_000).toISOString();
-  const key = new Request(`https://cache.local/plan?from=${from}&to=${to}&at=${t}${arrive ? '&arrive=1' : ''}`);
+  const key = new Request(`https://cache.local/plan?from=${from}&to=${to}&at=${t}${arrive ? '&arrive=1' : ''}${tm}`);
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return hit;
-  const url = `${API}?fromPlace=${from}&toPlace=${to}&time=${encodeURIComponent(t)}${arrive ? '&arriveBy=true' : ''}`;
+  const url = `${API}?fromPlace=${from}&toPlace=${to}&time=${encodeURIComponent(t)}${arrive ? '&arriveBy=true' : ''}${tm}`;
   let r;
   try {
     r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json' } });
