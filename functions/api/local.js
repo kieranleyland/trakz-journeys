@@ -6,7 +6,7 @@ const API = 'https://api.transitous.org/api/v5/plan';
 const UA = 'trakz-journeys/0.1 (+https://github.com/kieranleyland/trakz-journeys; https://trakz-journeys.pages.dev)';
 const LATLON = /^-?\d{1,2}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/;
 const TTL = 300;
-const MODES = new Set(['RAIL', 'FERRY', 'BUS', 'COACH', 'TRAM', 'SUBWAY', 'METRO']);
+const MODES = new Set(['FERRY', 'BUS', 'COACH', 'TRAM', 'SUBWAY', 'METRO']);
 
 const json = (body, status = 200, maxAge = TTL) => new Response(JSON.stringify(body), {
   status,

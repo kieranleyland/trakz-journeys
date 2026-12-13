@@ -393,7 +393,8 @@ const tflKey = (l) => `${l.from}>${l.to}@${l.depW}`;
 function transitModes() {
   const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
   if (m.metro && m.bus && m.tram) return '';
-  return ['RAIL', 'FERRY', ...(m.bus ? ['BUS', 'COACH'] : []), ...(m.tram ? ['TRAM'] : []), ...(m.metro ? ['SUBWAY', 'METRO'] : [])].join(',');
+  // Not RAIL: Transitous counts the Tube as rail, and trains between stations come from our own timetable
+  return ['FERRY', ...(m.bus ? ['BUS', 'COACH'] : []), ...(m.tram ? ['TRAM'] : []), ...(m.metro ? ['SUBWAY', 'METRO'] : [])].join(',');
 }
 const localKey = (l) => `${tflKey(l)}|${transitModes()}`;
 const hasTube = (j) => j.legs.some((l) => l.kind === 'tube' && l.t.steps.some((x) => x.kind === 'tube'));
