@@ -1,0 +1,131 @@
+// Journey alerts, shared by the app (while it's open) and the push server (when it's closed): where a saved
+// journey stands with the live times, and what to tell you about it. No DOM here.
+import { fmtWall } from './util.js';
+
+export const hm = (s) => (/^\d\d:\d\d$/.test(s || '') ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : null);
+export const diffMin = (a, b) => ((b - a + 2160) % 1440) - 720;
+const MIN = 60_000;
+const H = 3_600_000;
+
+/** Live tracking runs from 2 h before leaving until 30 min after arriving. */
+export const inLiveWindow = (t, now) => now >= t.depW - 2 * H && now <= t.arrW + 30 * MIN;
+
+function entry(st, et, at, x, extra) {
+  const s = hm(st);
+  if (x || et === 'Cancelled' || at === 'Cancelled') return { x: true, ...extra };
+  if (at && s !== null) {
+    const a = at === 'On time' ? s : hm(at);
+    if (a !== null) return { late: diffMin(s, a), done: true, ...extra };
+  }
+  if (et === 'Delayed') return { delayed: true, ...extra };
+  if (et === 'On time') return { late: 0, ...extra };
+  const e = hm(et);
+  if (e !== null && s !== null) return { late: diffMin(s, e), ...extra };
+  return null;
+}
+const gone = (s) => (s.cp || []).some((r) => r[4] && r[4] !== 'Cancelled');
+export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x, { plat: s.plat, reason: s.r, len: s.n || null });
+
+/** A leg's live record from its departure station's board: { e, arrLate, s } or null. */
+export function liveFromBoard(services, l) {
+  const want = Math.round((l.dep.depW % 86_400_000) / MIN);
+  const s = (services || []).find((x) => hm(x.std) === want && ((x.dc || []).includes(l.to) || (x.cp || []).some((p) => p[0] === l.to)));
+  if (!s) return null;
+  const cp = (s.cp || []).find((p) => p[0] === l.to);
+  let arrLate = null;
+  if (cp) {
+    const [, , st, et, at, x] = cp;
+    const t = at && at !== 'On time' ? hm(at) : et && et !== 'On time' ? hm(et) : (at === 'On time' || et === 'On time') ? hm(st) : null;
+    if (x) arrLate = 'x';
+    else if (t !== null && hm(st) !== null) arrLate = diffMin(hm(st), t);
+  }
+  return { e: departureEntry(s), arrLate, s };
+}
+
+/** A leg's status from its live record (same shape the app uses). */
+export function legStatus(l, rec) {
+  if (l.kind === 'tube') return { known: false, x: false, depX: false, arrX: false, delayed: false, dep: null, arr: null, plat: '', platChanged: false, reason: '', done: false, tube: true };
+  const e = rec?.e;
+  return {
+    known: !!e,
+    x: !!e?.x || rec?.arrLate === 'x',
+    depX: !!e?.x,
+    arrX: rec?.arrLate === 'x',
+    delayed: !!e?.delayed,
+    dep: e ? (e.late ?? 0) : null,
+    arr: typeof rec?.arrLate === 'number' ? rec.arrLate : null,
+    plat: e?.plat || l.dep.plat || '',
+    platChanged: !!(e?.plat && l.dep.plat && e.plat !== l.dep.plat),
+    reason: e?.reason || '',
+    done: !!e?.done,
+  };
+}
+
+/**
+ * Where a journey stands: expected times of each leg (only from live data: with no live time a leg keeps its
+ * timetable time), changes that can no longer be made or are at risk, and which step you're on now.
+ */
+export function tripState(j, lives, now, minChangeMs) {
+  const expDep = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.depW : l.dep.depW + (lives[k].dep ?? 0) * MIN; };
+  const expArr = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.arrW : l.arr.arrW + (typeof lives[k].arr === 'number' ? lives[k].arr : 0) * MIN; };
+  const missed = new Set();
+  const risk = new Set();
+  for (let k = 1; k < j.legs.length; k++) {
+    if (j.legs[k].kind === 'tube') continue;
+    let a = k - 1;
+    let walk = 0;
+    if (j.legs[a].kind === 'tube') { walk = j.legs[a].arrW - j.legs[a].depW; a -= 1; }
+    if (a < 0 || j.legs[a].kind === 'tube') continue;
+    const slack = expDep(k) - (expArr(a) + walk);
+    if (slack < 0) missed.add(k); else if (slack < minChangeMs) risk.add(k);
+  }
+  let step = 'end';
+  for (let k = 0; k < j.legs.length; k++) {
+    if (now < expDep(k)) { step = k > 0 && j.legs[k - 1].kind !== 'tube' && j.legs[k].kind !== 'tube' ? `w${k - 1}` : `${k}`; break; }
+    if (now < expArr(k)) { step = `${k}`; break; }
+  }
+  const problem = j.legs.findIndex((l, k) => lives[k].x || missed.has(k));
+  return { lives, missed, risk, step, expDep, expArr, broken: problem >= 0, problem, onTrack: problem < 0 && !risk.size };
+}
+
+const shortLine = (n) => n.replace(/ line$/, '').replace('Docklands Light Railway', 'DLR').replace('Hammersmith & City', 'H&C').replace('Waterloo & City', 'W&C');
+
+/**
+ * What to tell you now: [[id, value, title, body], ...]. Send each when its value differs from the last one
+ * sent for that id (so a delay is told again only when it changes by 5 min, a platform when it changes).
+ */
+export function tripEvents(j, st, now, name) {
+  const out = [];
+  const say = (id, value, title, body) => out.push([id, value, title, body]);
+  const plat = (k) => { const p = st.lives[k].plat; return p ? ` from platform ${p}` : ''; };
+  const nextText = (n) => {
+    const x = j.legs[n];
+    if (!x) return '';
+    if (x.kind === 'tube') {
+      const lines = (x.t?.steps || []).filter((y) => y.kind === 'tube').map((y) => shortLine(y.name)).join(', ');
+      return `Then ${x.t?.walk ? 'walk' : lines || 'across town'} to ${name(x.to)}.`;
+    }
+    return `Next: ${x.dep.hc} to ${x.dep.dest} at ${fmtWall(st.expDep(n))}${plat(n)}.`;
+  };
+  j.legs.forEach((l, k) => {
+    if (l.kind === 'tube') return;
+    const lv = st.lives[k];
+    const what = `${fmtWall(l.dep.depW)} ${name(l.from)} to ${name(l.to)}`;
+    if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.from)}. Look for an alternative.`);
+    if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.to)}. Look for an alternative.`);
+    if (lv.x || now > st.expDep(k)) return;
+    if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `Delay: ${what}`, `Now expected to leave at ${fmtWall(st.expDep(k))}, ${lv.dep} min late.`);
+    if (lv.platChanged) say(`p${k}`, lv.plat, `Platform change: ${what}`, `Now leaves from platform ${lv.plat}.`);
+    if (st.missed.has(k)) say(`m${k}`, 1, "Change can't be made", `${l.dep.hc} leaves ${name(l.from)} at ${fmtWall(st.expDep(k))}, before you get there. Look for an alternative.`);
+    else if (st.risk.has(k)) say(`r${k}`, 1, 'Change at risk', `Only ${Math.max(0, Math.round((st.expDep(k) - st.expArr(k - 1)) / MIN))} min to change at ${name(l.from)} for ${l.dep.hc}.`);
+    if (k === 0 && now >= st.expDep(0) - 10 * MIN) say('go', 1, `Your train leaves at ${fmtWall(st.expDep(0))}`, `${l.dep.hc} to ${l.dep.dest} from ${name(l.from)}${plat(0)}.`);
+  });
+  j.legs.forEach((l, k) => {
+    if (l.kind === 'tube' || st.lives[k].x) return;
+    const last = k === j.legs.length - 1;
+    if (now >= st.expArr(k) - 5 * MIN && now < st.expArr(k)) {
+      say(`c${k}`, 1, last ? `Arriving at ${name(l.to)} soon` : `Change at ${name(l.to)} soon`, last ? `Expected at ${fmtWall(st.expArr(k))}.` : `Expected at ${fmtWall(st.expArr(k))}. ${nextText(k + 1)}`);
+    }
+  });
+  return out;
+}

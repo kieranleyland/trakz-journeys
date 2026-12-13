@@ -11,6 +11,7 @@ import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, dif
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
+import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
@@ -1522,36 +1523,14 @@ function railHtml(j, k, lv) {
 }
 
 // ---------- Live tracking (saved journeys, from 2 h before leaving until 30 min after arriving) ----------
-const inLiveWindow = (j, now = wallNow()) => now >= j.depW - 2 * H && now <= j.arrW + 30 * 60_000;
+const inLiveWindow = (j, now = wallNow()) => coreInLiveWindow(j, now);
 const isSavedTrip = (j) => savedTrips().some((t) => t.key === tripKey(j));
 /**
  * Where a journey stands with the live times: expected times of each leg (only from live data: a leg with no
  * live time keeps its timetable time), changes that can no longer be made, and which step you're on now.
  */
 function tripState(j, now = wallNow()) {
-  const lives = j.legs.map(legLive);
-  const minC = route.opts.minChange * 60_000;
-  const expDep = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.depW : l.dep.depW + (lives[k].dep ?? 0) * 60_000; };
-  const expArr = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.arrW : l.arr.arrW + (typeof lives[k].arr === 'number' ? lives[k].arr : 0) * 60_000; };
-  const missed = new Set(); // leg k can't be caught (from the leg before it, late)
-  const risk = new Set(); // leg k is at risk (less than your transfer time)
-  for (let k = 1; k < j.legs.length; k++) {
-    if (j.legs[k].kind === 'tube') continue;
-    let a = k - 1;
-    let walk = 0;
-    if (j.legs[a].kind === 'tube') { walk = j.legs[a].arrW - j.legs[a].depW; a -= 1; }
-    if (a < 0 || j.legs[a].kind === 'tube') continue;
-    const slack = expDep(k) - (expArr(a) + walk);
-    if (slack < 0) missed.add(k); else if (slack < minC) risk.add(k);
-  }
-  // The step you're on: waiting for or riding leg k, or changing before it (w<k-1>)
-  let step = 'end';
-  for (let k = 0; k < j.legs.length; k++) {
-    if (now < expDep(k)) { step = k > 0 && j.legs[k - 1].kind !== 'tube' && j.legs[k].kind !== 'tube' ? `w${k - 1}` : `${k}`; break; }
-    if (now < expArr(k)) { step = `${k}`; break; }
-  }
-  const problem = j.legs.findIndex((l, k) => lives[k].x || missed.has(k));
-  return { lives, missed, risk, step, expDep, expArr, broken: problem >= 0, problem, onTrack: problem < 0 && !risk.size };
+  return coreTripState(j, j.legs.map(legLive), now, route.opts.minChange * 60_000);
 }
 
 /** Search again from where the journey breaks (or is at risk), to the same destination. */
@@ -1585,6 +1564,33 @@ async function notify(id, title, body, key) {
   } catch { /* fall back */ }
   try { new Notification(title, opts); } catch { /* not supported here */ }
 }
+/**
+ * Closed-app notifications: subscribe this phone for Web Push and send the push server the saved journeys
+ * with notifications on (with station names). Sent again whenever that list changes.
+ */
+async function syncPush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
+    const on = storage.get('trakz.tripAlerts', {});
+    const trips = savedTrips().filter((t) => on[t.key]);
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && !trips.length) { route.pushOn = false; return; }
+    if (!sub) {
+      const r = await fetch('/api/push/key');
+      if (!r.ok) { route.pushOn = false; return; }
+      const key = (await r.json()).key;
+      const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+    }
+    const names = {};
+    for (const t of trips) for (const l of t.legs) for (const c of [l.from, l.to]) names[c] = name(c);
+    const r = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON(), trips, names, minChange: route.opts.minChange }) });
+    route.pushOn = r.ok && trips.length > 0;
+  } catch { route.pushOn = false; }
+}
+setTimeout(() => syncPush(), 3_000);
+
 /** Check live times for saved journeys with notifications on, and tell you what changed or what's next. */
 async function watchTrips() {
   if (watchBusy || !('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1604,34 +1610,11 @@ async function watchTrips() {
       const j = { ...t, changes: t.legs.length - 1 };
       const st = tripState(j, now);
       const done = sent[t.key] || (sent[t.key] = {});
-      const say = (id, value, title, body) => { if (done[id] === value) return; done[id] = value; notify(id, title, body, t.key); };
-      const plat = (k) => { const p = st.lives[k].plat; return p ? ` from platform ${p}` : ''; };
-      const nextText = (n) => {
-        const x = j.legs[n];
-        if (!x) return '';
-        if (x.kind === 'tube') return `Then ${x.t?.walk ? 'walk' : tubeSteps(x).map((y) => shortLine(y.name)).join(', ') || 'across town'} to ${name(x.to)}.`;
-        return `Next: ${x.dep.hc} to ${x.dep.dest} at ${fmtWall(st.expDep(n))}${plat(n)}.`;
-      };
-      j.legs.forEach((l, k) => {
-        if (l.kind === 'tube') return;
-        const lv = st.lives[k];
-        const what = `${fmtWall(l.dep.depW)} ${name(l.from)} to ${name(l.to)}`;
-        if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.from)}. Look for an alternative.`);
-        if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.to)}. Look for an alternative.`);
-        if (lv.x || now > st.expDep(k)) return;
-        if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `Delay: ${what}`, `Now expected to leave at ${fmtWall(st.expDep(k))}, ${lv.dep} min late.`);
-        if (lv.platChanged) say(`p${k}`, lv.plat, `Platform change: ${what}`, `Now leaves from platform ${lv.plat}.`);
-        if (st.missed.has(k)) say(`m${k}`, 1, "Change can't be made", `${l.dep.hc} leaves ${name(l.from)} at ${fmtWall(st.expDep(k))}, before you get there. Look for an alternative.`);
-        else if (st.risk.has(k)) say(`r${k}`, 1, 'Change at risk', `Only ${Math.max(0, Math.round((st.expDep(k) - st.expArr(k - 1)) / 60_000))} min to change at ${name(l.from)} for ${l.dep.hc}.`);
-        if (k === 0 && now >= st.expDep(0) - 10 * 60_000) say('go', 1, `Your train leaves at ${fmtWall(st.expDep(0))}`, `${l.dep.hc} to ${l.dep.dest} from ${name(l.from)}${plat(0)}.`);
-      });
-      j.legs.forEach((l, k) => {
-        if (l.kind === 'tube' || st.lives[k].x) return;
-        const last = k === j.legs.length - 1;
-        if (now >= st.expArr(k) - 5 * 60_000 && now < st.expArr(k)) {
-          say(`c${k}`, 1, last ? `Arriving at ${name(l.to)} soon` : `Change at ${name(l.to)} soon`, last ? `Expected at ${fmtWall(st.expArr(k))}.` : `Expected at ${fmtWall(st.expArr(k))}. ${nextText(k + 1)}`);
-        }
-      });
+      for (const [id, value, title, body] of tripEvents(j, st, now, name)) {
+        if (done[id] === value) continue;
+        done[id] = value;
+        if (!route.pushOn) notify(id, title, body, t.key); // the push server sends it otherwise
+      }
     }
     storage.set('trakz.tripSent', sent);
   } finally { watchBusy = false; }
@@ -2377,7 +2360,7 @@ function wireDetail(el, j) {
   el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', async () => {
     const all = storage.get('trakz.tripAlerts', {});
     const key = tripKey(j);
-    if (all[key]) { delete all[key]; storage.set('trakz.tripAlerts', all); render(); return; }
+    if (all[key]) { delete all[key]; storage.set('trakz.tripAlerts', all); render(); syncPush(); return; }
     if (!('Notification' in window)) { emit('toast', "This browser can't show notifications"); return; }
     const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';
     if (!ok) { emit('toast', 'Notifications are blocked for this site in your browser settings'); return; }
@@ -2385,6 +2368,7 @@ function wireDetail(el, j) {
     storage.set('trakz.tripAlerts', all);
     render();
     watchTrips();
+    syncPush();
   });
   // Live tracking: open at the step you're on, and keep the times fresh while it's open
   const now = el.querySelector('.lt-step.now');
@@ -2421,6 +2405,7 @@ function wireDetail(el, j) {
     const key = tripKey(j);
     storage.set('trakz.trips', all.some((t) => t.key === key) ? all.filter((t) => t.key !== key) : [...all, plain(j)].slice(-20));
     render();
+    syncPush();
   };
   el.querySelector('[data-act="share"]').onclick = async () => {
     const text = `${name(j.legs[0].from)} → ${name(j.legs.at(-1).to)}, ${dayLabel(wallDate(j.depW))} ${fmtWall(j.depW)}–${fmtWall(j.arrW)}${j.legs.length > 1 ? ` (${viaText(j)})` : ''}`;

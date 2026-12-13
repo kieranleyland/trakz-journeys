@@ -1,3 +1,5 @@
 node_modules/
 .wrangler/
 .env
+wrangler.toml
+push-worker/wrangler.toml

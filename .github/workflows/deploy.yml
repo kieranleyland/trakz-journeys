@@ -39,6 +39,22 @@ jobs:
       - name: TfL key for the site
         if: steps.check.outputs.ok == 'true' && env.TFL_APP_KEY != ''
         run: printf '%s' "$TFL_APP_KEY" | npx --yes wrangler@4.148.0 pages secret put TFL_APP_KEY --project-name trakz-journeys
+      # Closed-app notifications: a KV store shared by the site's /api/push and the push worker (cron, every
+      # minute). Needs the Cloudflare token to allow Workers Scripts and Workers KV Storage (Edit); without them
+      # the site still deploys and notifications work while the app is open.
+      - name: Push notifications (KV store and worker)
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        run: |
+          W="npx --yes wrangler@4.148.0"
+          find() { $W kv namespace list 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s.slice(s.indexOf("[")));const n=a.find(x=>x.title==="trakz-journeys-push"||x.title.endsWith("-trakz-journeys-push"));process.stdout.write(n?n.id:"")}catch{}})'; }
+          id=$(find)
+          if [ -z "$id" ]; then $W kv namespace create trakz-journeys-push; id=$(find); fi
+          if [ -z "$id" ]; then echo "::warning::Couldn't create the KV store for push notifications (check the token's permissions)"; exit 1; fi
+          printf 'name = "trakz-journeys"\npages_build_output_dir = "public"\ncompatibility_date = "2025-01-01"\n\n[[kv_namespaces]]\nbinding = "PUSH"\nid = "%s"\n' "$id" > wrangler.toml
+          printf 'name = "trakz-journeys-push"\nmain = "index.js"\ncompatibility_date = "2025-01-01"\nworkers_dev = false\n\n[triggers]\ncrons = ["* * * * *"]\n\n[[kv_namespaces]]\nbinding = "PUSH"\nid = "%s"\n' "$id" > push-worker/wrangler.toml
+          cat wrangler.toml push-worker/wrangler.toml
+          (cd push-worker && $W deploy) || { echo "::warning::Push worker didn't deploy"; exit 1; }
       - name: Deploy
         if: steps.check.outputs.ok == 'true'
         run: npx --yes wrangler@4.148.0 pages deploy public --project-name trakz-journeys --branch main --commit-dirty=true
