@@ -901,38 +901,6 @@ const knownEnd = (c) => !!c && (state.stationByCrs.has(c) || !!ensurePlace(c));
 const favRoutes = () => storage.get('trakz.favRoutes', []).filter((r) => knownEnd(r.from) && knownEnd(r.to));
 
 /** The search, folded into a card above the connections: From / To, date and time, options. */
-function summaryHtml() {
-  const a = state.stationByCrs.get(route.from);
-  const b = state.stationByCrs.get(route.to);
-  const v = state.stationByCrs.get(route.via);
-  const c = route.at ?? wallNow();
-  const cDate = wallDate(c);
-  const o = route.opts;
-  const max = route.maxDate || wallDate(wallNow() + 6 * 86_400_000);
-  return `<div class="cx-sum">
-    <div class="cx-fields">
-      <label class="cx-field">${stationInput('from', a, 'From')}</label>
-      ${route.showVia || v ? `<label class="cx-field via">${stationInput('via', v, 'Via')}<button type="button" class="jp-x" data-act="no-via" aria-label="Remove via">×</button></label>` : ''}
-      <label class="cx-field">${stationInput('to', b, 'To')}</label>
-      <button type="button" class="cx-swap" data-act="swap" aria-label="Swap From and To"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 20V4M3 16l4 4 4-4M17 4v16M13 8l4-4 4 4"/></svg></button>
-    </div>
-    <div class="cx-when">
-      <label class="jp-date cx-date"><span>${new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' })}</span><input type="date" data-act="day" aria-label="Date" value="${cDate}" min="${wallDate(wallNow())}" max="${max}"></label>
-      <input type="time" data-act="time" value="${fmtWall(c)}" aria-label="Time (UK)">
-      <div class="jp-seg" role="group" aria-label="Departure or arrival time">
-        <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
-        <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
-      </div>
-    </div>
-  </div>
-  <div class="cx-chips">
-    <button type="button" class="cx-chip ${optionsText() !== 'Standard' ? 'on' : ''}" data-optpage="opts">Options${optionsText() !== 'Standard' ? ` · ${esc(optionsText())}` : ''}</button>
-    ${route.showVia || v ? '' : '<button type="button" class="cx-chip" data-act="add-via">+ Via</button>'}
-    <label class="cx-chip ${o.direct ? 'on' : ''}"><input type="checkbox" data-opt="direct" ${o.direct ? 'checked' : ''}> Direct only</label>
-  </div>
-`;
-}
-
 function startHtml() {
   const recent = storage.get('trakz.recentRoutes', []).filter((r) => knownEnd(r.from) && knownEnd(r.to));
   const trips = savedTrips();
@@ -1528,7 +1496,7 @@ window.matchMedia('(min-width: 1000px)').addEventListener('change', () => render
 // Each page opened on top of another (results, a connection, a train's details, the map, Options) gets a
 // history entry, so the phone's back gesture closes that page instead of leaving for another tab.
 const nav = { depth: 0, hash: '', skip: 0 };
-const layerDepth = () => (route.page === 'search' && route.showResults ? 1 : 0) + (route.detail ? 1 : 0) + (route.info !== null && route.detail ? 1 : 0)
+const layerDepth = () => (route.detail ? 1 : 0) + (route.info !== null && route.detail ? 1 : 0)
   + (route.jmap && route.detail ? 1 : 0) + (route.optPage ? (route.optPage === 'opts' ? 1 : 2) : 0);
 function syncHistory() {
   const d = layerDepth();
@@ -1544,7 +1512,6 @@ function popLayer() {
   else if (route.detail && route.jmap) route.jmap = false;
   else if (route.detail && route.info !== null) route.info = null;
   else if (route.detail) route.detail = null;
-  else if (route.showResults) route.showResults = false;
   nav.depth = layerDepth();
   render();
   window.scrollTo(0, 0);
@@ -1608,32 +1575,22 @@ function render() {
     return;
   }
   const ready = route.showResults && route.from && route.to && route.from !== route.to;
-  if (ready) {
-    const fav = favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
-    const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
-    el.innerHTML = `
-    <header class="db-head"><button class="db-iconbtn" data-act="back-search" aria-label="Back to search">${ICON.back}</button>
-      <div class="db-titles"><h2>Connections</h2><p>${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p></div>
-      <button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button></header>
-    <div class="db-search cx-page"><div class="db-search-form">${summaryHtml()}</div>
-    <div class="db-search-results"><div class="jp-results">${listHtml()}</div></div></div>`;
-    wire(el);
-    el.querySelector('[data-act="back-search"]').onclick = () => { route.showResults = false; render(); window.scrollTo(0, 0); };
-    el.querySelector('[data-act="fav"]').onclick = () => {
-      const all = favRoutes();
-      const k = (r) => `${r.from}|${r.to}|${r.via || ''}`;
-      const me = { from: route.from, to: route.to, via: route.via || null };
-      storage.set('trakz.favRoutes', fav ? all.filter((r) => k(r) !== k(me)) : [me, ...all].slice(0, 12));
-      render();
-    };
-    return;
-  }
+  // One page as DB Navigator: the Single journey form, with the connections under it once searched
+  const fav = ready && favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
+  const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
   el.innerHTML = `
-    <header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-act="kind" aria-expanded="${route.kindMenu}" aria-haspopup="true">Single journey<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${route.kindMenu ? '<div class="jp-kindmenu" role="menu"><a role="menuitem" href="#route" data-act="kind" aria-current="true">Single journey</a><a role="menuitem" href="#board">Departures and arrivals</a></div>' : ''}</div>${modeBtn()}</header>
-    <div class="db-search"><div class="db-search-form">${formHtml()}</div>
-    <div class="db-search-results"><div class="jp-results">${startHtml()}</div>
-    <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p></div></div>`;
+    <header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-act="kind" aria-expanded="${route.kindMenu}" aria-haspopup="true">Single journey<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${route.kindMenu ? '<div class="jp-kindmenu" role="menu"><a role="menuitem" href="#route" data-act="kind" aria-current="true">Single journey</a><a role="menuitem" href="#board">Departures and arrivals</a></div>' : ''}</div>${modeBtn()}${ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : ''}</header>
+    <div class="db-search ${ready ? 'cx-results' : ''}"><div class="db-search-form">${formHtml()}</div>
+    <div class="db-search-results">${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
+    <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
   wire(el);
+  el.querySelector('[data-act="fav"]')?.addEventListener('click', () => {
+    const all = favRoutes();
+    const k = (r) => `${r.from}|${r.to}|${r.via || ''}`;
+    const me = { from: route.from, to: route.to, via: route.via || null };
+    storage.set('trakz.favRoutes', fav ? all.filter((r) => k(r) !== k(me)) : [me, ...all].slice(0, 12));
+    render();
+  });
 }
 
 // ---------- Station and stop search: a dropdown under the From / To / Via fields ----------

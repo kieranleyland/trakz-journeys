@@ -1453,3 +1453,5 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .op-wheel-pad { height: 72px; }
 .op-wheel-i { height: 48px; display: grid; place-items: center; scroll-snap-align: center; font: 500 30px/1 var(--font); font-variant-numeric: tabular-nums; }
 .op-confirm { display: block; width: 100%; margin-top: 16px; padding: 16px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: 700 17px/22px var(--font); cursor: pointer; }
+
+.cx-updated { margin: 4px 16px 0; font: 500 13px/18px var(--font); color: var(--md-on-surface-variant, inherit); opacity: .8; }
