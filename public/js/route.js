@@ -19,6 +19,10 @@ ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el &
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
 const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, tube: true, local: true } };
 const MODES = [['rrb', 'Rail replacement buses'], ['tube', 'Underground and DLR'], ['local', 'Buses and trams']];
+// Colour and icon per means of transport (Options page)
+const ROUNDEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="2" y="10" width="20" height="4" fill="currentColor" stroke="none"/></svg>';
+const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], tube: ['#0019A8', 'roundel'], local: ['#8A2BA8', 'tram'] };
+const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'roundel' ? ROUNDEL : ICON[i]}</span>`; };
 const CHANGE_TIMES = [5, 10, 15, 20, 25, 30, 35, 40, 45];
 
 const route = {
@@ -670,7 +674,7 @@ function optionsHtml() {
   const o = route.opts;
   const pg = route.optPage;
   const head = (title, done = true) => `<header class="db-head op-head"><button class="db-iconbtn" data-optback aria-label="Back">${OPT_BACK}</button><div class="db-titles"><h2>${title}</h2></div>${done ? `<button class="db-iconbtn op-done" data-optdone aria-label="Done">${OPT_TICK}</button>` : ''}</header>`;
-  const tog = (key, label, on, help = '') => `<label class="op-row op-tog"><span>${label}${help ? ` <button type="button" class="op-help" data-help aria-label="What does that mean?">?</button>` : ''}</span><input type="checkbox" role="switch" data-optkey="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>${help ? `<p class="op-tip" hidden>${help}</p>` : ''}`;
+  const tog = (key, label, on, help = '', mode = null) => `<label class="op-row op-tog ${mode ? 'op-mode' : ''}" ${mode ? `style="--mc:${MODE_LOOK[mode][0]}"` : ''}>${mode ? modeTile(mode) : ''}<span>${label}${help ? ` <button type="button" class="op-help" data-help aria-label="What does that mean?">?</button>` : ''}</span><input type="checkbox" role="switch" data-optkey="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>${help ? `<p class="op-tip" hidden>${help}</p>` : ''}`;
   const link = (page, label, value) => `<button type="button" class="op-row" data-optpage="${page}"><span>${label}</span><span class="op-val">${esc(value)}</span><span class="bd-chev">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'}</span></button>`;
   if (pg === 'modes') {
     const allOn = MODES.every(([k]) => o.modes?.[k]);
@@ -679,8 +683,8 @@ function optionsHtml() {
       <button type="button" class="op-row" data-modes="all"><span>All</span>${allOn ? `<span class="op-check">${OPT_TICK}</span>` : ''}</button>
       <button type="button" class="op-row" data-modes="none"><span>Trains only</span>${noneOn ? `<span class="op-check">${OPT_TICK}</span>` : ''}</button>
     </div><div class="op-list">
-      <div class="op-row op-fixed"><span>National Rail trains</span><span class="op-val">Always</span></div>
-      ${MODES.map(([k, n]) => tog(`mode:${k}`, n, o.modes?.[k])).join('')}
+      <div class="op-row op-fixed op-mode" style="--mc:${MODE_LOOK.rail[0]}">${modeTile('rail')}<span>National Rail trains</span><span class="op-val">Always</span></div>
+      ${MODES.map(([k, n]) => tog(`mode:${k}`, n, o.modes?.[k], '', k)).join('')}
     </div>`;
   }
   if (pg === 'transfer') {
