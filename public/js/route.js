@@ -812,6 +812,8 @@ function legLive(l) {
   return {
     known: !!e,
     x: !!e?.x || lv?.arrLate === 'x',
+    depX: !!e?.x, // the stop you get on at is cancelled
+    arrX: lv?.arrLate === 'x', // the stop you get off at is cancelled
     delayed: !!e?.delayed,
     dep: e ? (e.late ?? 0) : null,
     arr: typeof lv?.arrLate === 'number' ? lv.arrLate : null,
@@ -944,7 +946,7 @@ function connCard(j, i, now) {
   const cancelled = lives.some((l) => l.x);
   const lineIssue = j.legs.filter((l) => l.kind === 'tube').flatMap(tubeSteps).map((x) => route.tflStatus.get(tflLineId(x.name)))
     .find((x) => x && x.sev !== 10);
-  const warn = cancelled ? 'Cancelled: part of this journey is not running.' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
+  const warn = cancelled ? 'Trip is not possible' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
   const reason = lives.find((l) => l.reason && (l.x || l.delayed || (l.dep ?? 0) >= 5))?.reason || '';
   const past = j.depW < now - 60_000 && !l0.done && !l0.known;
   const busy = busiest(j);
@@ -961,6 +963,7 @@ function connCard(j, i, now) {
       </div>
       <div class="cx-legs">${j.legs.map(legBadges).join('')}</div>
       <div class="cx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
+      ${cancelled ? `<div class="conn-stopx">${ICON.xcircle}<span>Stop cancelled: ${esc([...new Set(j.legs.flatMap((l, k) => [lives[k].depX ? l.from : null, lives[k].arrX ? l.to : null]).filter(Boolean))].map(name).join(', '))}</span></div>` : ''}
       ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
     </li>`;
 }
@@ -1311,12 +1314,13 @@ export const ICON = {
 function dbTime(w, late, known, x) {
   return `<span class="db-t"><b>${fmtWall(w)}</b>${x ? '<em class="bad">Cancelled</em>' : known ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(w + (late || 0) * 60_000)}</em>` : ''}</span>`;
 }
-function dbStop(crs, time, plat, { changed = false, last = false, first = false } = {}) {
+function dbStop(crs, time, plat, { changed = false, last = false, first = false, x = false } = {}) {
   return `<div class="db-stop ${first ? 'first' : ''} ${last ? 'last' : ''}">
     <div class="db-tc">${time}</div>
     <div class="db-dot" aria-hidden="true">${last ? ICON.pin : '<i></i>'}</div>
     <a class="db-name" href="#board/${esc(crs)}">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span></a>
     ${plat ? `<span class="db-pl ${changed ? 'changed' : ''}">Pl. ${esc(plat)}</span>` : ''}
+    ${x ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>` : ''}
   </div>`;
 }
 const modeIcon = (m) => (/TRAM|SUBWAY|METRO|LIGHT_RAIL/i.test(m) ? ICON.tram : /BUS|COACH/i.test(m) ? ICON.bus : /RAIL|TRAIN/i.test(m) ? ICON.train : ICON.walk);
@@ -1454,6 +1458,33 @@ function linkLegHtml(j, k) {
   return out.join('');
 }
 
+// On-board facilities from the timetable (class, catering and reservation codes in the schedule)
+const FAC_ICON = {
+  first: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M10 8.5l2.5-1.5v10"/></svg>',
+  buffet: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3c-1 1.2 1 2 0 3.5M11.5 3c-1 1.2 1 2 0 3.5"/></svg>',
+  restaurant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 21V3c-2 1.5-3 4-3 8h3"/></svg>',
+  hot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h16a8 8 0 0 1-16 0zM3 21h18M9 4c-1 1.5 1 2.5 0 4.5M13 4c-1 1.5 1 2.5 0 4.5"/></svg>',
+  trolley: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.5 11h10L20 8H7"/><circle cx="9" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/></svg>',
+  bike: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5L9 9h6l3.5 7.5M9 9l3.5 7.5L15 9M8 6h3"/></svg>',
+};
+export function facilities(svc) {
+  if (!svc?.am) return [];
+  const [cls, cat, res] = svc.am.split('|');
+  const out = [];
+  if (cls === 'B') out.push(['first', 'First class']);
+  if (/[RF]/.test(cat)) out.push(['restaurant', /F/.test(cat) && !/R/.test(cat) ? 'Restaurant for first class' : 'Restaurant']);
+  if (/M/.test(cat)) out.push(['restaurant', 'Meal included in first class']);
+  if (/C/.test(cat)) out.push(['buffet', 'Buffet (catering carriage)']);
+  if (/H/.test(cat)) out.push(['hot', 'Hot food available']);
+  if (/T/.test(cat)) out.push(['trolley', 'Trolley service']);
+  if (/E/.test(res)) out.push(['bike', 'Bicycles: reservation required']);
+  return out.filter(([k, t], i, a) => a.findIndex((x) => x[1] === t) === i);
+}
+function facilitiesHtml(svc) {
+  const f = facilities(svc);
+  return f.length ? `<ul class="db-fac" aria-label="On board">${f.map(([k, t]) => `<li title="${esc(t)}">${FAC_ICON[k]}<span>${esc(t)}</span></li>`).join('')}</ul>` : '';
+}
+
 function railHtml(j, k, lv) {
   const l = j.legs[k];
   const open = route.stopsOpen.has(`${k}`);
@@ -1469,7 +1500,7 @@ function railHtml(j, k, lv) {
   const n = svc ? stops.length : null;
   const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : lv.x ? 'Cancelled' : '';
   return `<section class="db-leg">
-    ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true })}
+    ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX })}
     <div class="db-ride">
       <div class="db-tc db-dur">${durShort(l.arr.arrW - l.dep.depW).replace(' ', '<br>')}</div>
       <div class="db-line ${bus ? 'bus' : ''}" aria-hidden="true"></div>
@@ -1477,6 +1508,7 @@ function railHtml(j, k, lv) {
         <span class="db-badge cat-${trainCat(l.dep)}">${svcIcon(l.dep)}<i></i><b>${esc(svcName(l.dep))}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
+        ${facilitiesHtml(svc)}
         ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
@@ -1485,7 +1517,7 @@ function railHtml(j, k, lv) {
       </div>
     </div>
     ${open && svc ? stopRows(stops) : ''}
-    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: k === j.legs.length - 1 })}
+    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: k === j.legs.length - 1, x: lv.arrX })}
   </section>`;
 }
 
@@ -1505,7 +1537,8 @@ function detailHtml(j) {
       if (prev && next && prev.kind !== 'tube' && next.kind !== 'tube') parts.push(`<div class="db-transfer db-morelink"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><button type="button" class="db-outline db-moretime" data-moretime="${k - 1}" data-moreout="${k + 1}">Increase transfer time</button></div></div>`);
       return;
     }
-    if (lv.x) alerts.push(`${l.dep.hc} from ${name(l.from)} is cancelled.`);
+    if (lv.depX) alerts.push(`Stop cancelled: ${l.dep.hc} won't call at ${name(l.from)}.`);
+    if (lv.arrX) alerts.push(`Stop cancelled: ${l.dep.hc} won't call at ${name(l.to)}.`);
     else if (lv.platChanged) alerts.push(`${l.dep.hc} departs ${name(l.from)} from platform ${lv.plat}.`);
     parts.push(railHtml(j, k, lv));
     const next = j.legs[k + 1];
@@ -1528,6 +1561,7 @@ function detailHtml(j) {
       <button class="db-iconbtn" data-act="share" aria-label="Share">${ICON.share}</button>
     </header>
     <div class="db-sub"><span>${dateLong(j.depW)}</span><span>Duration: ${durShort(j.arrW - j.depW)}</span></div>
+    ${lives.some((x) => x.x) ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p></div></div>` : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
     <div class="db-legs">${parts.join('')}</div>
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
@@ -1724,6 +1758,7 @@ function infoHtml(j, k) {
       ${isShip(l.dep) ? `<p><span class="db-ic">${ICON.ferry}</span>Ferry crossing, listed in the rail timetable</p>` : `<p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>`}
       <p><span class="db-ic">${ICON.info}</span>${isShip(l.dep) ? 'Sailing' : `Train ${esc(l.dep.hc || '')}`}, ${calls.length} stops from ${esc(calls[0]?.name || '')} to ${esc(calls.at(-1)?.name || '')}</p>
       ${l.dep.flags?.includes('B') ? `<p><span class="db-ic">${ICON.bus}</span>Rail replacement bus</p>` : ''}
+      ${facilities(svc).map(([k, t]) => `<p><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</p>`).join('')}
       <p><span class="db-ic">${ICON.map}</span><a href="${TRAKZ}/#service/${encodeURIComponent(l.dep.uid)}/${l.dep.date}" target="_blank" rel="noopener">Every train on the Trakz live map ↗</a></p>
     </section>`;
   return wide() ? `${head}<div class="db-split"><div class="db-main">${mainCol}</div><aside class="db-side"><div class="db-mapslot" data-map="train"></div></aside></div>` : head + mainCol;

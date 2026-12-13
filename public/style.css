@@ -1594,3 +1594,13 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .wp-live { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--md-outline-variant); }
 .wp-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 14px 16px 18px; }
 .wp-quick button { padding: 8px 4px; border: 1px solid var(--md-on-surface-variant); border-radius: 4px; background: none; color: var(--md-on-surface); font: 400 16px/22px var(--font); cursor: pointer; }
+/* Cancelled stop on a connection card, and the "Trip is not possible" banner */
+.conn-stopx { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--late); font: 600 14px/20px var(--font); }
+.conn-stopx svg, .db-notpossible .db-ic svg { width: 20px; height: 20px; flex: none; }
+.conn-stopx .ico-x circle, .db-notpossible .ico-x circle { fill: var(--late); stroke: none; }
+.conn-stopx .ico-x path, .db-notpossible .ico-x path { fill: none; stroke: var(--card); stroke-width: 2.6; stroke-linecap: round; }
+.db-notpossible { background: var(--md-error-container); color: var(--late); }
+/* On-board facilities */
+.db-fac { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 4px; padding: 0; color: var(--md-on-surface-variant); font: 500 13px/18px var(--font); }
+.db-fac li { display: inline-flex; align-items: center; gap: 5px; }
+.db-fac svg, .db-facic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
