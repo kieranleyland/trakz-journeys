@@ -1388,3 +1388,33 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .jp-dbgo:hover { filter: brightness(1.1); }
 .jp-dbhead .bd-tabs { flex: 0 1 auto; margin-right: auto; }
 .jp-dbhead .bd-tabs button { padding-left: 8px; padding-right: 8px; cursor: default; }
+/* Planner header: "Single journey" with a menu to Departures and arrivals, as DB Navigator */
+.jp-kind { position: relative; margin-right: auto; }
+.jp-kindbtn { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--md-on-surface); font: 800 19px/24px var(--font); padding: 12px 8px 10px; border-bottom: 3px solid var(--late); cursor: pointer; }
+.jp-kindbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.jp-kindmenu { position: absolute; top: 100%; left: 0; z-index: 10; min-width: 260px; margin-top: 6px; padding: 6px 0; border-radius: 8px; background: var(--md-surface-container-high); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.jp-kindmenu a { display: block; padding: 14px 18px; color: var(--md-on-surface); font: 600 16px/22px var(--font); text-decoration: none; }
+.jp-kindmenu a[aria-current] { color: var(--late); }
+.jp-kindmenu a:hover { background: var(--md-surface-container-highest); }
+/* Options pages */
+.op-head .db-titles h2 { font-size: 20px; }
+.op-done { margin-left: auto; background: var(--md-surface-container-highest); border-radius: 50%; }
+.op-done svg, .op-check svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.op-list { margin: 0 0 18px; background: var(--card); }
+.op-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--md-outline-variant); background: none; color: var(--md-on-surface); font: 500 17px/22px var(--font); text-align: left; cursor: pointer; position: relative; box-sizing: border-box; }
+.op-row > span:first-child { flex: 1; }
+.op-val { color: var(--md-on-surface-variant); }
+.op-fixed { cursor: default; }
+.op-check { width: 28px; height: 28px; color: var(--ok); }
+.op-tog input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.op-tog .sw { flex: none; width: 52px; height: 30px; border-radius: 15px; background: var(--md-outline-variant); position: relative; transition: background .2s; }
+.op-tog .sw::after { content: ''; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.op-tog input:checked + .sw { background: var(--ok); }
+.op-tog input:checked + .sw::after { transform: translateX(22px); }
+.op-tog input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+.op-help { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 6px; border: 0; border-radius: 50%; background: var(--md-on-surface-variant); color: var(--card); font: 800 14px/1 var(--font); cursor: pointer; vertical-align: middle; }
+.op-tip { margin: 8px 16px 12px; padding: 14px 16px; border-radius: 10px; background: var(--accent); color: #fff; font: 500 15px/21px var(--font); }
+.op-radio i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--md-on-surface-variant); box-sizing: border-box; flex: none; margin: 0 14px 0 10px; }
+.op-radio[aria-pressed="true"] i { box-shadow: inset 0 0 0 4px var(--card), inset 0 0 0 12px var(--md-on-surface-variant); }
+.op-pad { padding: 8px 16px 24px; }
+.op-reset { width: 100%; height: 52px; border: 1px solid var(--md-on-surface-variant); border-radius: 6px; background: none; color: var(--md-on-surface); font: 600 17px/22px var(--font); cursor: pointer; }

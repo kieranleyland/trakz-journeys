@@ -16,9 +16,14 @@ import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './plac
 const HOURS = 3;
 // Last date the timetable covers (for the calendar)
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
+// Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
+const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, tube: true, local: true } };
+const MODES = [['rrb', 'Rail replacement buses'], ['tube', 'Underground and DLR'], ['local', 'Buses and trams']];
+const CHANGE_TIMES = [5, 10, 15, 20, 25, 30, 35, 40, 45];
+
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
-  opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false, fPanel: null,
+  opts: { ...OPT_DEFAULTS, ...storage.get('trakz.routeOpts', {}) }, showOpts: false, fPanel: null, optPage: null, kindMenu: false,
   rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
@@ -608,8 +613,8 @@ function formHtml() {
   const cDate = wallDate(c);
   const o = route.opts;
   const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? 'Now' : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
-  const optsText = [o.direct ? 'Direct only' : '', o.minChange !== 5 ? `${o.minChange} min to change` : '', v ? `Via ${v.n}` : ''].filter(Boolean).join(' · ') || 'Standard';
-  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" data-fpanel="${panel}" aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
+  const optsText = optionsText();
+  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
   return `
     <div class="jp-form bd-form jp-dbform">
       <div class="jp-dbfields">
@@ -628,16 +633,100 @@ function formHtml() {
         <button type="button" class="bd-clear" data-act="now">Now</button>
       </div>` : ''}
       ${opt('opts', F_SLIDERS, 'Options', optsText)}
-      ${route.fPanel === 'opts' ? `<div class="bd-panel">
-        <label>Via<span class="bd-field jp-via">${stationInput('via', v, 'Any station')}</span></label>
-        <label>Minimum time to change
-          <select data-opt="minChange">${[5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === o.minChange ? 'selected' : ''}>${m} min${m === 5 ? ' (normal)' : ''}</option>`).join('')}</select>
-        </label>
-        <fieldset class="bd-show"><label class="bd-tog"><span>Direct connections only</span><input type="checkbox" role="switch" data-opt="direct" ${o.direct ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label></fieldset>
-        ${v ? '<button type="button" class="bd-clear" data-act="no-via">Remove via</button>' : ''}
-      </div>` : ''}
       <button type="button" class="jp-dbgo" data-act="go">Search</button>
     </div>`;
+}
+
+/** One line for the Options row: "Standard", or what's changed. */
+function optionsText() {
+  const o = route.opts;
+  const v = state.stationByCrs.get(route.via);
+  const off = MODES.filter(([k]) => !o.modes?.[k]).length;
+  return [off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${v.n}` : ''].filter(Boolean).join(' · ') || 'Standard';
+}
+function modesText() {
+  const on = MODES.filter(([k]) => route.opts.modes?.[k]);
+  return on.length === MODES.length ? 'All' : on.length === 0 ? 'Trains only' : `Trains, ${on.map(([, n]) => n.toLowerCase()).join(', ')}`;
+}
+
+/** Does a connection use only the means of transport chosen in Options? */
+function modesAllow(j) {
+  const m = route.opts.modes || OPT_DEFAULTS.modes;
+  return j.legs.every((l) => {
+    if (l.kind !== 'tube') return m.rrb || !l.dep?.flags?.includes('B');
+    if (l.t?.local) return l.t.walk || m.local;
+    return m.tube || !l.t?.steps?.some((x) => x.kind === 'tube');
+  });
+}
+/** "Viable connections only": nothing cancelled and no change put at risk by delays (from live data). */
+const viable = (j) => !j.legs.some((l) => l.kind !== 'tube' && legLive(l).x) && !riskText(j);
+const showable = (j) => modesAllow(j) && (!route.opts.viable || viable(j));
+
+const OPT_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
+const OPT_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+
+/** Options as DB Navigator: a page of its own, with pages for means of transport, transfer time and stopovers. */
+function optionsHtml() {
+  const o = route.opts;
+  const pg = route.optPage;
+  const head = (title, done = true) => `<header class="db-head op-head"><button class="db-iconbtn" data-optback aria-label="Back">${OPT_BACK}</button><div class="db-titles"><h2>${title}</h2></div>${done ? `<button class="db-iconbtn op-done" data-optdone aria-label="Done">${OPT_TICK}</button>` : ''}</header>`;
+  const tog = (key, label, on, help = '') => `<label class="op-row op-tog"><span>${label}${help ? ` <button type="button" class="op-help" data-help aria-label="What does that mean?">?</button>` : ''}</span><input type="checkbox" role="switch" data-optkey="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>${help ? `<p class="op-tip" hidden>${help}</p>` : ''}`;
+  const link = (page, label, value) => `<button type="button" class="op-row" data-optpage="${page}"><span>${label}</span><span class="op-val">${esc(value)}</span><span class="bd-chev">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'}</span></button>`;
+  if (pg === 'modes') {
+    const allOn = MODES.every(([k]) => o.modes?.[k]);
+    const noneOn = MODES.every(([k]) => !o.modes?.[k]);
+    return `${head('Means of transport', false)}<div class="op-list">
+      <button type="button" class="op-row" data-modes="all"><span>All</span>${allOn ? `<span class="op-check">${OPT_TICK}</span>` : ''}</button>
+      <button type="button" class="op-row" data-modes="none"><span>Trains only</span>${noneOn ? `<span class="op-check">${OPT_TICK}</span>` : ''}</button>
+    </div><div class="op-list">
+      <div class="op-row op-fixed"><span>National Rail trains</span><span class="op-val">Always</span></div>
+      ${MODES.map(([k, n]) => tog(`mode:${k}`, n, o.modes?.[k])).join('')}
+    </div>`;
+  }
+  if (pg === 'transfer') {
+    return `${head('Transfer time', false)}<div class="op-list">${CHANGE_TIMES.map((m) => `<button type="button" class="op-row op-radio" data-change="${m}" aria-pressed="${o.minChange === m}"><i aria-hidden="true"></i><span>${m === 5 ? 'Standard' : `Min. ${m} minutes`}</span></button>`).join('')}</div>`;
+  }
+  if (pg === 'via') {
+    const v = state.stationByCrs.get(route.via);
+    return `${head('Select stopover', false)}<div class="op-pad"><label class="bd-field">${stationInput('via', v, 'Station')}</label>
+      ${v ? '<button type="button" class="bd-clear" data-act="no-via">Remove stopover</button>' : ''}
+      <p class="fineprint">Trains are planned through this station (rail stations only).</p></div>`;
+  }
+  const v = state.stationByCrs.get(route.via);
+  return `${head('Options')}<div class="op-list">
+    ${link('modes', 'Means of transport', modesText())}
+    ${tog('viable', 'Viable connections only', o.viable, 'Shows only connections without cancellations, and without changes that delays put at risk, based on live running information.')}
+    ${tog('direct', 'Direct services only', o.direct)}
+    ${link('transfer', 'Transfer time', o.minChange === 5 ? 'Standard' : `Min. ${o.minChange} minutes`)}
+    ${link('via', 'Stopovers', v ? v.n : 'None')}
+  </div>
+  <div class="op-pad"><button type="button" class="op-reset" data-optreset>Reset</button></div>`;
+}
+
+function wireOptions(el) {
+  const save = () => storage.set('trakz.routeOpts', route.opts);
+  const close = () => { route.optPage = null; if (route.showResults) search(true); else render(); window.scrollTo(0, 0); };
+  el.querySelector('[data-optback]').onclick = () => { if (route.optPage === 'opts') close(); else { route.optPage = 'opts'; render(); } };
+  el.querySelector('[data-optdone]')?.addEventListener('click', close);
+  el.querySelectorAll('[data-optpage]').forEach((b) => (b.onclick = () => { route.optPage = b.dataset.optpage; render(); el.querySelector('input[data-end="via"]')?.focus(); }));
+  el.querySelectorAll('[data-optkey]').forEach((i) => (i.onchange = () => {
+    const k = i.dataset.optkey;
+    if (k.startsWith('mode:')) route.opts.modes = { ...OPT_DEFAULTS.modes, ...route.opts.modes, [k.slice(5)]: i.checked };
+    else route.opts[k] = i.checked;
+    save(); render();
+  }));
+  el.querySelectorAll('[data-modes]').forEach((b) => (b.onclick = () => {
+    route.opts.modes = Object.fromEntries(MODES.map(([k]) => [k, b.dataset.modes === 'all']));
+    save(); render();
+  }));
+  el.querySelectorAll('[data-change]').forEach((b) => (b.onclick = () => { route.opts.minChange = Number(b.dataset.change); save(); route.optPage = 'opts'; render(); }));
+  el.querySelector('[data-help]')?.addEventListener('click', (e) => { e.preventDefault(); const t = el.querySelector('.op-tip'); t.hidden = !t.hidden; });
+  el.querySelector('[data-optreset]')?.addEventListener('click', () => { route.opts = structuredClone(OPT_DEFAULTS); route.via = null; route.showVia = false; save(); render(); });
+  el.querySelectorAll('input[data-end="via"]').forEach((inp) => suggest(inp, (code) => {
+    if (code && isStop(code)) { emit('toast', 'Stopovers work with rail stations only'); return; }
+    route.via = code || null; route.showVia = !!code; route.optPage = 'opts'; render();
+  }));
+  el.querySelector('[data-act="no-via"]')?.addEventListener('click', () => { route.via = null; route.showVia = false; route.optPage = 'opts'; render(); });
 }
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
@@ -670,15 +759,11 @@ function summaryHtml() {
     </div>
   </div>
   <div class="cx-chips">
-    <button type="button" class="cx-chip ${o.direct || o.minChange !== 5 ? 'on' : ''}" data-act="opts" aria-expanded="${route.showOpts}">Options${(o.direct ? 1 : 0) + (o.minChange !== 5 ? 1 : 0) ? ` (${(o.direct ? 1 : 0) + (o.minChange !== 5 ? 1 : 0)})` : ''}</button>
+    <button type="button" class="cx-chip ${optionsText() !== 'Standard' ? 'on' : ''}" data-optpage="opts">Options${optionsText() !== 'Standard' ? ` · ${esc(optionsText())}` : ''}</button>
     ${route.showVia || v ? '' : '<button type="button" class="cx-chip" data-act="add-via">+ Via</button>'}
     <label class="cx-chip ${o.direct ? 'on' : ''}"><input type="checkbox" data-opt="direct" ${o.direct ? 'checked' : ''}> Direct only</label>
   </div>
-  <div class="jp-opts cx-opts" ${route.showOpts ? '' : 'hidden'}>
-    <label class="jp-optsel">Minimum time to change
-      <select data-opt="minChange">${[5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === o.minChange ? 'selected' : ''}>${m} min${m === 5 ? ' (normal)' : ''}</option>`).join('')}</select>
-    </label>
-  </div>`;
+`;
 }
 
 function startHtml() {
@@ -730,6 +815,7 @@ function listHtml() {
   let day = null;
   let items = '';
   route.rows.forEach((j, i) => {
+    if (!showable(j)) return;
     const d = wallDate(j.depW);
     if (d !== day) { if (day !== null) items += `<li class="jp-day">${new Date(dateWallMs(d)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</li>`; day = d; }
     items += connCard(j, i, now);
@@ -1288,6 +1374,11 @@ function render() {
     }));
     return;
   }
+  if (route.optPage) {
+    el.innerHTML = optionsHtml();
+    wireOptions(el);
+    return;
+  }
   const ready = route.showResults && route.from && route.to && route.from !== route.to;
   if (ready) {
     const fav = favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
@@ -1310,7 +1401,7 @@ function render() {
     return;
   }
   el.innerHTML = `
-    <header class="db-head jp-dbhead"><div class="bd-tabs"><button role="tab" aria-selected="true">Journey planner</button></div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
+    <header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-act="kind" aria-expanded="${route.kindMenu}" aria-haspopup="true">Single journey<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${route.kindMenu ? '<div class="jp-kindmenu" role="menu"><a role="menuitem" href="#route" data-act="kind" aria-current="true">Single journey</a><a role="menuitem" href="#board">Departures and arrivals</a></div>' : ''}</div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     <div class="db-search"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results"><div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p></div></div>`;
@@ -1443,6 +1534,9 @@ function wire(el) {
   }
   el.querySelector('[data-act="go"]')?.addEventListener('click', () => { route.showResults = true; fresh(); window.scrollTo(0, 0); });
   el.querySelector('[data-act="opts"]')?.addEventListener('click', () => { route.showOpts = !route.showOpts; render(); });
+  el.querySelectorAll('[data-optpage]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optpage; render(); window.scrollTo(0, 0); }));
+  el.querySelectorAll('[data-act="kind"]').forEach((x) => x.addEventListener('click', (e) => { e.preventDefault(); route.kindMenu = !route.kindMenu; render(); }));
+  el.querySelectorAll('.jp-kindmenu a[href="#board"]').forEach((x) => x.addEventListener('click', () => { route.kindMenu = false; }));
   el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });
