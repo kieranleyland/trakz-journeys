@@ -193,3 +193,30 @@ export function bestJourneys(list) {
   return uniq.filter((j) => (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && beats(k, j)))
     .sort((p, q) => p.depW - q.depW || p.arrW - q.arrW || p.changes - q.changes);
 }
+
+/**
+ * Join journeys to a stopover with journeys on from it. `stay` is the least time there (0: no stop needed,
+ * so the same train may carry on through). Each journey takes the onward option that arrives first.
+ */
+export function joinStops(firsts, onwards, stay, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
+  const sorted = [...onwards].sort((p, q) => p.depW - q.depW);
+  const out = [];
+  for (const j of firsts) {
+    const last = j.legs.at(-1);
+    const ready = j.arrW + Math.max(stay, last.kind === 'tube' ? 0 : minChange);
+    let best = null;
+    for (const o of sorted) {
+      const o0 = o.legs[0];
+      const through = !stay && last.dep && o0.dep && o0.dep.key === last.dep.key && o0.dep.depW >= last.arr.arrW;
+      if (!through && (o.depW < ready || (last.dep && o0.dep && o0.dep.key === last.dep.key))) continue;
+      if (o.depW > ready + maxWait) break;
+      if (!best || o.arrW < best.o.arrW) best = { o, through };
+    }
+    if (!best) continue;
+    const { o, through } = best;
+    out.push(journey(through
+      ? [...j.legs.slice(0, -1), { ...last, to: o.legs[0].to, arr: o.legs[0].arr }, ...o.legs.slice(1)]
+      : [...j.legs, ...o.legs]));
+  }
+  return out;
+}

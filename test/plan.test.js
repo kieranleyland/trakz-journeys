@@ -63,3 +63,16 @@ test('same two trains changing at different stations: shown once, at the change 
   assert.equal(kept.length, 1);
   assert.equal(kept[0].legs[0].to, 'X');
 });
+
+test('stopovers: stay on the same train with no stop, or wait at least the length of stay', async () => {
+  const { joinStops } = await import('../public/js/plan.js');
+  const leg = (from, to, key, d, a) => ({ from, to, dep: { key, depW: d * M }, arr: { arrW: a * M } });
+  const J = (legs) => ({ legs, depW: legs[0].dep.depW, arrW: legs.at(-1).arr.arrW, changes: legs.length - 1 });
+  const firsts = [J([leg('A', 'V', 't1', 0, 30)])];
+  const onwards = [J([leg('V', 'B', 't1', 31, 60)]), J([leg('V', 'B', 't2', 50, 75)]), J([leg('V', 'B', 't3', 70, 90)])];
+  const through = joinStops(firsts, onwards, 0);
+  assert.equal(through[0].legs.length, 1);
+  assert.equal(through[0].arrW, 60 * M);
+  const stay = joinStops(firsts, onwards, 30 * M);
+  assert.deepEqual(stay[0].legs.map((l) => l.dep.key), ['t1', 't3']);
+});
