@@ -316,7 +316,7 @@ async function interchanges(from, to, here, there, start, end, dates) {
 }
 
 /** Every journey with up to one change of train (plus Tube, bus or tram links) from one station to another. */
-async function planTo(from, to, here, there, start, end, dates, minChange) {
+export async function planTo(from, to, here, there, start, end, dates, minChange) {
   const direct = directJourneys(from, to, here, there, start, end);
   const found = await interchanges(from, to, here, there, start, end, dates).catch(() => null);
   if (!found) return direct;
@@ -332,7 +332,7 @@ async function planTo(from, to, here, there, start, end, dates, minChange) {
  * that day), the ones whose crossing brings the destination closer and isn't far off the way, then trains to
  * the port and on from the other side. Sailings are few, so the ferry may leave hours after the train arrives.
  */
-async function ferryJourneys(from, to, here, there, start, end, dates, minChange) {
+export async function ferryJourneys(from, to, here, there, start, end, dates, minChange) {
   if (!{ ...OPT_DEFAULTS.modes, ...route.opts.modes }.ferry) return [];
   const S = (c) => state.stationByCrs.get(c);
   const a = S(from);
