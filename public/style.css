@@ -1544,3 +1544,5 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .op-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 18px 0; }
 .op-tabs button { padding: 12px 6px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--md-on-surface); font: 400 16px/20px var(--font); cursor: pointer; }
 .op-tabs button[aria-selected="true"] { font-weight: 700; border-bottom-color: var(--accent); }
+.db-occwhy { display: block; margin-top: 2px; color: var(--md-on-surface-variant); font: 400 14px/19px var(--font); }
+.cx-plus { margin-left: 2px; font-size: 11px; font-weight: 700; color: var(--md-on-surface-variant); }

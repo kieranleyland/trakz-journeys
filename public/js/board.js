@@ -200,7 +200,7 @@ function busyLevel(s) {
   const a = ls.reduce((p, q) => p + q, 0) / ls.length;
   return a >= 70 ? 3 : a >= 35 ? 2 : 1;
 }
-const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low', 'High', 'Very high'][n]} occupancy expected">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}</span>` : '');
+const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low', 'Medium', 'High'][n]} occupancy expected">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}</span>` : '');
 
 function rowHtml(x, i) {
   const st = status(x);

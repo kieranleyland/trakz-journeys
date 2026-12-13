@@ -337,6 +337,9 @@ export async function planTo(from, to, here, there, start, end, dates, minChange
   return out;
 }
 
+/** 05:00 on the morning after an evening arrival (an arrival after midnight counts as the same night). */
+const morningAfter = (w) => dateWallMs(wallDate(w - 3 * H)) + 24 * H + 5 * H;
+
 /**
  * As many changes as it takes: plan with up to one change (planTo); when that finds little, go by way of busy
  * stations on the way (ones the first trains call at, or ones trains into the destination come from) and plan
@@ -371,7 +374,14 @@ export async function planDeep(from, to, here, there, start, end, dates, minChan
       const lo = Math.min(...firsts.map((f) => f.arrW));
       const hi = Math.max(...firsts.map((f) => f.arrW)) + wait.maxWait;
       const rest = await planDeep(h, to, hc, there, lo, hi, days(lo, hi), minChange, depth - 1);
-      return joinStops(firsts, rest, 0, wait);
+      const js = joinStops(firsts, rest, 0, wait);
+      if (js.length || direct < 150) return js;
+      // Nothing more tonight: on with the first trains the next morning (an overnight stop at the change)
+      const am = morningAfter(Math.max(...firsts.map((f) => f.arrW)));
+      const d2 = days(am, am + 6 * H);
+      const [hc2, there2] = await Promise.all([stationCalls(h, d2).catch(() => []), stationCalls(to, d2).catch(() => [])]);
+      const rest2 = await planDeep(h, to, hc2, there2, am, am + 6 * H, d2, minChange, depth - 1);
+      return joinStops(firsts, rest2, 0, { minChange, maxWait: 16 * H });
     }),
     ...bwd.map(async (h) => {
       const hc = await callsAt(h, days(start, end + 6 * H));
@@ -537,7 +547,7 @@ async function refreshLive() {
   await Promise.all(stations.map(async (crs) => {
     const ls = byStation.get(crs);
     const deps = ls.map((l) => l.dep.depW);
-    const got = await ldbDepartures(crs, Math.min(...deps) - 60 * 60_000, Math.max(...deps)).catch(() => null);
+    const got = await ldbDepartures(crs, Math.min(...deps) - 60 * 60_000, Math.max(...deps) + 30 * 60_000).catch(() => null);
     if (!got) return;
     for (const l of ls) {
       const want = Math.round((l.dep.depW % 86_400_000) / 60_000);
@@ -555,7 +565,7 @@ async function refreshLive() {
       const callsTo = (x) => (x.dc || []).includes(l.to) || (x.cp || []).some((p) => p[0] === l.to);
       const prev = got.services.filter((x) => x !== s && x.x && hm(x.std) !== null && diffMin(hm(x.std), want) > 0 && diffMin(hm(x.std), want) <= 60 && callsTo(x))
         .sort((p, q) => diffMin(hm(q.std), want) - diffMin(hm(p.std), want))[0];
-      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prev ? prev.std : null };
+      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prev ? prev.std : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
@@ -563,6 +573,38 @@ async function refreshLive() {
   if (open) await loadTfl(open);
 }
 const liveKey = (l) => `${l.from}|${l.dep.key}`;
+
+/**
+ * Other ways from the same station to the same place (Cambridge to London Kings Cross, when this train goes
+ * to Liverpool Street): their passengers end up on this train when they're cancelled, or when there are none
+ * today although the timetable for the same day next week has them (engineering works).
+ * Returns { x: number cancelled, to: name } or { none: name } or null.
+ */
+async function otherRoutes(crs, l, s, got, want) {
+  const S = (c) => state.stationByCrs.get(c);
+  const dest = S(l.to);
+  if (!dest) return null;
+  const mine = new Set([...(s.dc || []), ...(s.cp || []).map((p) => p[0])]);
+  const inLondon = (c) => !!RAIL_TUBE[c];
+  const area = (c) => c !== l.to && !mine.has(c) && S(c) && (inLondon(l.to) ? inLondon(c) : km(S(c), dest) <= 5);
+  const near = (x) => hm(x.std) !== null && Math.abs(diffMin(want, hm(x.std))) <= 60;
+  const altOf = (x) => [...(x.dc || []), ...(x.cp || []).map((p) => p[0])].find(area);
+  const others = got.services.filter((x) => x !== s && near(x) && altOf(x));
+  const xs = others.filter((x) => x.x);
+  if (xs.length) return { x: xs.length, to: name(altOf(xs[0])) };
+  if (others.length) return null;
+  // None at all around this time: does the same day next week have some? Then they're missing today.
+  const ref = l.dep.depW + 7 * 86_400_000;
+  if (!route.maxDate || wallDate(ref) > route.maxDate) return null;
+  const names = new Map([...state.stationByCrs.values()].filter((st) => area(st.c)).map((st) => [st.n, st.c]));
+  const rows = await stationCalls(crs, [wallDate(ref)]);
+  const usual = rows.filter((r) => r.depW !== null && Math.abs(r.depW - ref) <= 60 * 60_000 && names.has(r.dest) && !r.flags?.includes('B'));
+  if (usual.length < 2) return null;
+  // and none in today's timetable either (not just missing from the live board)
+  const today = await stationCalls(crs, [wallDate(l.dep.depW)]);
+  if (today.some((r) => r.depW !== null && Math.abs(r.depW - l.dep.depW) <= 60 * 60_000 && names.has(r.dest) && !r.flags?.includes('B') && !r.flags?.includes('C'))) return null;
+  return { none: usual[0].dest };
+}
 
 const tflKey = (l) => `${l.from}>${l.to}@${l.depW}`;
 /** Transitous modes for the means of transport switched on in Options ('' when all are on). */
@@ -761,7 +803,7 @@ function riskText(j) {
 
 // ---------- Occupancy ----------
 export const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
-const OCC = ['', 'Low occupancy expected', 'High occupancy expected', 'Very high occupancy expected'];
+const OCC = ['', 'Low occupancy expected', 'Medium occupancy expected', 'High occupancy expected'];
 const SHORT_FORMED = /short[- ]formed|reduced (from \d+ )?to \d+ coaches|fewer (coaches|carriages)|only \d+ (coaches|carriages)|shorter than (planned|normal|usual)/i;
 
 /**
@@ -783,12 +825,14 @@ function busyOf(l) {
   }
   const why = [];
   if (lv.prevX) why.push(`the ${lv.prevX} from ${name(l.from)} to ${name(l.to)} is cancelled`);
+  if (lv.alt?.x) why.push(`${lv.alt.x === 1 ? 'a train' : `${lv.alt.x} trains`} from ${name(l.from)} to ${lv.alt.to} around this time ${lv.alt.x === 1 ? 'is' : 'are'} cancelled`);
+  if (lv.alt?.none) why.push(`there are no trains from ${name(l.from)} to ${lv.alt.none} around this time today`);
   if ([sv.r, ...(sv.aa || [])].some((t) => SHORT_FORMED.test(t || ''))) why.push('it has fewer coaches than planned');
-  if (why.length) level = Math.max(level || 0, why.length > 1 ? 3 : 2);
+  if (why.length) level = Math.min(3, Math.max((level || 1) + 1, why.length > 1 ? 3 : 2));
   return level ? { level, pct, likely: why.length > 0, why, train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
 }
 
-/** Person icons, filled to the level (1 low, 2 high, 3 very high), as in travel-planner apps. */
+/** Person icons, filled to the level (1 low, 2 medium in orange, 3 high in red), as in travel-planner apps. */
 const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
 const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}.`;
@@ -829,7 +873,7 @@ function connCard(j, i, now) {
   return `
     <li class="conn cx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
       <div class="cx-top">
-        <span class="cx-t"><b class="${l0.x ? 'struck' : ''}">${fmtWall(j.depW)}</b>${depRt}</span><span class="cx-dash">-</span><span class="cx-t"><b class="${lN.x ? 'struck' : ''}">${fmtWall(j.arrW)}</b>${arrRt}</span>
+        <span class="cx-t"><b class="${l0.x ? 'struck' : ''}">${fmtWall(j.depW)}</b>${depRt}</span><span class="cx-dash">-</span><span class="cx-t"><b class="${lN.x ? 'struck' : ''}">${fmtWall(j.arrW)}${(() => { const d = Math.round((dateWallMs(wallDate(j.arrW)) - dateWallMs(wallDate(j.depW))) / 86_400_000); return d > 0 ? `<sup class="cx-plus" title="Arrives ${d === 1 ? 'the next day' : `${d} days later`}">+${d}</sup>` : ''; })()}</b>${arrRt}</span>
         <span class="cx-meta">| ${durShort(j.arrW - j.depW)} | ${n === 0 ? 'direct' : `${n} transfer${n === 1 ? '' : 's'}`}</span>
         ${busy ? occIcons(busy) : ''}
       </div>
@@ -1360,7 +1404,7 @@ function railHtml(j, k, lv) {
         <span class="db-badge cat-${trainCat(l.dep)}">${svcIcon(l.dep)}<i></i><b>${esc(svcName(l.dep))}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
-        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
+        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
         <button class="db-stops" data-stops="${k}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops in between'}</button>
@@ -1396,7 +1440,8 @@ function detailHtml(j) {
       const wait = next.dep.depW - l.arr.arrW;
       const risk = lv.arr !== null && wait - lv.arr * 60_000 < route.opts.minChange * 60_000;
       if (risk) alerts.push(`Connection at ${name(l.to)} at risk: the train is expected ${lv.arr} min late.`);
-      parts.push(`<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${risk ? '<b>Transfer at risk</b>' : 'Transfer'}</p><button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
+      const night = wait >= 5 * H && wallDate(next.dep.depW) !== wallDate(l.arr.arrW);
+      parts.push(`<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
