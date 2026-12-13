@@ -258,10 +258,12 @@ async function interchanges(from, to, here, there, start, end, dates) {
   };
   const [reach, feed] = await Promise.all([stops(outs, from, true), stops(ins, to, false)]);
   const direct = km(a, b);
-  const cands = [...reach].filter((x) => x !== from && x !== to && feed.has(x) && state.stationByCrs.has(x))
+  const common = [...reach].filter((x) => x !== from && x !== to && feed.has(x) && state.stationByCrs.has(x))
     .map((x) => { const st = state.stationByCrs.get(x); return [x, km(a, st) + km(st, b)]; })
-    .filter(([, d]) => d <= direct * 1.6 + 15)
-    .sort((p, q) => p[1] - q[1]).slice(0, 8);
+    .sort((p, q) => p[1] - q[1]);
+  let cands = common.filter(([, d]) => d <= direct * 1.6 + 15).slice(0, 8);
+  // Nothing on the way (Audley End to Witham changes in London): the nearest few further out
+  if (cands.length < 2) cands = common.filter(([, d]) => d <= direct * 5 + 60).slice(0, Math.max(3, cands.length));
   const lists = await Promise.all(cands.map(([x]) => stationCalls(x, dates).catch(() => [])));
   return { via: new Map(cands.map(([x], i) => [x, lists[i]])), reach, feed };
 }
@@ -744,7 +746,7 @@ function optionsHtml() {
   const o = route.opts;
   const pg = route.optPage;
   const head = (title, done = true) => `<header class="db-head op-head"><button class="db-iconbtn" data-optback aria-label="Back">${OPT_BACK}</button><div class="db-titles"><h2>${title}</h2></div>${done ? `<button class="db-iconbtn op-done" data-optdone aria-label="Done">${OPT_TICK}</button>` : ''}</header>`;
-  const tog = (key, label, on, help = '', mode = null) => `<label class="op-row op-tog ${mode ? 'op-mode' : ''}" ${mode ? `style="--mc:${MODE_LOOK[mode][0]}"` : ''}>${mode ? modeTile(mode) : ''}<span>${label}${help ? ` <button type="button" class="op-help" data-help aria-label="What does that mean?">?</button>` : ''}</span><input type="checkbox" role="switch" data-optkey="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>${help ? `<p class="op-tip" hidden>${help}</p>` : ''}`;
+  const tog = (key, label, on, help = '', mode = null) => `<label for="opt-${key.replace(':', '-')}" class="op-row op-tog ${mode ? 'op-mode' : ''}" ${mode ? `style="--mc:${MODE_LOOK[mode][0]}"` : ''}>${mode ? modeTile(mode) : ''}<span>${label}${help ? ` <button type="button" class="op-help" data-help aria-label="What does that mean?">?</button>` : ''}</span><input type="checkbox" role="switch" id="opt-${key.replace(':', '-')}" data-optkey="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>${help ? `<p class="op-tip" hidden>${help}</p>` : ''}`;
   const link = (page, label, value) => `<button type="button" class="op-row" data-optpage="${page}"><span>${label}</span><span class="op-val">${esc(value)}</span><span class="bd-chev">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'}</span></button>`;
   if (pg === 'modes') {
     return `${head('Means of transport', false)}<div class="op-list">
@@ -785,7 +787,7 @@ function wireOptions(el) {
     save(); render();
   }));
   el.querySelectorAll('[data-change]').forEach((b) => (b.onclick = () => { route.opts.minChange = Number(b.dataset.change); save(); route.optPage = 'opts'; render(); }));
-  el.querySelector('[data-help]')?.addEventListener('click', (e) => { e.preventDefault(); const t = el.querySelector('.op-tip'); t.hidden = !t.hidden; });
+  el.querySelector('[data-help]')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); const t = el.querySelector('.op-tip'); t.hidden = !t.hidden; });
   el.querySelector('[data-optreset]')?.addEventListener('click', () => { route.opts = structuredClone(OPT_DEFAULTS); route.via = null; route.showVia = false; save(); render(); });
   el.querySelectorAll('input[data-end="via"]').forEach((inp) => suggest(inp, (code) => {
     if (code && isStop(code)) { emit('toast', 'Stopovers work with rail stations only'); return; }

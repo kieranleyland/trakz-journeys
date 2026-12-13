@@ -177,6 +177,17 @@ export function bestJourneys(list) {
     seen.add(k);
     return true;
   });
+  // The same trains with the change at a different station (both call at several): keep the change with the most time
+  const trains = (j) => j.legs.map((l) => (l.kind === 'tube' ? `t:${l.from}>${l.to}` : l.dep?.key ?? `${l.from}>${l.to}`)).join('|');
+  const slack = (j) => Math.min(Infinity, ...j.legs.slice(1).map((l, i) => legDep(l) - legArr(j.legs[i])));
+  const pick = new Map();
+  for (const j of uniq) {
+    const k = trains(j);
+    const cur = pick.get(k);
+    if (!cur || slack(j) > slack(cur)) pick.set(k, j);
+  }
+  const kept = new Set(pick.values());
+  for (let i = uniq.length - 1; i >= 0; i--) if (!kept.has(uniq[i])) uniq.splice(i, 1);
   const beats = (k, j) => k.depW >= j.depW && k.arrW <= j.arrW && k.changes <= j.changes
     && (k.depW > j.depW || k.arrW < j.arrW || k.changes < j.changes);
   return uniq.filter((j) => (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && beats(k, j)))

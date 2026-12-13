@@ -53,3 +53,13 @@ test('two changes: a one-change journey to a hub, then the first good train on',
   assert.deepEqual(j[0].legs.map((l) => l.dep.key), ['t1', 't2', 't7']);
   assert.deepEqual([j[0].depW / M, j[0].arrW / M, j[0].changes], [0, 110, 2]);
 });
+
+test('same two trains changing at different stations: shown once, at the change with most time', () => {
+  // t1 calls at X (30) and Y (36); t2 calls at X (45) and Y (50). Change at X gives 15 min, at Y 14 min.
+  const h = [call('t1', null, 0)];
+  const t = [call('t2', 80, null)];
+  const via = new Map([['X', [call('t1', 30, null), call('t2', null, 45)]], ['Y', [call('t1', 36, null), call('t2', null, 50)]]]);
+  const kept = bestJourneys(changeJourneys('A', 'B', h, t, via, 0, 120 * M));
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].legs[0].to, 'X');
+});
