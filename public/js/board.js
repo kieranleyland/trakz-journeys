@@ -7,6 +7,7 @@ import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName } from './route.js';
 import { parkMap } from './trainmap.js';
+import { openWhen, whenDialog } from './when.js';
 
 const H = 3_600_000;
 const EVERY = 30_000;
@@ -259,8 +260,8 @@ function render() {
     <div class="db-search"><div class="db-search-form">
       <div class="jp-form bd-form jp-dbform">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
-        <button type="button" class="bd-opt" data-panel="date" aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
-        ${b.panel === 'date' ? `<div class="bd-panel">
+        <button type="button" class="bd-opt" ${whenDialog() ? 'data-whendlg' : 'data-panel="date"'} aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
+        ${b.panel === 'date' && !whenDialog() ? `<div class="bd-panel">
           <label class="bd-live bd-liverow" title="Update automatically every 30 seconds"><span class="bd-oi lb"><i class="${b.live ? 'on' : ''}"></i></span><span>Live</span><span class="bd-upd" data-updated>${updatedText()}</span><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>
           <label>Date<input type="date" data-act="day" value="${wallDate(c)}"></label>
           <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
@@ -322,6 +323,14 @@ function wire(el) {
     render();
     if (b.filter.via) { await loadVia(); render(); }
     refresh().then(render);
+  }));
+  el.querySelector('[data-whendlg]')?.addEventListener('click', () => openWhen({
+    title: 'Date and time', at: b.at, live: { on: b.live, label: 'Live (updates every 30 seconds)' },
+    onApply: ({ at, live: lv }) => {
+      if (lv !== b.live) { b.live = lv; storage.set('trakz.boardLive', b.live); schedule(); }
+      b.at = at; b.span = 2; b.early = 0;
+      load().then(async () => { if (b.filter.via) { await loadVia(); render(); } });
+    },
   }));
   el.querySelectorAll('[data-panel]').forEach((x) => (x.onclick = () => { b.panel = b.panel === x.dataset.panel ? null : x.dataset.panel; render(); }));
   const day = el.querySelector('[data-act="day"]');

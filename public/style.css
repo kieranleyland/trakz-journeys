@@ -1459,3 +1459,43 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 /* Ferries (ship schedules in the rail timetable) */
 .cat-ferry { --tc: #0B6E99; --ti: #fff; }
 .tchip.cat-ferry svg { width: 1em; height: 1em; vertical-align: -0.15em; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* Date and time dialog (wide screens): over the page, closing keeps the changes */
+.wd-back { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.5); display: grid; place-items: center; padding: 24px; animation: fadein .15s ease-out; }
+.wd { width: min(440px, 100%); max-height: calc(100vh - 48px); overflow: auto; background: var(--card); color: var(--md-on-surface); border-radius: 4px; box-shadow: 0 12px 48px rgba(0,0,0,.4); font-family: var(--font); }
+.wd-head { display: flex; align-items: center; justify-content: space-between; padding: 22px 20px 8px 28px; }
+.wd-head h2 { margin: 0; font: 400 24px/30px var(--font); }
+.wd-x { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--accent); cursor: pointer; border-radius: 50%; }
+.wd-x:hover { background: var(--md-surface-container-highest); }
+.wd-x svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.wd-seg { display: flex; justify-content: center; margin: 18px 0 20px; }
+.wd-seg { width: max-content; margin-left: auto; margin-right: auto; background: var(--md-surface-container-highest); border-radius: 999px; padding: 3px; }
+.wd-seg button { border: 0; background: none; color: var(--md-on-surface); font: 700 15px/20px var(--font); padding: 7px 22px; border-radius: 999px; cursor: pointer; }
+.wd-seg button[aria-pressed="true"] { background: var(--md-on-surface); color: var(--card); }
+.wd-live { display: flex; margin: 10px 28px 14px; justify-content: space-between; }
+.wd-cal { background: var(--md-surface-container-highest); padding: 16px 20px 22px; }
+.wd-month { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.wd-month b { font: 700 18px/24px var(--font); }
+.wd-month button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--md-on-surface); font: 400 16px/20px var(--font); cursor: pointer; padding: 6px; border-radius: 6px; }
+.wd-month button:disabled { opacity: .35; cursor: default; }
+.wd-month button:not(:disabled):hover { background: var(--card); }
+.wd-month svg { width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.wd-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; text-align: center; }
+.wd-dow { font: 400 14px/28px var(--font); color: var(--md-on-surface-variant); }
+.wd-day { position: relative; justify-self: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--md-on-surface); font: 700 16px/1 var(--font); cursor: pointer; }
+.wd-day.other { color: var(--md-on-surface-variant); font-weight: 400; }
+.wd-day:disabled { opacity: .35; cursor: default; }
+.wd-day:not(:disabled):not(.sel):hover { background: var(--card); }
+.wd-day.today::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 8px; height: 2px; border-radius: 1px; background: currentColor; }
+.wd-day.sel { background: var(--accent); color: #fff; }
+.wd-time { display: flex; align-items: center; gap: 8px; padding: 20px 28px 4px; }
+.wd-step { width: 44px; height: 44px; border: 0; background: none; color: var(--accent); font: 400 30px/1 var(--font); cursor: pointer; border-radius: 50%; }
+.wd-step:hover { background: var(--md-surface-container-highest); }
+.wd-time input { width: 7.5ch; border: 0; background: none; color: var(--md-on-surface); font: 400 30px/1 var(--font); text-align: center; padding: 4px; border-radius: 6px; color-scheme: light dark; }
+.wd-time input::-webkit-calendar-picker-indicator { display: none; }
+.wd-time input:focus { outline: 2px solid var(--accent); }
+.wd-now { margin-left: auto; padding: 12px 30px; border: 1px solid var(--md-on-surface-variant); border-radius: 4px; background: none; color: var(--md-on-surface); font: 400 17px/20px var(--font); cursor: pointer; }
+.wd-now:hover { background: var(--md-surface-container-highest); }
+.wd-accept { display: block; width: calc(100% - 56px); margin: 14px 28px 28px; padding: 15px; border: 0; border-radius: 4px; background: var(--accent); color: #fff; font: 700 17px/22px var(--font); cursor: pointer; }
+.wd-accept:hover { filter: brightness(1.08); }
+@keyframes fadein { from { opacity: 0; } }

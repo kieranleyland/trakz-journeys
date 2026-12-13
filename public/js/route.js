@@ -10,6 +10,7 @@ import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl
 import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
+import { openWhen, whenDialog } from './when.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
@@ -799,7 +800,7 @@ function formHtml() {
   const o = route.opts;
   const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? 'Now' : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
   const optsText = optionsText();
-  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
+  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : panel === 'when' && whenDialog() ? 'data-whendlg' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
   return `
     <div class="jp-form bd-form jp-dbform">
       <div class="jp-dbfields">
@@ -808,7 +809,7 @@ function formHtml() {
         <button type="button" class="jp-dbswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
       </div>
       ${opt('when', F_CAL, 'Date/Time', when)}
-      ${route.fPanel === 'when' ? `<div class="bd-panel">
+      ${route.fPanel === 'when' && !whenDialog() ? `<div class="bd-panel">
         <div class="jp-seg" role="group" aria-label="Departure or arrival time">
           <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
           <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
@@ -1795,6 +1796,11 @@ function wire(el) {
   el.querySelector('[data-act="go"]')?.addEventListener('click', () => { route.showResults = true; fresh(); window.scrollTo(0, 0); });
   el.querySelector('[data-act="opts"]')?.addEventListener('click', () => { route.showOpts = !route.showOpts; render(); });
   el.querySelectorAll('[data-optpage]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optpage; render(); window.scrollTo(0, 0); }));
+  el.querySelector('[data-whendlg]')?.addEventListener('click', () => openWhen({
+    title: 'Date and time', at: route.at, mode: route.mode, modes: [['dep', 'Departure'], ['arr', 'Arrival']],
+    min: wallDate(wallNow()), max: route.maxDate || wallDate(wallNow() + 6 * 86_400_000),
+    onApply: ({ at, mode }) => { route.at = at; route.mode = mode; fresh(); },
+  }));
   el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });
