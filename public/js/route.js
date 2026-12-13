@@ -184,7 +184,7 @@ async function search(fit = false) {
     const [here, there, viaCalls] = await Promise.all([stationCalls(from, dates), stationCalls(to, dates), via ? stationCalls(via, dates) : null]);
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
-    const chain = viaCalls && (route.viaMins > 0 || route.via2);
+    const chain = !!viaCalls; // planned stop by stop, each part with as many changes as it needs
     if (chain) direct = []; // planned stop by stop below
     else if (viaCalls) {
       // Via a station: direct trains must call there on the way
@@ -205,7 +205,7 @@ async function search(fit = false) {
       const calls = [here, viaCalls, ...(via2Calls ? [via2Calls] : []), there];
       const stays = [route.viaMins, route.via2Mins].slice(0, pts.length - 2).map((m) => (m || 0) * 60_000);
       const late = stays.reduce((n, x) => n + x, 0) + 6 * H;
-      const parts = await Promise.all(pts.slice(0, -1).map((p, k) => planTo(p, pts[k + 1], calls[k], calls[k + 1], start, end + (k ? late : 0), dates, minChange).catch(() => [])));
+      const parts = await Promise.all(pts.slice(0, -1).map((p, k) => planDeep(p, pts[k + 1], calls[k], calls[k + 1], start, end + (k ? late : 0), k ? [...new Set([...dates, wallDate(end + late)])] : dates, minChange, 2).catch(() => [])));
       if (seq !== route.seq) return;
       let js = parts[0].filter((x) => !passesTo(x, there));
       for (let k = 1; k < parts.length; k++) {
@@ -237,6 +237,13 @@ async function search(fit = false) {
           ]);
           if (seq !== route.seq) return;
           route.rows = bestJourneys([...route.rows, ...keep(more), ...keep(more2)]);
+        }
+        // Still little: as many changes as it takes
+        if (route.rows.length < 3) {
+          render();
+          const deep = await planDeep(from, to, here, there, start, end, dates, minChange, 3).catch(() => []);
+          if (seq !== route.seq) return;
+          route.rows = bestJourneys([...route.rows, ...keep(deep)]);
         }
       }
       // Across the sea: train to a port, the ferry, train on (Isle of Wight, Ireland, the Netherlands, ...)
@@ -325,7 +332,54 @@ export async function planTo(from, to, here, there, start, end, dates, minChange
     londonJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
     cityJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
   ]);
-  return bestJourneys([...direct, ...changeJourneys(from, to, here, there, found.via, start, end, { minChange }), ...lon, ...city].filter(modesAllow));
+  const out = bestJourneys([...direct, ...changeJourneys(from, to, here, there, found.via, start, end, { minChange }), ...lon, ...city].filter(modesAllow));
+  out.found = found;
+  return out;
+}
+
+/**
+ * As many changes as it takes: plan with up to one change (planTo); when that finds little, go by way of busy
+ * stations on the way (ones the first trains call at, or ones trains into the destination come from) and plan
+ * each side again, up to `depth` more times.
+ */
+export async function planDeep(from, to, here, there, start, end, dates, minChange, depth = 3) {
+  const base = await planTo(from, to, here, there, start, end, dates, minChange).catch(() => []);
+  if (base.length >= 3 || depth <= 0 || !base.found) return base;
+  const S = (c) => state.stationByCrs.get(c);
+  const a = S(from);
+  const b = S(to);
+  if (!a || !b) return base;
+  const direct = km(a, b);
+  const near = (x) => x !== from && x !== to && S(x) && km(a, S(x)) + km(S(x), b) <= direct * 1.5 + 30;
+  const rank = (m, toward) => [...(m || new Map())].filter(([x]) => near(x) && km(S(x), toward) < km(a === toward ? b : a, toward) - 5)
+    .sort((p, q) => q[1] - p[1] || km(S(p[0]), b) - km(S(q[0]), b)).slice(0, 2).map(([x]) => x);
+  const fwd = rank(base.found.reach?.count, b); // trains from here go there, closer to the destination
+  const bwd = rank(base.found.feed?.count, a).filter((x) => !fwd.includes(x)).slice(0, 1); // trains into the destination come from there
+  const days = (lo, hi) => [...new Set([wallDate(lo), wallDate(hi), wallDate(hi + 6 * H)])];
+  const callsAt = (x, d) => base.found.via?.get(x) || stationCalls(x, d).catch(() => []);
+  const lists = await Promise.all([
+    ...fwd.map(async (h) => {
+      const hc = await callsAt(h, days(start, end + 6 * H));
+      const firsts = directJourneys(from, h, here, hc, start, end);
+      if (!firsts.length) return [];
+      const lo = Math.min(...firsts.map((f) => f.arrW));
+      const hi = Math.max(...firsts.map((f) => f.arrW)) + 2 * H;
+      const rest = await planDeep(h, to, hc, there, lo, hi, days(lo, hi), minChange, depth - 1);
+      return joinStops(firsts, rest, 0, { minChange });
+    }),
+    ...bwd.map(async (h) => {
+      const hc = await callsAt(h, days(start, end + 6 * H));
+      const firsts = await planDeep(from, h, here, hc, start, end, dates, minChange, depth - 1);
+      if (!firsts.length) return [];
+      const lo = Math.min(...firsts.map((f) => f.arrW));
+      const hi = Math.max(...firsts.map((f) => f.arrW)) + 2 * H;
+      const onwards = directJourneys(h, to, hc, there, lo, hi);
+      return joinStops(firsts, onwards, 0, { minChange });
+    }),
+  ]);
+  const out = bestJourneys([...base, ...lists.flat()].filter(modesAllow));
+  out.found = base.found;
+  return out;
 }
 
 /**
@@ -352,7 +406,7 @@ export async function ferryJourneys(from, to, here, there, start, end, dates, mi
     const [pc, qc] = await Promise.all([calls(p), calls(q)]);
     const ships = directJourneys(p, q, pc, qc, start, late).filter((j) => j.legs.every((l) => isShip(l.dep)));
     if (!ships.length) return [];
-    const toPort = from === p ? null : await planTo(from, p, here, pc, start, end, dates, minChange).catch(() => []);
+    const toPort = from === p ? null : await planDeep(from, p, here, pc, start, end, dates, minChange, 2).catch(() => []);
     let js = toPort ? joinStops(toPort.filter((j) => !j.legs.some((l) => isShip(l.dep))), ships, 0, { minChange, maxWait: 18 * H })
       : ships.filter((j) => j.depW >= start && j.depW <= end);
     if (q === to || !js.length) return js;
@@ -361,7 +415,7 @@ export async function ferryJourneys(from, to, here, there, start, end, dates, mi
     const arr = js.map((j) => j.arrW);
     const lo = Math.min(...arr);
     const hi = Math.max(...arr) + 6 * H;
-    const onward = await planTo(q, to, qc, there, lo, hi, [...new Set([wallDate(lo), wallDate(hi)])], minChange).catch(() => []);
+    const onward = await planDeep(q, to, qc, there, lo, hi, [...new Set([wallDate(lo), wallDate(hi)])], minChange, 2).catch(() => []);
     return joinStops(js, onward.filter((j) => !j.legs.some((l) => isShip(l.dep))), 0, { minChange, maxWait: 6 * H });
   }));
   return bestJourneys(parts.flat());
