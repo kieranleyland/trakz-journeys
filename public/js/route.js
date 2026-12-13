@@ -698,7 +698,22 @@ async function tflLocal(a, b, w) {
 /** Show the actual buses and trams in the list: load every bus or tram link before the connections are shown. */
 async function prefetchLocal() {
   const js = route.rows.filter(pendingLocal);
-  if (js.length) await Promise.all(js.map((j) => loadLocal(j).catch(() => {})));
+  await Promise.all([...js.map((j) => loadLocal(j).catch(() => {})), prefetchTube()]);
+}
+
+/**
+ * TfL's own route for each Tube link in the list (with the walks to and from the platforms), so the
+ * connections show the same lines and walks as the journey once opened.
+ */
+async function prefetchTube() {
+  const ls = new Map();
+  for (const j of route.rows) for (const l of j.legs) if (l.kind === 'tube' && !l.t.local && l.t.steps?.some((x) => x.kind === 'tube') && !route.tfl.has(tflKey(l))) ls.set(tflKey(l), l);
+  await Promise.all([...ls.values()].slice(0, 24).map(async (l) => {
+    const a = state.stationByCrs.get(l.from);
+    const b = state.stationByCrs.get(l.to);
+    const got = a && b ? await tflJourney(a, b, l.depW, tubeSteps(l).map((x) => tflLineId(x.name))).catch(() => null) : null;
+    if (!route.tfl.has(tflKey(l))) route.tfl.set(tflKey(l), { j: got, failed: !got });
+  }));
 }
 
 /** Units in a train (numbers, class, coaches, seats) from Trakz. */
