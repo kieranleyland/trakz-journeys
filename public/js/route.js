@@ -706,13 +706,17 @@ async function loadLocal(j) {
     const b = state.stationByCrs.get(l.to);
     const utc = l.depW - ukOffsetMs(l.depW);
     // Across London: TfL's own journey planner (buses, trams); elsewhere Transitous
-    const its = !a || !b ? null : RAIL_TUBE[l.from] && RAIL_TUBE[l.to]
+    const its = !a || !b ? null : inLondon(l.from) && inLondon(l.to)
       ? await tflLocal(a, b, l.depW).catch(() => null)
       : await localOptions(a, b, utc, { modes: transitModes() }).catch(() => null);
     route.local.set(localKey(l), { its: allowedIts(its || []) });
   }));
   if (route.detail === tripKey(j)) render();
 }
+
+/** London for TfL's journey planner: a Tube-linked station, or any station within 30 km of central London. */
+const LONDON = { la: 51.5074, lo: -0.1278 };
+const inLondon = (crs) => !!RAIL_TUBE[crs] || (() => { const st = state.stationByCrs.get(crs); return !!st && st.la != null && km(st, LONDON) <= 30; })();
 
 // Some feeds call the Glasgow Subway or the Tyne and Wear Metro a tram: they belong with Underground and metro
 const METRO_AGENCY = /SPT Subway|Glasgow Subway|Tyne (and|&) Wear Metro|Nexus/i;
@@ -1125,7 +1129,9 @@ function modesAllow(j) {
 const viable = (j) => !j.legs.some((l) => l.kind !== 'tube' && legLive(l).x) && !riskText(j);
 /** A bus or tram link not answered for yet (TfL in London, Transitous elsewhere): keep the connection back until it is. */
 const pendingLocal = (j) => j.legs.some((l) => isLocal(l) && !l.t.walk && !route.local.has(localKey(l)));
-const showable = (j) => !pendingLocal(j) && modesAllow(j) && (!route.opts.viable || viable(j));
+/** A bus or tram link with no actual bus or tram found: not shown (no estimates in place of real services). */
+const noLocal = (j) => j.legs.some((l) => isLocal(l) && !l.t.walk && route.local.has(localKey(l)) && !route.local.get(localKey(l)).its?.length);
+const showable = (j) => !pendingLocal(j) && !noLocal(j) && modesAllow(j) && (!route.opts.viable || viable(j));
 
 const OPT_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 const OPT_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';

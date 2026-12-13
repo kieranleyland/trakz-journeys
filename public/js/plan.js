@@ -191,7 +191,9 @@ export function bestJourneys(list, { alts = 0 } = {}) {
   const beats = (k, j) => k.depW >= j.depW && k.arrW <= j.arrW && k.changes <= j.changes
     && (k.depW > j.depW || k.arrW < j.arrW || k.changes < j.changes);
   // A journey still waiting for TfL's real Tube times isn't dropped yet (its typical times are rough)
-  const best = uniq.filter((j) => j.tflPending || (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && !k.tflPending && beats(k, j)));
+  // Nor does one with a bus or tram link drop others: whether that bus or tram exists is only known later
+  const firm = (k) => !k.tflPending && !k.legs.some((l) => l.kind === 'tube' && l.t?.local && !l.t.walk);
+  const best = uniq.filter((j) => j.tflPending || (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && firm(k) && beats(k, j)));
   // Slower ways round: up to `alts` other sets of change stations (Stevenage instead of London), each with its
   // own best journeys. The list hides them while "Fastest connections" is on.
   if (alts > 0) {
