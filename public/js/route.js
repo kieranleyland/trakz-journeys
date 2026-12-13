@@ -208,10 +208,13 @@ async function search(fit = false) {
           route.rows = bestJourneys([...route.rows, ...keep(more)]);
         }
       }
+      // London bus links: TfL's buses before the connections are shown
+      await prefetchLocal();
+      if (seq !== route.seq) return;
       route.finding = false;
       render();
     }
-    await Promise.all([refreshLive(), prefetchLocal(seq)]);
+    await refreshLive();
     if (seq === route.seq) render();
   } catch (err) {
     if (seq !== route.seq) return;
@@ -455,24 +458,23 @@ async function tflLocal(a, b, w) {
   if (!modes.length) return [];
   const list = await tflOptions(a, b, w, modes);
   const iso = (s) => { const x = Date.parse(`${s}Z`); return new Date(x - ukOffsetMs(x)).toISOString(); };
+  const cleanStop2 = (n) => cleanStop(String(n || '').replace(/\s+/g, ' ').trim());
   return (list || []).filter((j) => j.legs.every((x) => TFL_LOCAL[x.mode])).map((j) => ({
     dep: iso(j.dep), arr: iso(j.arr), dur: j.dur, transfers: Math.max(0, j.legs.filter((x) => x.mode !== 'walking').length - 1),
     legs: j.legs.map((x, i) => ({
       mode: TFL_LOCAL[x.mode][0], route: x.mode === 'walking' ? null : x.line, agency: x.mode === 'walking' ? null : 'TfL',
-      head: x.dirs?.[0] ? cleanStop(x.dirs[0]) : null, colour: TFL_LOCAL[x.mode][1],
-      from: { name: i === 0 ? 'START' : cleanStop(x.from?.name) }, to: { name: i === j.legs.length - 1 ? 'END' : cleanStop(x.to?.name) },
+      head: x.dirs?.[0] ? cleanStop2(x.dirs[0]) : null, colour: TFL_LOCAL[x.mode][1],
+      from: { name: i === 0 ? 'START' : cleanStop2(x.from?.name) }, to: { name: i === j.legs.length - 1 ? 'END' : cleanStop2(x.to?.name) },
       dep: iso(x.dep), arr: iso(x.arr), sdep: null, sarr: null, rt: false, dur: x.dur, stops: x.stops ?? null,
-      via: (x.via || []).map((n) => [cleanStop(n), null]), m: x.m ?? null, fromTrack: x.from?.plat?.replace(/^Stop\s*/i, '') || null,
+      via: (x.via || []).map((n) => [cleanStop2(n), null]), m: x.m ?? null, fromTrack: x.from?.plat?.replace(/^Stop\s*/i, '') || null,
     })),
   }));
 }
 
 /** Show the actual buses in the list: load TfL's options for London bus links in the first connections. */
-async function prefetchLocal(seq) {
-  const js = route.rows.filter((j) => j.legs.some((l) => isLocal(l) && !l.t.walk && RAIL_TUBE[l.from] && RAIL_TUBE[l.to])).slice(0, 12);
-  if (!js.length) return;
-  await Promise.all(js.map((j) => loadLocal(j).catch(() => {})));
-  if (seq === route.seq) render();
+async function prefetchLocal() {
+  const js = route.rows.filter(pendingLocal);
+  if (js.length) await Promise.all(js.map((j) => loadLocal(j).catch(() => {})));
 }
 
 /** Units in a train (numbers, class, coaches, seats) from Trakz. */
@@ -721,7 +723,10 @@ function modesAllow(j) {
 }
 /** "Viable connections only": nothing cancelled and no change put at risk by delays (from live data). */
 const viable = (j) => !j.legs.some((l) => l.kind !== 'tube' && legLive(l).x) && !riskText(j);
-const showable = (j) => modesAllow(j) && (!route.opts.viable || viable(j));
+/** A London bus link that TfL hasn't answered for yet: keep the connection back until it has. */
+const londonBus = (l) => isLocal(l) && !l.t.walk && RAIL_TUBE[l.from] && RAIL_TUBE[l.to];
+const pendingLocal = (j) => j.legs.some((l) => londonBus(l) && !route.local.has(localKey(l)));
+const showable = (j) => !pendingLocal(j) && modesAllow(j) && (!route.opts.viable || viable(j));
 
 const OPT_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 const OPT_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
