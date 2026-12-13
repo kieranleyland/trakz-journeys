@@ -196,12 +196,13 @@ export function bestJourneys(list, { alts = 0 } = {}) {
   // own best journeys. The list hides them while "Fastest connections" is on.
   if (alts > 0) {
     const kept = new Set(best);
-    const shown = new Set(best.map(changesAt));
+    // Only ways that change somewhere new: not another way across London to the same King's Cross train
+    const used = new Set(best.flatMap((j) => j.legs.slice(1).map((l) => l.from)));
     const ways = new Map();
     for (const j of uniq) {
       if (kept.has(j)) continue;
       const w = changesAt(j);
-      if (!w || shown.has(w)) continue;
+      if (!w || j.legs.slice(1).some((l) => used.has(l.from))) continue;
       if (!ways.has(w)) ways.set(w, []);
       ways.get(w).push(j);
     }

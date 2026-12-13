@@ -963,7 +963,7 @@ function connCard(j, i, now) {
   const cancelled = lives.some((l) => l.x);
   const lineIssue = j.legs.filter((l) => l.kind === 'tube').flatMap(tubeSteps).map((x) => route.tflStatus.get(tflLineId(x.name)))
     .find((x) => x && x.sev !== 10);
-  const warn = cancelled ? 'Trip is not possible' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
+  const warn = cancelled ? '' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
   const reason = lives.find((l) => l.reason && (l.x || l.delayed || (l.dep ?? 0) >= 5))?.reason || '';
   const past = j.depW < now - 60_000 && !l0.done && !l0.known;
   const busy = busiest(j);
@@ -980,7 +980,7 @@ function connCard(j, i, now) {
       </div>
       <div class="cx-legs">${j.legs.map(legBadges).join('')}</div>
       <div class="cx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
-      ${cancelled ? `<div class="conn-stopx">${ICON.xcircle}<span>Stop cancelled: ${esc([...new Set(j.legs.flatMap((l, k) => [lives[k].depX ? l.from : null, lives[k].arrX ? l.to : null]).filter(Boolean))].map(name).join(', '))}</span></div>` : ''}
+      ${cancelled ? `<div class="conn-stopx">${ICON.xcircle}<span>Trip is not possible</span></div>` : ''}
       ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
     </li>`;
 }

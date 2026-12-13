@@ -91,3 +91,12 @@ test('alts: slower ways round kept, one set of change stations at a time', () =>
   // Stevenage and Peterborough (the two quickest other ways); the slower Stevenage one is dropped
   assert.deepEqual(bestJourneys(all, { alts: 2 }).map((j) => j.legs[0].dep.key), ['h', 'e', 'a', 'c']);
 });
+
+test('alts: a way sharing a change station with a shown one is not another way round', () => {
+  const leg = (from, to, key) => ({ from, to, dep: { key } });
+  const J = (legs, d, a) => ({ legs, depW: d * M, arrW: a * M, changes: legs.length - 1 });
+  const walk = J([leg('BTN', 'STP', 'a'), leg('STP', 'KGX', 'w'), leg('KGX', 'YRK', 'b')], 58, 256);
+  const northern = J([leg('BTN', 'LBG', 'c'), leg('LBG', 'KGX', 'n'), leg('KGX', 'YRK', 'b')], 44, 256);
+  const svg = J([leg('BTN', 'SVG', 'e'), leg('SVG', 'YRK', 'f')], 44, 266);
+  assert.deepEqual(bestJourneys([walk, northern, svg], { alts: 2 }).map((j) => j.legs[0].dep.key), ['e', 'a']);
+});
