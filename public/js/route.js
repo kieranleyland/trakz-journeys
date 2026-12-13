@@ -888,7 +888,7 @@ function riskText(j) {
 
 // ---------- Occupancy ----------
 export const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
-const OCC = ['', 'Low occupancy expected', 'Medium occupancy expected', 'High occupancy expected'];
+const OCC = ['', 'Low occupancy expected', 'Medium occupancy expected', 'High occupancy expected', 'Exceptionally high demand expected'];
 const SHORT_FORMED = /short[- ]formed|reduced (from \d+ )?to \d+ coaches|fewer (coaches|carriages)|only \d+ (coaches|carriages)|shorter than (planned|normal|usual)/i;
 
 /**
@@ -903,7 +903,7 @@ function busyOf(l) {
   if (!sv || sv.x) return null;
   const loads = (sv.fm || []).map((c) => c[2]).filter((v) => Number.isFinite(v));
   const pct = Number.isFinite(sv.al) ? sv.al : loads.length ? loads.reduce((a, b) => a + b, 0) / loads.length : null;
-  let level = pct !== null ? (pct >= 70 ? 3 : pct >= 35 ? 2 : 1) : null;
+  let level = pct !== null ? (pct >= 90 ? 4 : pct >= 70 ? 3 : pct >= 35 ? 2 : 1) : null;
   if (level === null && sv.lc !== null && sv.lc !== undefined) {
     const n = parseInt(String(sv.lc).replace(/\D/g, ''), 10);
     if (n) level = Math.min(3, Math.max(1, n));
@@ -913,12 +913,12 @@ function busyOf(l) {
   if (lv.alt?.x) why.push(`${lv.alt.x === 1 ? 'a train' : `${lv.alt.x} trains`} from ${name(l.from)} to ${lv.alt.to} around this time ${lv.alt.x === 1 ? 'is' : 'are'} cancelled`);
   if (lv.alt?.none) why.push(`there are no trains from ${name(l.from)} to ${lv.alt.none} around this time today`);
   if ([sv.r, ...(sv.aa || [])].some((t) => SHORT_FORMED.test(t || ''))) why.push('it has fewer coaches than planned');
-  if (why.length) level = Math.min(3, Math.max((level || 1) + 1, why.length > 1 ? 3 : 2));
+  if (why.length) level = Math.min(4, Math.max((level || 1) + 1, why.length > 1 ? 3 : 2)); // already high and more on top: exceptional
   return level ? { level, pct, likely: why.length > 0, why, train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
 }
 
 /** Person icons, filled to the level (1 low, 2 medium in orange, 3 high in red), as in travel-planner apps. */
-const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}</span>`;
+const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
 const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}.`;
 
@@ -1281,8 +1281,11 @@ function savedTrips() {
   return keep.sort((p, q) => p.depW - q.depW);
 }
 const tripKey = (j) => j.legs.map((l) => (l.kind === 'tube' ? `t:${l.from}>${l.to}@${l.depW}` : `${l.dep.key}>${l.to}`)).join('|');
+/** A connection found by "Search for alternatives" (or saved from one). */
+const altOf = (j) => !!j.alt || !!(route.alt && route.alt.from === route.from && route.alt.to === route.to && route.rows.includes(j));
+const ALT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="bg"/><path d="M6 10h8M11 7l3 3M18 14h-8M13 17l-3-3"/></svg>';
 const plain = (j) => ({
-  key: tripKey(j), depW: j.depW, arrW: j.arrW,
+  key: tripKey(j), depW: j.depW, arrW: j.arrW, ...(j.alt ? { alt: true } : {}),
   legs: j.legs.map((l) => (l.kind === 'tube' ? { ...l } : { from: l.from, to: l.to, dep: { ...l.dep }, arr: { ...l.arr } })),
 });
 
@@ -1681,6 +1684,8 @@ function detailHtml(j) {
       ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
     ${lives.some((x) => x.x) || ts.missed.size ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p></div></div>` : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
+    ${altOf(j) ? `<div class="db-altband"><span class="db-altic">${ALT_I}</span><span>Alternative connection</span><button type="button" class="db-help" data-act="althelp" aria-expanded="${!!route.altHelp}" aria-label="What is an alternative connection?">?</button></div>
+      ${route.altHelp ? '<div class="db-altpop" role="note">This connection replaces one that no longer works because of a delay or cancellation. It is based on how trains are running today, so it can change at short notice.</div>' : ''}` : ''}
     <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); const cls = ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''; return h.replace('class="lt-step"', `class="lt-step ${cls}"`).replace(/(<div class="lt-step now"[^>]*>)/, '$1<p class="lt-here"><span>You are here</span></p>'); }).join(''); })() : parts.join('')}</div>
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
     ${live && (ts.broken || ts.risk.size) ? '<div class="lt-altwrap"><button type="button" class="lt-alt" data-act="alts">Search for alternatives</button></div>' : ''}
@@ -2356,6 +2361,7 @@ function wireDetail(el, j) {
   el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime), b.dataset.moreout ? Number(b.dataset.moreout) : undefined)));
   el.querySelector('[data-act="results"]').onclick = backToList;
   el.querySelector('[data-act="alts"]')?.addEventListener('click', () => findAlternatives(j));
+  el.querySelector('[data-act="althelp"]')?.addEventListener('click', () => { route.altHelp = !route.altHelp; render(); });
   el.querySelector('[data-act="lt-refresh"]')?.addEventListener('click', () => refreshTrip(j).then(() => emit('toast', 'Live times updated')));
   el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', async () => {
     const all = storage.get('trakz.tripAlerts', {});
@@ -2403,7 +2409,7 @@ function wireDetail(el, j) {
   el.querySelector('[data-act="save"]').onclick = () => {
     const all = storage.get('trakz.trips', []);
     const key = tripKey(j);
-    storage.set('trakz.trips', all.some((t) => t.key === key) ? all.filter((t) => t.key !== key) : [...all, plain(j)].slice(-20));
+    storage.set('trakz.trips', all.some((t) => t.key === key) ? all.filter((t) => t.key !== key) : [...all, plain({ ...j, alt: altOf(j) })].slice(-20));
     render();
     syncPush();
   };

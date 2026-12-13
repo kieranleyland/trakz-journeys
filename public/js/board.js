@@ -194,13 +194,13 @@ function status(x) {
 function busyLevel(s) {
   if (!s) return 0;
   if (s.lc && /^[123]$/.test(String(s.lc))) return Number(s.lc);
-  if (Number.isFinite(s.al)) return s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;
+  if (Number.isFinite(s.al)) return s.al >= 90 ? 4 : s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;
   const ls = (s.fm || []).map((c) => c[2]).filter(Number.isFinite);
   if (!ls.length) return 0;
   const a = ls.reduce((p, q) => p + q, 0) / ls.length;
-  return a >= 70 ? 3 : a >= 35 ? 2 : 1;
+  return a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1;
 }
-const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low', 'Medium', 'High'][n]} occupancy expected">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}</span>` : '');
+const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Exceptionally high demand'][n]} expected">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
 
 function rowHtml(x, i) {
   const st = status(x);
