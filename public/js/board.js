@@ -268,10 +268,10 @@ function render() {
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
         <button type="button" class="bd-opt" data-panel="date" aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
         ${b.panel === 'date' ? `<div class="bd-panel">
+          <label class="bd-live bd-liverow" title="Update automatically every 30 seconds"><span class="bd-oi lb"><i class="${b.live ? 'on' : ''}"></i></span><span>Live</span><span class="bd-upd" data-updated>${updatedText()}</span><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>
           <label>Date<input type="date" data-act="day" value="${wallDate(c)}"></label>
           <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
         </div>` : ''}
-        <label class="bd-opt bd-live bd-liverow" title="Update automatically every 30 seconds"><span class="bd-oi lb"><i class="${b.live ? 'on' : ''}"></i></span><span>Live</span><span class="bd-upd" data-updated>${updatedText()}</span><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>
         <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
         ${b.panel === 'filter' ? `<div class="bd-panel">
           <label>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}<input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg"></label>
@@ -315,7 +315,8 @@ function wire(el) {
     location.hash = `#board/${code}${b.mode === 'arr' ? '/arr' : ''}`;
   }, { railOnly: true });
   el.querySelector('[data-act="back"]').onclick = () => { if (history.length > 1) history.back(); else location.hash = '#route'; };
-  el.querySelector('[data-act="live"]').onchange = (e) => {
+  const liveSw = el.querySelector('[data-act="live"]'); // in the Date/Time panel, when open
+  if (liveSw) liveSw.onchange = (e) => {
     b.live = e.target.checked;
     storage.set('trakz.boardLive', b.live);
     schedule();

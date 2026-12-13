@@ -1375,3 +1375,16 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .bd-liverow .lb { justify-content: center; }
 .bd-liverow .bd-upd { text-align: right; font: 500 14px/20px var(--font); color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-liverow .lb i { width: 10px; height: 10px; }
+.bd-panel .bd-live.bd-liverow { grid-column: 1 / -1; display: grid; flex-direction: row; grid-template-columns: 14px auto minmax(0, 1fr) 40px; gap: 12px; min-height: 48px; border-bottom: 0; font: 600 16px/22px var(--font); color: var(--md-on-surface); }
+/* Journey planner form, as DB Navigator (shares the departure board's rows and panels) */
+.jp-site .jp-form.jp-dbform { margin: 0; border-radius: 0; padding: 12px 16px 16px; background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.jp-dbfields { position: relative; display: grid; gap: 8px; margin-bottom: 4px; }
+.jp-dbfields .bd-field input { padding-right: 60px; }
+.jp-dbswap { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: 0 1px 4px rgba(0,0,0,.3); cursor: pointer; }
+.jp-dbswap svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.jp-dbform .bd-panel .jp-seg { grid-column: 1 / -1; }
+.jp-dbform .jp-via input { height: 42px; font-size: 15px; text-transform: none; }
+.jp-dbgo { display: block; width: 100%; height: 52px; margin-top: 14px; border: 0; border-radius: 6px; background: var(--md-on-surface-variant); color: var(--card); font: 700 17px/22px var(--font); cursor: pointer; }
+.jp-dbgo:hover { filter: brightness(1.1); }
+.jp-dbhead .bd-tabs { flex: 0 1 auto; margin-right: auto; }
+.jp-dbhead .bd-tabs button { padding-left: 8px; padding-right: 8px; cursor: default; }

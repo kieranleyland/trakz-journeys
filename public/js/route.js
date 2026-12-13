@@ -18,7 +18,7 @@ const HOURS = 3;
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
-  opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false,
+  opts: { direct: false, minChange: 5, ...storage.get('trakz.routeOpts', {}) }, showOpts: false, fPanel: null,
   rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
@@ -592,6 +592,12 @@ function stationInput(end, st, placeholder) {
   return `<input data-end="${end}" value="${esc(st?.n || '')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="${end === 'from' ? 'From' : end === 'to' ? 'To' : 'Via'}">`;
 }
 
+const F_CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+const F_SLIDERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
+const F_CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const F_SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4"/></svg>';
+
+/** The search form, laid out as DB Navigator: stations, then Date/Time and Options rows that open below. */
 function formHtml() {
   const a = state.stationByCrs.get(route.from);
   const b = state.stationByCrs.get(route.to);
@@ -601,41 +607,36 @@ function formHtml() {
   const dateOpts = [wallDate(wallNow()), route.maxDate || wallDate(wallNow() + 6 * 86_400_000)];
   const cDate = wallDate(c);
   const o = route.opts;
-  const optsOn = o.direct || o.minChange !== 5;
+  const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? 'Now' : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
+  const optsText = [o.direct ? 'Direct only' : '', o.minChange !== 5 ? `${o.minChange} min to change` : '', v ? `Via ${v.n}` : ''].filter(Boolean).join(' · ') || 'Standard';
+  const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" data-fpanel="${panel}" aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
   return `
-    <div class="jp-form">
-      <div class="jp-stations">
-        <div class="jp-line" aria-hidden="true"><i></i>${route.showVia || v ? '<i class="via"></i>' : ''}<i class="end"></i></div>
-        <div class="jp-fields">
-          <label class="jp-field">${stationInput('from', a, 'From')}</label>
-          ${route.showVia || v ? `<label class="jp-field via">${stationInput('via', v, 'Via (optional)')}<button type="button" class="jp-x" data-act="no-via" aria-label="Remove via">×</button></label>` : ''}
-          <label class="jp-field">${stationInput('to', b, 'To')}</label>
-        </div>
-        <button type="button" class="icon-btn swap" data-act="swap" aria-label="Swap From and To" title="Swap">
-          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
-        </button>
+    <div class="jp-form bd-form jp-dbform">
+      <div class="jp-dbfields">
+        <label class="bd-field">${stationInput('from', a, 'From')}</label>
+        <label class="bd-field">${stationInput('to', b, 'To')}</label>
+        <button type="button" class="jp-dbswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
       </div>
-      <div class="jp-when">
+      ${opt('when', F_CAL, 'Date/Time', when)}
+      ${route.fPanel === 'when' ? `<div class="bd-panel">
         <div class="jp-seg" role="group" aria-label="Departure or arrival time">
           <button type="button" data-mode="dep" aria-pressed="${route.mode === 'dep'}">Depart</button>
           <button type="button" data-mode="arr" aria-pressed="${route.mode === 'arr'}">Arrive</button>
         </div>
-        <label class="jp-date"><span>${esc(dayLabel(cDate))}</span><input type="date" data-act="day" aria-label="Date" value="${cDate}" min="${dateOpts[0]}" max="${dateOpts.at(-1)}"></label>
-        <input type="time" data-act="time" value="${fmtWall(c)}" aria-label="Time (UK)">
-        <button type="button" class="chip ${route.at === null ? 'on' : ''}" data-act="now">Now</button>
-      </div>
-      <div class="jp-row">
-        ${route.showVia || v ? '' : '<button type="button" class="link" data-act="add-via">+ Via</button>'}
-        <button type="button" class="link ${optsOn ? 'on' : ''}" data-act="opts" aria-expanded="${route.showOpts}">Options${optsOn ? ` · ${o.direct ? 'direct only' : ''}${o.direct && o.minChange !== 5 ? ', ' : ''}${o.minChange !== 5 ? `${o.minChange} min to change` : ''}` : ''}</button>
-        <button type="button" class="btn primary jp-go" data-act="go">Search</button>
-      </div>
-      <div class="jp-opts" ${route.showOpts ? '' : 'hidden'}>
-        <label class="switch"><input type="checkbox" data-opt="direct" ${o.direct ? 'checked' : ''}> Direct connections only</label>
-        <label class="jp-optsel">Minimum time to change
+        <label>Date<input type="date" data-act="day" value="${cDate}" min="${dateOpts[0]}" max="${dateOpts.at(-1)}"></label>
+        <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
+        <button type="button" class="bd-clear" data-act="now">Now</button>
+      </div>` : ''}
+      ${opt('opts', F_SLIDERS, 'Options', optsText)}
+      ${route.fPanel === 'opts' ? `<div class="bd-panel">
+        <label>Via<span class="bd-field jp-via">${stationInput('via', v, 'Any station')}</span></label>
+        <label>Minimum time to change
           <select data-opt="minChange">${[5, 10, 15, 20, 30].map((m) => `<option value="${m}" ${m === o.minChange ? 'selected' : ''}>${m} min${m === 5 ? ' (normal)' : ''}</option>`).join('')}</select>
         </label>
-        <p class="fineprint">Covers National Rail trains, rail replacement buses and Tube / DLR links between London stations, with up to two changes of train.</p>
-      </div>
+        <fieldset class="bd-show"><label class="bd-tog"><span>Direct connections only</span><input type="checkbox" role="switch" data-opt="direct" ${o.direct ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label></fieldset>
+        ${v ? '<button type="button" class="bd-clear" data-act="no-via">Remove via</button>' : ''}
+      </div>` : ''}
+      <button type="button" class="jp-dbgo" data-act="go">Search</button>
     </div>`;
 }
 
@@ -1309,7 +1310,7 @@ function render() {
     return;
   }
   el.innerHTML = `
-    <header class="db-head"><div class="db-titles"><h2>${wide() ? 'Plan a journey' : 'Trakz <span class="brand-sub">Journeys</span>'}</h2><p>Trains, Tube, buses and trams across Great Britain</p></div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
+    <header class="db-head jp-dbhead"><div class="bd-tabs"><button role="tab" aria-selected="true">Journey planner</button></div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
     <div class="db-search"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results"><div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p></div></div>`;
@@ -1442,6 +1443,7 @@ function wire(el) {
   }
   el.querySelector('[data-act="go"]')?.addEventListener('click', () => { route.showResults = true; fresh(); window.scrollTo(0, 0); });
   el.querySelector('[data-act="opts"]')?.addEventListener('click', () => { route.showOpts = !route.showOpts; render(); });
+  el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => { route[b.dataset.more] += 2; search(); }));
