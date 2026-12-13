@@ -24,7 +24,8 @@ const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and met
 const METRO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5l7 8 7-8v14" stroke-width="2.6"/></svg>';
 const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'] };
 const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'metro' ? METRO_ICON : ICON[i]}</span>`; };
-const STAY_TIMES = [0, 15, 30, 45, 60, 90, 120, 180];
+const STAY_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+const stayText = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`;
 const CHANGE_TIMES = [5, 10, 15, 20, 25, 30, 35, 40, 45];
 
 function loadOpts() {
@@ -199,13 +200,13 @@ async function search(fit = false) {
         planTo(via, to, viaCalls, there, start, end + stay + 8 * H, dates, minChange).catch(() => []),
       ]);
       if (seq !== route.seq) return;
-      route.rows = bestJourneys(keep(extendJourneys(firsts, onwards, { minChange: stay, maxWait: stay + 2 * H })));
+      route.rows = bestJourneys(keep(extendJourneys(firsts.filter((j) => !passesTo(j, there)), onwards, { minChange: stay, maxWait: stay + 2 * H })));
       await prefetchLocal();
       if (seq !== route.seq) return;
     } else if (!route.opts.direct) {
       const found = viaCalls ? { via: new Map([[via, viaCalls]]) } : await interchanges(from, to, here, there, start, end, dates).catch(() => ({ via: new Map() }));
       if (seq !== route.seq) return;
-      route.rows = bestJourneys([...route.rows, ...keep(changeJourneys(from, to, here, there, found.via, start, end, { minChange }))]);
+      route.rows = bestJourneys([...route.rows, ...keep(changeJourneys(from, to, here, there, found.via, start, end, { minChange }).filter((j) => !viaCalls || !passesTo({ legs: j.legs.slice(0, -1) }, there)))]);
       render();
       // Across London by Tube: get off at one London terminal, Tube to another, train on
       if (!viaCalls && found.reach) {
@@ -238,6 +239,16 @@ async function search(fit = false) {
     route.error = err.message || 'error';
     render();
   }
+}
+
+/** Does a train in the journey call at the destination on the way (so going via somewhere first doubles back)? */
+function passesTo(j, there) {
+  const at = new Map(there.map((c) => [c.key, c]));
+  return j.legs.some((l) => {
+    const c = l.dep && at.get(l.dep.key);
+    const t = c && (c.arrW ?? c.depW);
+    return t && t > l.dep.depW && t < l.arr.arrW + 1;
+  });
 }
 
 /**
@@ -726,7 +737,7 @@ function optionsText() {
   const o = route.opts;
   const v = state.stationByCrs.get(route.via);
   const off = MODES.filter(([k]) => !o.modes?.[k]).length;
-  return [off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${v.n}${route.viaMins ? ` (${route.viaMins} min)` : ''}` : ''].filter(Boolean).join(' · ') || 'Standard';
+  return [off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${v.n}${route.viaMins ? ` (${stayText(route.viaMins)})` : ''}` : ''].filter(Boolean).join(' · ') || 'Standard';
 }
 function modesText() {
   const on = MODES.filter(([k]) => route.opts.modes?.[k]);
@@ -775,10 +786,17 @@ function optionsHtml() {
   }
   if (pg === 'via') {
     const v = state.stationByCrs.get(route.via);
-    return `${head('Select stopover', false)}<div class="op-pad"><label class="bd-field">${stationInput('via', v, 'Station')}</label>
-      ${v ? `<p class="op-sub">Stopover duration</p><div class="op-list">${STAY_TIMES.map((m) => `<button type="button" class="op-row op-radio" data-stay="${m}" aria-pressed="${route.viaMins === m}"><i aria-hidden="true"></i><span>${m === 0 ? 'Stay on the train or change' : m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`}</span></button>`).join('')}</div>` : ''}
-      ${v ? '<button type="button" class="bd-clear" data-act="no-via">Remove stopover</button>' : ''}
-      <p class="fineprint">Trains are planned through this station (rail stations only).</p></div>`;
+    const wheel = (n, step, val, key) => `<div class="op-wheel" data-wheel="${key}" data-step="${step}" data-val="${val}"><div class="op-wheel-pad"></div>${Array.from({ length: n }, (_, k) => `<div class="op-wheel-i">${String(k * step).padStart(2, '0')}</div>`).join('')}<div class="op-wheel-pad"></div></div>`;
+    return `${head('Stopovers', false)}<div class="op-list op-vialist">
+      <div class="op-via"><span class="op-viaicon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4"/></svg></span>
+        <label class="op-viafield">${stationInput('via', v, 'Stopover')}</label>
+        ${v ? `<button type="button" class="db-iconbtn op-viadel" data-act="no-via" aria-label="Remove stopover">${STAY_BIN}</button>` : ''}</div>
+      ${v ? `<button type="button" class="op-row op-stayrow" data-act="stay"><span>Length of stay</span><span class="op-val">${route.viaMins ? stayText(route.viaMins) : 'None'}</span><span class="bd-chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>` : ''}
+    </div>
+    <p class="fineprint op-pad">Trains are planned through this station (rail stations only).</p>
+    ${route.staySheet ? `<div class="op-sheetbg" data-act="stay-cancel"></div><div class="op-sheet" role="dialog" aria-label="Length of stay">
+      <div class="op-wheels"><span class="op-wl">At least</span><div class="op-wbox">${wheel(49, 1, Math.floor(route.viaMins / 60), 'h')}<b>:</b>${wheel(12, 5, route.viaMins % 60, 'm')}</div><span class="op-wl">Hours</span></div>
+      <button type="button" class="op-confirm" data-act="stay-ok">Confirm selection</button></div>` : ''}`;
   }
   const v = state.stationByCrs.get(route.via);
   return `${head('Options')}<div class="op-list">
@@ -786,7 +804,7 @@ function optionsHtml() {
     ${tog('viable', 'Viable connections only', o.viable, 'Shows only connections without cancellations, and without changes that delays put at risk, based on live running information.')}
     ${tog('direct', 'Direct services only', o.direct)}
     ${link('transfer', 'Transfer time', o.minChange === 5 ? 'Standard' : `Min. ${o.minChange} minutes`)}
-    ${link('via', 'Stopovers', v ? `${v.n}${route.viaMins ? ` · ${route.viaMins} min` : ''}` : 'None')}
+    ${link('via', 'Stopovers', v ? `${v.n}${route.viaMins ? ` · ${stayText(route.viaMins)}` : ''}` : 'None')}
   </div>
   <div class="op-pad"><button type="button" class="op-reset" data-optreset>Reset</button></div>`;
 }
@@ -808,10 +826,20 @@ function wireOptions(el) {
   el.querySelector('[data-optreset]')?.addEventListener('click', () => { route.opts = structuredClone(OPT_DEFAULTS); route.via = null; route.showVia = false; save(); render(); });
   el.querySelectorAll('input[data-end="via"]').forEach((inp) => suggest(inp, (code) => {
     if (code && isStop(code)) { emit('toast', 'Stopovers work with rail stations only'); return; }
-    route.via = code || null; route.showVia = !!code; route.optPage = 'opts'; render();
+    route.via = code || null; route.showVia = !!code; if (!code) route.viaMins = 0; render();
   }));
-  el.querySelector('[data-act="no-via"]')?.addEventListener('click', () => { route.via = null; route.viaMins = 0; route.showVia = false; route.optPage = 'opts'; render(); });
-  el.querySelectorAll('[data-stay]').forEach((b) => (b.onclick = () => { route.viaMins = Number(b.dataset.stay); render(); }));
+  el.querySelector('[data-act="no-via"]')?.addEventListener('click', () => { route.via = null; route.viaMins = 0; route.showVia = false; render(); });
+  el.querySelector('[data-act="stay"]')?.addEventListener('click', () => { route.staySheet = true; render(); });
+  el.querySelector('[data-act="stay-cancel"]')?.addEventListener('click', () => { route.staySheet = false; render(); });
+  // Wheels: scroll-snapped columns; the value is the row in the middle
+  const ITEM = 48;
+  el.querySelectorAll('[data-wheel]').forEach((w) => { w.scrollTop = (Number(w.dataset.val) / Number(w.dataset.step)) * ITEM; });
+  el.querySelector('[data-act="stay-ok"]')?.addEventListener('click', () => {
+    const val = (k) => { const w = el.querySelector(`[data-wheel="${k}"]`); return Math.round(w.scrollTop / ITEM) * Number(w.dataset.step); };
+    route.viaMins = val('h') * 60 + val('m');
+    route.staySheet = false;
+    render();
+  });
 }
 
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
@@ -872,7 +900,7 @@ function tripsHtml() {
   const trips = savedTrips();
   const now = wallNow();
   return `
-    <header class="db-head"><div class="db-titles"><h2>My journeys</h2><p>Saved on this device</p></div><button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
+    <header class="db-head"><div class="db-titles"><h2>My journeys</h2><p>Saved on this device</p></div></header>
     ${trips.length ? `<ul class="jp-saved">${trips.map((t, i) => `
       <li><button class="jp-trip" data-trip="${i}">
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
@@ -1518,7 +1546,7 @@ function render() {
     return;
   }
   el.innerHTML = `
-    <header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-act="kind" aria-expanded="${route.kindMenu}" aria-haspopup="true">Single journey<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${route.kindMenu ? '<div class="jp-kindmenu" role="menu"><a role="menuitem" href="#route" data-act="kind" aria-current="true">Single journey</a><a role="menuitem" href="#board">Departures and arrivals</a></div>' : ''}</div>${modeBtn()}<button class="db-iconbtn" data-act="designs" aria-label="Choose a design"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.9-.4-1.2.4-2.1 1.6-2.1H18a3 3 0 0 0 3-3c0-6-4.5-11-9-11z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/></svg></button></header>
+    <header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-act="kind" aria-expanded="${route.kindMenu}" aria-haspopup="true">Single journey<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${route.kindMenu ? '<div class="jp-kindmenu" role="menu"><a role="menuitem" href="#route" data-act="kind" aria-current="true">Single journey</a><a role="menuitem" href="#board">Departures and arrivals</a></div>' : ''}</div>${modeBtn()}</header>
     <div class="db-search"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results"><div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p></div></div>`;

@@ -1433,3 +1433,23 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 @media (prefers-reduced-motion: reduce) { .jp-spin span { animation-duration: 2.4s; } }
 
 .op-sub { margin: 18px 0 6px; font: 600 14px/20px var(--font); color: var(--md-on-surface-variant, inherit); text-transform: none; }
+
+/* Stopovers (DB style): station field with a bin, length of stay, and an "at least" time wheel */
+.op-via { display: flex; align-items: center; gap: 12px; padding: 14px 8px 14px 16px; border-bottom: 1px solid var(--md-outline-variant, rgba(127,127,127,.25)); }
+.op-viaicon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .7; }
+.op-viafield { flex: 1; min-width: 0; }
+.op-viafield input { width: 100%; border: 0; border-bottom: 1px solid var(--md-outline, currentColor); background: transparent; color: inherit; font: 500 18px/26px var(--font); padding: 10px 0; outline: none; }
+.op-viadel svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.op-sheetbg { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; }
+.op-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; background: var(--card); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,.3); animation: rise .2s ease-out; }
+.op-wheels { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.op-wl { text-align: center; font: 500 17px/24px var(--font); opacity: .85; }
+.op-wbox { position: relative; display: flex; align-items: center; gap: 4px; }
+.op-wbox::before, .op-wbox::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: currentColor; opacity: .5; pointer-events: none; }
+.op-wbox::before { top: 72px; } .op-wbox::after { top: 118px; }
+.op-wbox b { font: 600 30px/1 var(--font); }
+.op-wheel { height: 192px; width: 72px; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent); }
+.op-wheel::-webkit-scrollbar { display: none; }
+.op-wheel-pad { height: 72px; }
+.op-wheel-i { height: 48px; display: grid; place-items: center; scroll-snap-align: center; font: 500 30px/1 var(--font); font-variant-numeric: tabular-nums; }
+.op-confirm { display: block; width: 100%; margin-top: 16px; padding: 16px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: 700 17px/22px var(--font); cursor: pointer; }
