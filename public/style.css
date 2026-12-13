@@ -1522,7 +1522,6 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .cxc { background: var(--card); padding: 14px 16px 6px; border-radius: 0 0 14px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .cxc-fields { position: relative; display: grid; gap: 6px; }
 .cxc-fields .bd-field input { height: 42px; padding-right: 60px; font-size: 16px; text-transform: none; font-weight: 500; }
-.cxc-fields .bd-field:first-child input { text-transform: uppercase; }
 .cxc-via { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; background: none; color: var(--md-on-surface); font: 500 16px/20px var(--font); text-align: left; cursor: pointer; }
 .cxc-viaic svg { width: 20px; height: 20px; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 1.8; }
 .cxc-swap { right: 10px; }
@@ -1650,3 +1649,6 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .db-atseat { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 12px 14px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font: 700 15px/20px var(--font); }
 .db-atseat svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .db-atseat span:nth-child(2) { flex: 1; }
+
+/* From and To fields: station names as written, not in capitals */
+.bd-field input[data-end="from"], .bd-field input[data-end="to"] { text-transform: none; }
