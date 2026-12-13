@@ -1552,5 +1552,5 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 @media (min-width: 1000px) { .db-split .db-main > .db-sub, .db-main .db-sub { padding-top: 14px; } }
 /* Every stop takes room for an arrival and a departure, so the gaps between stops are even (the first and last show one time) */
 .db-calls .db-times { min-height: 44px; }
-.cx-fastnote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 16px 10px; color: var(--md-on-surface-variant); font: 400 14px/20px var(--font); }
+.cx-fastnote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 12px; color: var(--md-on-surface-variant); font: 400 14px/20px var(--font); }
 .cx-fastnote button { border: 0; background: none; padding: 0; color: var(--accent); font: 700 14px/20px var(--font); text-decoration: underline; cursor: pointer; }
