@@ -723,7 +723,8 @@ const METRO_AGENCY = /SPT Subway|Glasgow Subway|Tyne (and|&) Wear Metro|Nexus/i;
 /** Itineraries with metro rides marked as such, keeping only those that use the means of transport switched on. */
 function allowedIts(its) {
   const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
-  const ok = (md) => (md === 'WALK' ? true : /SUBWAY|METRO/.test(md) ? m.metro : /TRAM|LIGHT_RAIL/.test(md) ? m.tram : /BUS|COACH/.test(md) ? m.bus : true);
+  // National rail trains come from our own timetable (with live times), not from a bus or tram link
+  const ok = (md) => (md === 'WALK' ? true : /SUBWAY|METRO/.test(md) ? m.metro : /TRAM|LIGHT_RAIL/.test(md) ? m.tram : /BUS|COACH/.test(md) ? m.bus : !/RAIL|TRAIN|SUBURBAN|HIGHSPEED|LONG_DISTANCE|REGIONAL/.test(md));
   return its.map((it) => ({ ...it, legs: (it.legs || []).map((x) => (METRO_AGENCY.test(x.agency || '') ? { ...x, mode: 'SUBWAY' } : x)) }))
     .filter((it) => it.legs.every((x) => ok(x.mode || '')));
 }
@@ -1392,8 +1393,10 @@ function dbStop(crs, time, plat, { changed = false, last = false, first = false,
     ${x ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>` : ''}
   </div>`;
 }
-const modeIcon = (m) => (/TRAM|SUBWAY|METRO|LIGHT_RAIL/i.test(m) ? ICON.tram : /BUS|COACH/i.test(m) ? ICON.bus : /RAIL|TRAIN/i.test(m) ? ICON.train : ICON.walk);
-const modeName = (m) => (/TRAM|LIGHT_RAIL/i.test(m) ? 'Tram' : /SUBWAY|METRO/i.test(m) ? 'Metro' : /BUS/i.test(m) ? 'Bus' : /COACH/i.test(m) ? 'Coach' : /RAIL|TRAIN/i.test(m) ? 'Train' : 'Walk');
+// Transitous names trains RAIL, REGIONAL_RAIL, SUBURBAN, HIGHSPEED_RAIL, LONG_DISTANCE, NIGHT_RAIL ...
+const TRAIN_MODE = /RAIL|TRAIN|SUBURBAN|HIGHSPEED|LONG_DISTANCE|REGIONAL/i;
+const modeIcon = (m) => (/TRAM|SUBWAY|METRO|LIGHT_RAIL/i.test(m) ? ICON.tram : /BUS|COACH/i.test(m) ? ICON.bus : TRAIN_MODE.test(m) ? ICON.train : /WALK|FOOT/i.test(m) || !m ? ICON.walk : ICON.bus);
+const modeName = (m) => (/TRAM|LIGHT_RAIL/i.test(m) ? 'Tram' : /SUBWAY|METRO/i.test(m) ? 'Metro' : /BUS/i.test(m) ? 'Bus' : /COACH/i.test(m) ? 'Coach' : /FERRY/i.test(m) ? 'Ferry' : TRAIN_MODE.test(m) ? 'Train' : /WALK|FOOT/i.test(m) || !m ? 'Walk' : m.charAt(0) + m.slice(1).toLowerCase().replace(/_/g, ' '));
 const isoWall = (iso) => toWall(Date.parse(iso));
 
 // Tube, bus, tram and walking links, laid out stop by stop like the trains
