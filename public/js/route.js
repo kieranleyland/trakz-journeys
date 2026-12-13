@@ -179,9 +179,11 @@ async function search(fit = false) {
   }
   const dates = [...new Set([wallDate(start), wallDate(end), wallDate(end + 6 * H)])];
   const minChange = route.opts.minChange * 60_000;
-  const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j)); // filter before bestJourneys prunes the alternatives
+  let wasted = () => false;
+  const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j) && !wasted(j)); // filter before bestJourneys prunes the alternatives
   try {
     const [here, there, viaCalls] = await Promise.all([stationCalls(from, dates), stationCalls(to, dates), via ? stationCalls(via, dates) : null]);
+    wasted = roundabout(here, there);
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
     const chain = !!viaCalls; // planned stop by stop, each part with as many changes as it needs
@@ -268,6 +270,23 @@ async function search(fit = false) {
     route.error = err.message || 'error';
     render();
   }
+}
+
+/**
+ * Roundabout journeys: getting to a train that already called at the start (walking to Newport for a train
+ * that stops at Audley End), or staying on a train past the destination to change somewhere after it.
+ */
+function roundabout(here, there) {
+  const atHere = new Map(here.map((c) => [c.key, c]));
+  const atThere = new Map(there.map((c) => [c.key, c]));
+  return (j) => j.legs.some((l, i) => {
+    if (l.kind === 'tube') return false;
+    const h = i > 0 && atHere.get(l.dep.key);
+    if (h && (h.depW ?? h.arrW) !== null && (h.depW ?? h.arrW) <= l.dep.depW) return true;
+    const t = i < j.legs.length - 1 && atThere.get(l.dep.key);
+    const tw = t && (t.arrW ?? t.depW);
+    return !!(tw && tw > l.dep.depW && tw <= l.arr.arrW);
+  });
 }
 
 /** Does a train in the journey call at the destination on the way (so going via somewhere first doubles back)? */
@@ -1769,6 +1788,10 @@ window.matchMedia('(min-width: 1000px)').addEventListener('change', () => render
 // Each page opened on top of another (results, a connection, a train's details, the map, Options) gets a
 // history entry, so the phone's back gesture closes that page instead of leaving for another tab.
 const nav = { depth: 0, hash: '', skip: 0 };
+// Scroll positions are put back by the app (in the same frame as the page), not by the browser after it
+try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch { /* old browsers */ }
+/** Back to the connections at the place in the list you left them. */
+const backToList = () => { const y = route.listY || 0; route.detail = null; route.info = null; route.jmap = false; render(); window.scrollTo(0, y); };
 const layerDepth = () => (route.detail ? 1 : 0) + (route.info !== null && route.detail ? 1 : 0)
   + (route.jmap && route.detail ? 1 : 0) + (route.optPage ? (route.optPage === 'opts' || route.optDirect ? 1 : 2) : 0);
 function syncHistory() {
@@ -1784,7 +1807,7 @@ function popLayer() {
   if (route.optPage) { if (route.optPage === 'opts' || route.optDirect) { route.optPage = null; route.optDirect = false; if (route.showResults) { nav.depth = layerDepth(); search(true); return; } } else route.optPage = 'opts'; }
   else if (route.detail && route.jmap) route.jmap = false;
   else if (route.detail && route.info !== null) route.info = null;
-  else if (route.detail) route.detail = null;
+  else if (route.detail) { nav.depth = layerDepth() - 1; backToList(); return; }
   nav.depth = layerDepth();
   render();
   window.scrollTo(0, 0);
@@ -2027,10 +2050,11 @@ function wire(el) {
     const open = () => {
       const j = route.rows[Number(li.dataset.j)];
       if (!j) return;
+      route.listY = window.scrollY;
       route.detail = tripKey(j);
       route.stopsOpen = new Set();
       render();
-      el.scrollTop = 0;
+      window.scrollTo(0, 0);
       loadTfl(j);
     };
     li.onclick = open;
@@ -2136,7 +2160,7 @@ async function longerChange(j, k, kOut, pick) {
 
 function wireDetail(el, j) {
   el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime), b.dataset.moreout ? Number(b.dataset.moreout) : undefined)));
-  el.querySelector('[data-act="results"]').onclick = () => { route.detail = null; route.info = null; route.jmap = false; render(); };
+  el.querySelector('[data-act="results"]').onclick = backToList;
   el.querySelector('[data-act="jmap"]')?.addEventListener('click', () => { route.jmap = true; render(); window.scrollTo(0, 0); });
   el.querySelectorAll('[data-info]').forEach((b) => (b.onclick = async () => {
     const k = Number(b.dataset.info);

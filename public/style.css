@@ -1546,3 +1546,7 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .op-tabs button[aria-selected="true"] { font-weight: 700; border-bottom-color: var(--accent); }
 .db-occwhy { display: block; margin-top: 2px; color: var(--md-on-surface-variant); font: 400 14px/19px var(--font); }
 .cx-plus { margin-left: 2px; font-size: 11px; font-weight: 700; color: var(--md-on-surface-variant); }
+/* Connection details: room between the header and the journey */
+.db-head + .db-sub { padding-top: 10px; }
+.db-head { margin-bottom: 4px; }
+@media (min-width: 1000px) { .db-split .db-main > .db-sub, .db-main .db-sub { padding-top: 14px; } }
