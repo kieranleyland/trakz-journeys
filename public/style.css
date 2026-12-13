@@ -1550,3 +1550,5 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .db-head + .db-sub { padding-top: 10px; }
 .db-head { margin-bottom: 4px; }
 @media (min-width: 1000px) { .db-split .db-main > .db-sub, .db-main .db-sub { padding-top: 14px; } }
+/* Every stop takes room for an arrival and a departure, so the gaps between stops are even (the first and last show one time) */
+.db-calls .db-times { min-height: 44px; }
