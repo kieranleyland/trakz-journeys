@@ -1419,6 +1419,27 @@ function infoHtml(j, k) {
   return wide() ? `${head}<div class="db-split"><div class="db-main">${mainCol}</div><aside class="db-side"><div class="db-mapslot" data-map="train"></div></aside></div>` : head + mainCol;
 }
 
+/**
+ * The page header for the journey planner and the departures / arrivals board: one drop-down to switch
+ * between them (as DB Navigator), the light / dark switch, and `extra` buttons.
+ */
+export function kindHeader(kind, extra = '', crs = null) {
+  const label = { route: 'Journey planner', dep: 'Departures', arr: 'Arrivals' }[kind];
+  const c = crs || storage.get('trakz.boardCrs', null) || route.from || '';
+  const item = (k, href, text) => `<a role="menuitem" href="${href}" ${k === kind ? 'aria-current="true"' : ''}>${text}</a>`;
+  return `<header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-kind aria-expanded="false" aria-haspopup="true">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div class="jp-kindmenu" role="menu" hidden>${item('route', '#route', 'Journey planner')}${item('dep', `#board/${c}/dep`, 'Departures')}${item('arr', `#board/${c}/arr`, 'Arrivals')}</div></div>${modeBtn()}${extra}</header>`;
+}
+// One listener for both pages: open / close the drop-down, close it after a choice or a tap elsewhere
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-kind]');
+  document.querySelectorAll('.jp-kind').forEach((k) => {
+    const open = btn && k.contains(btn) ? k.querySelector('.jp-kindmenu').hidden : false;
+    k.querySelector('.jp-kindmenu').hidden = !open;
+    k.querySelector('[data-kind]').setAttribute('aria-expanded', String(open));
+  });
+});
+
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 /** Light / dark switch, shown while the Daylight design is in use. */
@@ -1579,7 +1600,7 @@ function render() {
   const fav = ready && favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
   const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
   el.innerHTML = `
-    <header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-act="kind" aria-expanded="${route.kindMenu}" aria-haspopup="true">Single journey<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${route.kindMenu ? '<div class="jp-kindmenu" role="menu"><a role="menuitem" href="#route" data-act="kind" aria-current="true">Single journey</a><a role="menuitem" href="#board">Departures and arrivals</a></div>' : ''}</div>${modeBtn()}${ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : ''}</header>
+    ${kindHeader('route', ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : '')}
     <div class="db-search ${ready ? 'cx-results' : ''}"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results">${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
@@ -1720,8 +1741,6 @@ function wire(el) {
   el.querySelector('[data-act="go"]')?.addEventListener('click', () => { route.showResults = true; fresh(); window.scrollTo(0, 0); });
   el.querySelector('[data-act="opts"]')?.addEventListener('click', () => { route.showOpts = !route.showOpts; render(); });
   el.querySelectorAll('[data-optpage]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optpage; render(); window.scrollTo(0, 0); }));
-  el.querySelectorAll('[data-act="kind"]').forEach((x) => x.addEventListener('click', (e) => { e.preventDefault(); route.kindMenu = !route.kindMenu; render(); }));
-  el.querySelectorAll('.jp-kindmenu a[href="#board"]').forEach((x) => x.addEventListener('click', () => { route.kindMenu = false; }));
   el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });

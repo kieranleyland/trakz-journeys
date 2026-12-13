@@ -5,7 +5,7 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON, openTrainInfo } from './route.js';
+import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader } from './route.js';
 import { parkMap } from './trainmap.js';
 
 const H = 3_600_000;
@@ -35,7 +35,7 @@ export function closeBoard() {
 
 export async function openBoard(el, crs, mode, train) {
   b.el = el;
-  if (mode === 'arr' || mode === 'dep') b.mode = mode;
+  if (mode === 'arr' || mode === 'dep') { b.mode = mode; storage.set('trakz.boardMode', mode); }
   const code = crs && state.stationByCrs.has(crs) ? crs : storage.get('trakz.boardCrs', null);
   if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
   let key = null;
@@ -256,15 +256,9 @@ function render() {
   const when = `${b.at === null || wallDate(c) === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`;
   const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
   el.innerHTML = `
-    <header class="bd-head">
-      <button class="db-iconbtn" data-act="back" aria-label="Back">${ICON.back}</button>
-      <div class="bd-tabs" role="tablist">
-        <button role="tab" data-mode="dep" aria-selected="${b.mode === 'dep'}">Departures</button>
-        <button role="tab" data-mode="arr" aria-selected="${b.mode === 'arr'}">Arrivals</button>
-      </div>
-    </header>
-    <div class="bd-wrap">
-      <div class="bd-form">
+    ${kindHeader(b.mode, '', b.crs)}
+    <div class="db-search"><div class="db-search-form">
+      <div class="jp-form bd-form jp-dbform">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
         <button type="button" class="bd-opt" data-panel="date" aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
         ${b.panel === 'date' ? `<div class="bd-panel">
@@ -279,8 +273,8 @@ function render() {
           <fieldset class="bd-show"><legend>Show</legend>${SHOW.map(([k, n]) => `<label class="bd-tog"><span>${n}</span><input type="checkbox" role="switch" data-show="${k}" ${b.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</fieldset>
           ${b.filter.via || b.filter.op ? '<button type="button" class="bd-clear" data-act="clear">Clear filters</button>' : ''}
         </div>` : ''}
-      </div>
-      <div class="bd-list">
+      </div></div>
+      <div class="db-search-results"><div class="jp-results bd-list">
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
         ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
           : b.loading && !b.calls.length ? '<p class="jp-empty">Loading the timetable…</p>'
@@ -288,7 +282,7 @@ function render() {
           : `${b.msgs.length ? `<div class="bd-msg"><span class="db-ic">${ICON.alert}</span><span>${esc(b.msgs[0])}</span></div>` : ''}
             <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'}${b.filter.via || b.filter.op ? ' match the filter' : ''} in this time range.</li>`}</ul>
             <button class="jp-more" data-act="later">Later</button>`}
-      </div>
+      </div></div>
     </div>`;
   wire(el);
 }
@@ -314,7 +308,6 @@ function wire(el) {
     storage.set('trakz.boardCrs', code);
     location.hash = `#board/${code}${b.mode === 'arr' ? '/arr' : ''}`;
   }, { railOnly: true });
-  el.querySelector('[data-act="back"]').onclick = () => { if (history.length > 1) history.back(); else location.hash = '#route'; };
   const liveSw = el.querySelector('[data-act="live"]'); // in the Date/Time panel, when open
   if (liveSw) liveSw.onchange = (e) => {
     b.live = e.target.checked;
