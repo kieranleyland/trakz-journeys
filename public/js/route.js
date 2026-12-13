@@ -1395,9 +1395,41 @@ function mountMaps(el, j) {
 
 window.matchMedia('(min-width: 1000px)').addEventListener('change', () => render());
 
+// ---------- Back button / swipe back ----------
+// Each page opened on top of another (results, a connection, a train's details, the map, Options) gets a
+// history entry, so the phone's back gesture closes that page instead of leaving for another tab.
+const nav = { depth: 0, hash: '', skip: 0 };
+const layerDepth = () => (route.page === 'search' && route.showResults ? 1 : 0) + (route.detail ? 1 : 0) + (route.info !== null && route.detail ? 1 : 0)
+  + (route.jmap && route.detail ? 1 : 0) + (route.optPage ? (route.optPage === 'opts' ? 1 : 2) : 0);
+function syncHistory() {
+  const d = layerDepth();
+  const kind = (location.hash || '#').split('/')[0];
+  if (kind !== nav.hash) { nav.hash = kind; nav.depth = d; return; } // another tab: start afresh
+  if (d > nav.depth) for (let i = nav.depth; i < d; i++) history.pushState({ layer: i + 1 }, '', location.href);
+  else if (d < nav.depth) { nav.skip += 1; history.go(d - nav.depth); } // closed with an on-screen back button
+  nav.depth = d;
+}
+/** Back: close the top page. */
+function popLayer() {
+  if (route.optPage) { if (route.optPage === 'opts') { route.optPage = null; if (route.showResults) { nav.depth = layerDepth(); search(true); return; } } else route.optPage = 'opts'; }
+  else if (route.detail && route.jmap) route.jmap = false;
+  else if (route.detail && route.info !== null) route.info = null;
+  else if (route.detail) route.detail = null;
+  else if (route.showResults) route.showResults = false;
+  nav.depth = layerDepth();
+  render();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', () => {
+  if (nav.skip) { nav.skip -= 1; return; }
+  if (!route.el || route.page === 'board' || (location.hash || '#').split('/')[0] !== nav.hash) return;
+  if (layerDepth() > 0) popLayer();
+});
+
 function render() {
   const el = route.el;
   if (!el || route.page === 'board') return;
+  syncHistory();
   const j = route.detail && (route.rows.find((x) => tripKey(x) === route.detail) || savedTrips().find((t) => t.key === route.detail));
   if (j) {
     const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
