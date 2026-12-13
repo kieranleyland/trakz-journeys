@@ -1621,7 +1621,6 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .lt-legs .lt-step.now { position: relative; margin: 8px 0; border-radius: 16px; overflow: hidden; }
 .lt-legs .lt-step.now > * { background: var(--md-surface-container-highest); }
 .lt-legs .lt-step.now::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 16px; pointer-events: none; }
-.lt-legs .lt-step.now::before { content: 'You are here'; display: block; width: max-content; margin: 12px 16px 0; padding: 2px 10px; border-radius: 10px; background: var(--accent); color: #fff; font: 700 12px/18px var(--font); }
 .lt-altwrap { position: sticky; bottom: 76px; z-index: 5; padding: 12px 16px; }
 .lt-alt { width: 100%; padding: 16px; border: 0; border-radius: 8px; background: var(--md-inverse-surface); color: var(--md-inverse-on-surface); font: 700 17px/22px var(--font); cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .db-xnote { display: flex; align-items: center; gap: 10px; margin: 4px 0; color: var(--late); font: 600 14px/20px var(--font); }
@@ -1633,3 +1632,5 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .lt-orig b { font: 800 17px/22px var(--font); }
 .lt-orig span { font: 600 15px/20px var(--font); }
 .lt-orig small { font: 400 14px/20px var(--font); color: var(--md-on-surface-variant); }
+.lt-here { margin: 0; padding: 12px 16px 4px; background: var(--md-surface-container-highest); }
+.lt-here span { display: inline-block; padding: 2px 10px; border-radius: 10px; background: var(--accent); color: #fff; font: 700 12px/18px var(--font); }
