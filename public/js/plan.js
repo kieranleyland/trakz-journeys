@@ -66,7 +66,7 @@ const legDep = (l) => (l.kind === 'tube' ? l.depW : l.dep.depW);
 const legArr = (l) => (l.kind === 'tube' ? l.arrW : l.arr.arrW);
 const vehicles = (l) => (l.kind !== 'tube' ? 1 : l.t.local ? (l.t.walk ? 0 : 1) : l.t.steps.filter((s) => s.kind === 'tube').length);
 
-function journey(legs) {
+export function journey(legs) {
   return {
     legs,
     depW: legDep(legs[0]),

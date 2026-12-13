@@ -3,7 +3,7 @@
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates } from './timetable.js';
-import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops } from './plan.js';
+import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
@@ -1259,7 +1259,7 @@ function detailHtml(j) {
       const wait = next.dep.depW - l.arr.arrW;
       const risk = lv.arr !== null && wait - lv.arr * 60_000 < route.opts.minChange * 60_000;
       if (risk) alerts.push(`Connection at ${name(l.to)} at risk: the train is expected ${lv.arr} min late.`);
-      parts.push(`<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${risk ? '<b>Transfer at risk</b>' : 'Transfer'}</p></div></div>`);
+      parts.push(`<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${risk ? '<b>Transfer at risk</b>' : 'Transfer'}</p><button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
@@ -1843,7 +1843,94 @@ async function refreshTrip(t) {
   render();
 }
 
+/**
+ * "Increase transfer time" (as DB Navigator): at the change after leg k, either arrive there on an earlier
+ * train (same onward train) or leave on a later one (same train in). Re-planned from the timetable; the new
+ * connection replaces the open one.
+ */
+function moreTime(j, k) {
+  const l = j.legs[k];
+  const next = j.legs[k + 1];
+  const at = l.to;
+  const wait = next.dep.depW - l.arr.arrW;
+  document.querySelector('.wd-back')?.remove();
+  const back = document.createElement('div');
+  back.className = 'wd-back';
+  let pick = 'later';
+  let busy = false;
+  let note = '';
+  const PIN_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+  const CLOCK_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const draw = () => {
+    back.innerHTML = `<div class="wd tt" role="dialog" aria-modal="true" aria-labelledby="tt-title">
+      <div class="wd-head"><h2 id="tt-title">Increase transfer time</h2><button type="button" class="wd-x" data-tt="cancel" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <p class="tt-line">${PIN_I}${esc(name(at))}</p>
+      <p class="tt-line">${CLOCK_I}Current transfer time: ${durShort(wait)}</p>
+      <div class="tt-opts" role="radiogroup" aria-label="How to get more time">
+        ${[['earlier', 'Earlier arrival at stop'], ['later', 'Later departure from stop']].map(([v, t]) => `<button type="button" role="radio" class="tt-opt" data-ttpick="${v}" aria-checked="${pick === v}"><i aria-hidden="true"></i>${t}</button>`).join('')}
+      </div>
+      ${note ? `<p class="tt-note" role="status">${esc(note)}</p>` : ''}
+      <div class="tt-btns"><button type="button" class="wd-now" data-tt="cancel">Cancel</button><button type="button" class="wd-accept tt-ok" data-tt="ok" ${busy ? 'disabled' : ''}>${busy ? 'Searching…' : 'Accept'}</button></div>
+    </div>`;
+  };
+  const close = () => { document.removeEventListener('keydown', onKey, true); back.remove(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  back.addEventListener('click', async (e) => {
+    if (e.target === back) { close(); return; }
+    const b = e.target.closest('button');
+    if (!b || busy) return;
+    if (b.dataset.ttpick) { pick = b.dataset.ttpick; note = ''; draw(); return; }
+    if (b.dataset.tt === 'cancel') { close(); return; }
+    if (b.dataset.tt !== 'ok') return;
+    busy = true; note = ''; draw();
+    const found = await longerChange(j, k, pick).catch(() => null);
+    busy = false;
+    if (!found) { note = pick === 'later' ? `No later connection on from ${name(at)} found.` : `No earlier arrival at ${name(at)} found.`; draw(); return; }
+    close();
+    if (!route.rows.some((x) => tripKey(x) === tripKey(found))) route.rows = [...route.rows, found].sort((p, q) => p.depW - q.depW || p.arrW - q.arrW);
+    route.detail = tripKey(found);
+    route.info = null;
+    route.stopsOpen = new Set();
+    render();
+    window.scrollTo(0, 0);
+    refreshLive().then(render).catch(() => {});
+    loadTfl(found);
+  });
+  draw();
+  document.body.append(back);
+  back.querySelector('[data-tt="ok"]')?.focus();
+}
+
+/** The connection with a longer change after leg k: an earlier way in, or a later way on. */
+async function longerChange(j, k, pick) {
+  const l = j.legs[k];
+  const next = j.legs[k + 1];
+  const at = l.to;
+  const minChange = route.opts.minChange * 60_000;
+  const days = (a, b) => [...new Set([wallDate(a), wallDate(b)])];
+  if (pick === 'later') {
+    const dest = j.legs.at(-1).to;
+    const lo = next.dep.depW + 60_000;
+    const hi = next.dep.depW + 4 * H;
+    const dates = days(lo, hi + 6 * H);
+    const [here, there] = await Promise.all([stationCalls(at, dates), stationCalls(dest, dates)]);
+    const on = (await planTo(at, dest, here, there, lo, hi, dates, minChange)).filter((o) => o.depW > next.dep.depW && o.legs[0].kind !== 'tube' && o.legs[0].dep.key !== l.dep.key);
+    const best = on.sort((p, q) => p.arrW - q.arrW || q.depW - p.depW)[0];
+    return best ? journey([...j.legs.slice(0, k + 1), ...best.legs]) : null;
+  }
+  const origin = j.legs[0].from ?? j.legs[0].dep?.crs;
+  const hi = l.arr.arrW - 60_000;
+  const lo = hi - 4 * H;
+  const dates = days(lo - 6 * H, hi);
+  const [here, there] = await Promise.all([stationCalls(origin, dates), stationCalls(at, dates)]);
+  const ins = (await planTo(origin, at, here, there, lo - 2 * H, hi, dates, minChange)).filter((o) => o.arrW < l.arr.arrW && o.legs.at(-1).kind !== 'tube' && o.legs.at(-1).dep.key !== next.dep.key);
+  const best = ins.sort((p, q) => q.arrW - p.arrW || q.depW - p.depW)[0];
+  return best ? journey([...best.legs, ...j.legs.slice(k + 1)]) : null;
+}
+
 function wireDetail(el, j) {
+  el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime))));
   el.querySelector('[data-act="results"]').onclick = () => { route.detail = null; route.info = null; route.jmap = false; render(); };
   el.querySelector('[data-act="jmap"]')?.addEventListener('click', () => { route.jmap = true; render(); window.scrollTo(0, 0); });
   el.querySelectorAll('[data-info]').forEach((b) => (b.onclick = async () => {

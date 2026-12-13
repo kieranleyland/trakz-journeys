@@ -1499,3 +1499,21 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .wd-accept { display: block; width: calc(100% - 56px); margin: 14px 28px 28px; padding: 15px; border: 0; border-radius: 4px; background: var(--accent); color: #fff; font: 700 17px/22px var(--font); cursor: pointer; }
 .wd-accept:hover { filter: brightness(1.08); }
 @keyframes fadein { from { opacity: 0; } }
+
+/* Increase transfer time */
+.db-moretime { width: auto; padding: 0 22px; margin-top: 10px; justify-self: start; font-weight: 500; }
+.wd.tt { width: min(600px, 100%); }
+.tt-line { display: flex; align-items: center; gap: 10px; margin: 6px 28px; font: 400 17px/24px var(--font); }
+.tt-line svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tt-opts { display: grid; gap: 4px; margin: 18px 22px 8px; }
+.tt-opt { display: flex; align-items: center; gap: 14px; padding: 10px 6px; border: 0; border-radius: 6px; background: none; color: var(--md-on-surface); font: 700 18px/24px var(--font); text-align: left; cursor: pointer; }
+.tt-opt:hover { background: var(--md-surface-container-highest); }
+.tt-opt i { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 2px solid var(--md-on-surface-variant); display: grid; place-items: center; }
+.tt-opt[aria-checked="true"] i { border-color: var(--md-on-surface); }
+.tt-opt[aria-checked="true"] i::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+.tt-note { margin: 8px 28px 0; color: var(--late, #C0392B); font: 500 15px/20px var(--font); }
+.tt-btns { display: flex; justify-content: flex-end; gap: 16px; padding: 22px 28px 28px; }
+.tt-btns .wd-now { margin-left: 0; }
+.tt-btns .wd-accept { display: inline-block; width: auto; margin: 0; padding: 12px 36px; }
+.tt-btns .wd-accept:disabled { opacity: .7; cursor: progress; }
+@media (max-width: 600px) { .wd-back:has(.tt) { padding: 12px; } .tt-btns { flex-direction: column-reverse; } .tt-btns button { width: 100%; } }
