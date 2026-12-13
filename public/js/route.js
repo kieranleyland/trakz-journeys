@@ -508,8 +508,13 @@ async function londonJourneys(from, to, here, there, { reach, feed, via }, start
   const a = state.stationByCrs.get(from);
   const b = state.stationByCrs.get(to);
   const london = (x) => RAIL_TUBE[x] && state.stationByCrs.has(x);
-  const pick = (set, near, also) => [...set].filter((x) => london(x) && x !== from && x !== to)
-    .sort((p, q) => km(state.stationByCrs.get(p), near) - km(state.stationByCrs.get(q), near)).slice(0, 4).concat(also ? [also] : []);
+  // The nearest few London stations on the way, and the busiest (Paddington for Reading, though the Elizabeth line is nearer)
+  const pick = (set, near, also) => {
+    const c = [...set].filter((x) => london(x) && x !== from && x !== to);
+    const nearest = [...c].sort((p, q) => km(state.stationByCrs.get(p), near) - km(state.stationByCrs.get(q), near)).slice(0, 3);
+    const busiest = [...c].sort((p, q) => (set.count?.get(q) || 0) - (set.count?.get(p) || 0)).slice(0, 3);
+    return [...new Set([...nearest, ...busiest])].concat(also ? [also] : []);
+  };
   if (route.opts.modes?.metro === false) return [];
   const xs = pick(reach, b, london(from) ? from : null);
   const ys = pick(feed, a, london(to) ? to : null);
@@ -519,8 +524,16 @@ async function londonJourneys(from, to, here, there, { reach, feed, via }, start
   const transfer = (x, y, w) => tube.transfer(x, y, tube.linesFor(closedLines(w, status, now)));
   const calls = async (x) => (x === from ? here : x === to ? there : via.get(x) || stationCalls(x, dates).catch(() => []));
   const [xc, yc] = await Promise.all([Promise.all(xs.map(calls)), Promise.all(ys.map(calls))]);
-  return tubeJourneys(from, to, here, there, new Map(xs.map((x, i) => [x, xc[i]])), new Map(ys.map((y, i) => [y, yc[i]])),
+  const all = tubeJourneys(from, to, here, there, new Map(xs.map((x, i) => [x, xc[i]])), new Map(ys.map((y, i) => [y, yc[i]])),
     transfer, tubeRunning, start, end, { minChange });
+  // Typical Tube times are rough: keep the best way across from each station you could get off at (for each
+  // train in), and let TfL's real times decide between them before any is dropped
+  const best = new Map();
+  for (const j of all) {
+    const k = `${j.legs[0].dep?.key || j.legs[0].from}|${j.legs[0].to}`;
+    if (!best.has(k) || j.arrW < best.get(k).arrW) best.set(k, j);
+  }
+  return [...best.values()].map((j) => Object.assign(j, { tflPending: true }));
 }
 
 /** Journeys with a bus, tram or walking link between two nearby rail stations outside London. */
@@ -727,7 +740,7 @@ async function prefetchLocal() {
 async function prefetchTube() {
   const ls = new Map();
   for (const j of route.rows) for (const l of j.legs) if (l.kind === 'tube' && !l.t.local && l.t.steps?.some((x) => x.kind === 'tube') && !route.tfl.has(tflKey(l))) ls.set(tflKey(l), l);
-  await Promise.all([...ls.values()].slice(0, 24).map(async (l) => {
+  await Promise.all([...ls.values()].slice(0, 48).map(async (l) => {
     const a = state.stationByCrs.get(l.from);
     const b = state.stationByCrs.get(l.to);
     const got = a && b ? await tflJourney(a, b, l.depW).catch(() => null) : null;
@@ -735,7 +748,7 @@ async function prefetchTube() {
   }));
   // With TfL's real times across London: the earliest train on that each connection makes
   const minChange = route.opts.minChange * 60_000;
-  route.rows = bestJourneys(await Promise.all(route.rows.map((j) => retimeLinks(j, minChange).catch(() => j))));
+  route.rows = bestJourneys((await Promise.all(route.rows.map((j) => retimeLinks(j, minChange).catch(() => j)))).map((j) => Object.assign(j, { tflPending: false })));
 }
 
 /**
@@ -766,7 +779,8 @@ async function retimeLinks(j, minChange) {
     changed = true;
     if (best && best[0].key !== next.dep.key) legs[t + 1] = { ...next, dep: best[0], arr: best[1] };
   }
-  return changed ? journey(legs) : j;
+  if (!changed) { j.tflPending = false; return j; }
+  return journey(legs);
 }
 
 /** Units in a train (numbers, class, coaches, seats) from Trakz. */

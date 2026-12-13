@@ -190,7 +190,8 @@ export function bestJourneys(list) {
   for (let i = uniq.length - 1; i >= 0; i--) if (!kept.has(uniq[i])) uniq.splice(i, 1);
   const beats = (k, j) => k.depW >= j.depW && k.arrW <= j.arrW && k.changes <= j.changes
     && (k.depW > j.depW || k.arrW < j.arrW || k.changes < j.changes);
-  return uniq.filter((j) => (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && beats(k, j)))
+  // A journey still waiting for TfL's real Tube times isn't dropped yet (its typical times are rough)
+  return uniq.filter((j) => j.tflPending || (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && !k.tflPending && beats(k, j)))
     .sort((p, q) => p.depW - q.depW || p.arrW - q.arrW || p.changes - q.changes);
 }
 
