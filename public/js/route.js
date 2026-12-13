@@ -17,17 +17,26 @@ const HOURS = 3;
 // Last date the timetable covers (for the calendar)
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
-const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, tube: true, local: true } };
-const MODES = [['rrb', 'Rail replacement buses'], ['tube', 'Underground and DLR'], ['local', 'Buses and trams']];
+const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, modes: { rrb: true, metro: true, bus: true, tram: true } };
+const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams']];
 // Colour and icon per means of transport (Options page)
-const ROUNDEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="3"/><rect x="2" y="10" width="20" height="4" fill="currentColor" stroke="none"/></svg>';
-const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], tube: ['#0019A8', 'roundel'], local: ['#8A2BA8', 'tram'] };
-const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'roundel' ? ROUNDEL : ICON[i]}</span>`; };
+// Metro: London Underground and DLR, Tyne and Wear Metro, Glasgow Subway (a generic "M", not any one network's sign)
+const METRO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5l7 8 7-8v14" stroke-width="2.6"/></svg>';
+const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'] };
+const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'metro' ? METRO_ICON : ICON[i]}</span>`; };
 const CHANGE_TIMES = [5, 10, 15, 20, 25, 30, 35, 40, 45];
+
+function loadOpts() {
+  const o = { ...OPT_DEFAULTS, ...storage.get('trakz.routeOpts', {}) };
+  const m = o.modes || {};
+  // Earlier versions: tube / local
+  o.modes = { ...OPT_DEFAULTS.modes, ...(m.tube !== undefined ? { metro: m.tube } : {}), ...(m.local !== undefined ? { bus: m.local, tram: m.local } : {}), ...Object.fromEntries(Object.entries(m).filter(([k]) => k in OPT_DEFAULTS.modes)) };
+  return o;
+}
 
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
-  opts: { ...OPT_DEFAULTS, ...storage.get('trakz.routeOpts', {}) }, showOpts: false, fPanel: null, optPage: null, kindMenu: false,
+  opts: loadOpts(), showOpts: false, fPanel: null, optPage: null, kindMenu: false,
   rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
@@ -650,16 +659,22 @@ function optionsText() {
 }
 function modesText() {
   const on = MODES.filter(([k]) => route.opts.modes?.[k]);
-  return on.length === MODES.length ? 'All' : on.length === 0 ? 'Trains only' : `Trains, ${on.map(([, n]) => n.toLowerCase()).join(', ')}`;
+  return on.length === MODES.length ? 'All' : `${on.length + 1} of ${MODES.length + 1}`; // trains always count
 }
 
 /** Does a connection use only the means of transport chosen in Options? */
 function modesAllow(j) {
-  const m = route.opts.modes || OPT_DEFAULTS.modes;
+  const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
+  const ok = (md) => (/SUBWAY|METRO/i.test(md) ? m.metro : /TRAM|LIGHT_RAIL/i.test(md) ? m.tram : /BUS|COACH/i.test(md) ? m.bus : true);
   return j.legs.every((l) => {
-    if (l.kind !== 'tube') return m.rrb || !l.dep?.flags?.includes('B');
-    if (l.t?.local) return l.t.walk || m.local;
-    return m.tube || !l.t?.steps?.some((x) => x.kind === 'tube');
+    if (l.kind !== 'tube') return l.dep?.flags?.includes('B') ? m.rrb : l.dep?.atoc === 'TW' ? m.metro : true;
+    if (l.t?.local) {
+      if (l.t.walk) return true;
+      // Once the link is loaded its rides are known; before that it's a bus or tram
+      const it = route.local.get(tflKey(l))?.its?.[0];
+      return it ? (it.legs || []).every((x) => ok(x.mode || '')) : m.bus || m.tram;
+    }
+    return m.metro || !l.t?.steps?.some((x) => x.kind === 'tube');
   });
 }
 /** "Viable connections only": nothing cancelled and no change put at risk by delays (from live data). */
@@ -677,12 +692,7 @@ function optionsHtml() {
   const tog = (key, label, on, help = '', mode = null) => `<label class="op-row op-tog ${mode ? 'op-mode' : ''}" ${mode ? `style="--mc:${MODE_LOOK[mode][0]}"` : ''}>${mode ? modeTile(mode) : ''}<span>${label}${help ? ` <button type="button" class="op-help" data-help aria-label="What does that mean?">?</button>` : ''}</span><input type="checkbox" role="switch" data-optkey="${key}" ${on ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>${help ? `<p class="op-tip" hidden>${help}</p>` : ''}`;
   const link = (page, label, value) => `<button type="button" class="op-row" data-optpage="${page}"><span>${label}</span><span class="op-val">${esc(value)}</span><span class="bd-chev">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'}</span></button>`;
   if (pg === 'modes') {
-    const allOn = MODES.every(([k]) => o.modes?.[k]);
-    const noneOn = MODES.every(([k]) => !o.modes?.[k]);
     return `${head('Means of transport', false)}<div class="op-list">
-      <button type="button" class="op-row" data-modes="all"><span>All</span>${allOn ? `<span class="op-check">${OPT_TICK}</span>` : ''}</button>
-      <button type="button" class="op-row" data-modes="none"><span>Trains only</span>${noneOn ? `<span class="op-check">${OPT_TICK}</span>` : ''}</button>
-    </div><div class="op-list">
       <div class="op-row op-fixed op-mode" style="--mc:${MODE_LOOK.rail[0]}">${modeTile('rail')}<span>National Rail trains</span><span class="op-val">Always</span></div>
       ${MODES.map(([k, n]) => tog(`mode:${k}`, n, o.modes?.[k], '', k)).join('')}
     </div>`;
@@ -717,10 +727,6 @@ function wireOptions(el) {
     const k = i.dataset.optkey;
     if (k.startsWith('mode:')) route.opts.modes = { ...OPT_DEFAULTS.modes, ...route.opts.modes, [k.slice(5)]: i.checked };
     else route.opts[k] = i.checked;
-    save(); render();
-  }));
-  el.querySelectorAll('[data-modes]').forEach((b) => (b.onclick = () => {
-    route.opts.modes = Object.fromEntries(MODES.map(([k]) => [k, b.dataset.modes === 'all']));
     save(); render();
   }));
   el.querySelectorAll('[data-change]').forEach((b) => (b.onclick = () => { route.opts.minChange = Number(b.dataset.change); save(); route.optPage = 'opts'; render(); }));
