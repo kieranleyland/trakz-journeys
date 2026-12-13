@@ -1370,3 +1370,8 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .db-stopnote .ico-x circle { fill: var(--late); stroke: none; }
 .db-stopnote .ico-x path { fill: none; stroke: var(--md-error-container); stroke-width: 2.6; stroke-linecap: round; }
 .bd-alert.x { font-size: 12px; }
+/* Live switch as a row under Date */
+.bd-live.bd-liverow { display: grid; grid-template-columns: 26px auto minmax(0, 1fr) 40px; gap: 12px; margin: 0; min-height: 56px; font: 500 17px/22px var(--font); border-bottom: 1px solid var(--md-outline-variant); }
+.bd-liverow .lb { justify-content: center; }
+.bd-liverow .bd-upd { text-align: right; font: 500 14px/20px var(--font); color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-liverow .lb i { width: 10px; height: 10px; }

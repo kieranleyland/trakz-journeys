@@ -271,6 +271,7 @@ function render() {
           <label>Date<input type="date" data-act="day" value="${wallDate(c)}"></label>
           <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
         </div>` : ''}
+        <label class="bd-opt bd-live bd-liverow" title="Update automatically every 30 seconds"><span class="bd-oi lb"><i class="${b.live ? 'on' : ''}"></i></span><span>Live</span><span class="bd-upd" data-updated>${updatedText()}</span><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>
         <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
         ${b.panel === 'filter' ? `<div class="bd-panel">
           <label>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}<input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg"></label>
@@ -280,10 +281,6 @@ function render() {
         </div>` : ''}
       </div>
       <div class="bd-list">
-        <div class="bd-status">
-          <label class="bd-live" title="Update automatically every 30 seconds"><input type="checkbox" role="switch" data-act="live" ${b.live ? 'checked' : ''}><span class="sw" aria-hidden="true"></span><span class="lb"><i class="${b.live ? 'on' : ''}"></i>Live</span></label>
-          <span data-updated>${updatedText()}</span>
-        </div>
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
         ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
           : b.loading && !b.calls.length ? '<p class="jp-empty">Loading the timetable…</p>'
