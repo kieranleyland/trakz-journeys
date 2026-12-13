@@ -1334,6 +1334,33 @@ function coachesHtml(l, lv) {
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
+/**
+ * Stops in Darwin's live calling points that the timetable doesn't have (a diverted train: 2W08 Harwich to
+ * Cambridge sent to Ely instead), put in Darwin's order after the stop before them.
+ */
+function withLiveStops(calls, s, nearW) {
+  const rows = [...(s?.pc || []), ...(s?.cp || [])];
+  if (!rows.length) return calls;
+  const out = [...calls];
+  const day = Math.floor(nearW / 86_400_000) * 86_400_000;
+  const wallOf = (t) => { const m = hm(t); if (m === null) return null; let w = day + m * 60_000; if (w < nearW - 12 * H) w += 24 * H; return w; };
+  let prev = null;
+  for (const [crs, name, st] of rows) {
+    if (!crs) continue;
+    const at = out.findIndex((c) => c.crs === crs);
+    if (at >= 0) { prev = crs; continue; }
+    const w = wallOf(st);
+    const i = prev ? out.findIndex((c) => c.crs === prev) + 1 : out.length;
+    out.splice(i, 0, { crs, name, arrW: w, depW: null, added: true });
+    prev = crs;
+  }
+  // A stop that is now the end has no departure; one in the middle keeps its time for both
+  out.forEach((c, i) => { if (c.added && i < out.length - 1) c.depW = c.arrW; });
+  return out;
+}
+/** Where the train now goes, by Darwin (differs from the timetable when it's diverted or cut short). */
+const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && sv.d !== l.dep.dest ? sv.d : null; };
+
 function infoHtml(j, k) {
   const l = j.legs[k];
   const svc = route.svc.get(l.dep.key);
@@ -1354,12 +1381,13 @@ function infoHtml(j, k) {
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   const top = `<div class="db-infotop">
       <p>${dateLong(l.dep.depW)}</p>
-      <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${esc(l.dep.dest)}</b></p>
+      <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${esc(liveDest(l) || l.dep.dest)}</b></p>
       ${lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : ''}
     </div>`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
-  const calls = svc.calls.filter((x) => !x.isPass);
+  const sLive = route.live[liveKey(l)]?.s;
+  const calls = withLiveStops(svc.calls.filter((x) => !x.isPass), sLive, l.dep.depW);
   const v = live?.v ?? 0;
   // Darwin's estimates for the boarding station and every later stop (before TRUST has seen the train)
   const iFrom = calls.findIndex((c) => c.crs === l.from);
@@ -1400,6 +1428,7 @@ function infoHtml(j, k) {
     const showArr = c.arrW !== null && i > 0;
     const showDep = c.depW !== null && i < calls.length - 1;
     const stopNote = xs[i] ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>`
+      : c.added ? `<div class="db-stopnote">${ICON.okcircle}<span>Additional stop</span></div>`
       : endHere || e?.dx ? `<div class="db-stopnote">${ICON.okcircle}<span>Exit only, no entry allowed</span></div>`
         : startHere ? `<div class="db-stopnote">${ICON.okcircle}<span>Entry only, no exit allowed</span></div>` : '';
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
