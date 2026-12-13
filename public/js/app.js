@@ -34,7 +34,7 @@ on('close-panel', () => {});
 
 let opened = false;
 function show() {
-  const [kind, a, b, c] = location.hash.slice(1).split('/');
+  const [kind, a, b, c] = location.hash.slice(1).split('?')[0].split('/');
   const ok = (c) => {
     if (!c) return undefined;
     let code = c;
@@ -67,3 +67,5 @@ async function start() {
   window.addEventListener('hashchange', show);
 }
 start();
+// Notifications for saved journeys need a service worker on phones (it caches nothing)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

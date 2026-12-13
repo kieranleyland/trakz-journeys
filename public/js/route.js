@@ -1521,33 +1521,168 @@ function railHtml(j, k, lv) {
   </section>`;
 }
 
+// ---------- Live tracking (saved journeys, from 2 h before leaving until 30 min after arriving) ----------
+const inLiveWindow = (j, now = wallNow()) => now >= j.depW - 2 * H && now <= j.arrW + 30 * 60_000;
+const isSavedTrip = (j) => savedTrips().some((t) => t.key === tripKey(j));
+/**
+ * Where a journey stands with the live times: expected times of each leg (only from live data: a leg with no
+ * live time keeps its timetable time), changes that can no longer be made, and which step you're on now.
+ */
+function tripState(j, now = wallNow()) {
+  const lives = j.legs.map(legLive);
+  const minC = route.opts.minChange * 60_000;
+  const expDep = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.depW : l.dep.depW + (lives[k].dep ?? 0) * 60_000; };
+  const expArr = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.arrW : l.arr.arrW + (typeof lives[k].arr === 'number' ? lives[k].arr : 0) * 60_000; };
+  const missed = new Set(); // leg k can't be caught (from the leg before it, late)
+  const risk = new Set(); // leg k is at risk (less than your transfer time)
+  for (let k = 1; k < j.legs.length; k++) {
+    if (j.legs[k].kind === 'tube') continue;
+    let a = k - 1;
+    let walk = 0;
+    if (j.legs[a].kind === 'tube') { walk = j.legs[a].arrW - j.legs[a].depW; a -= 1; }
+    if (a < 0 || j.legs[a].kind === 'tube') continue;
+    const slack = expDep(k) - (expArr(a) + walk);
+    if (slack < 0) missed.add(k); else if (slack < minC) risk.add(k);
+  }
+  // The step you're on: waiting for or riding leg k, or changing before it (w<k-1>)
+  let step = 'end';
+  for (let k = 0; k < j.legs.length; k++) {
+    if (now < expDep(k)) { step = k > 0 && j.legs[k - 1].kind !== 'tube' && j.legs[k].kind !== 'tube' ? `w${k - 1}` : `${k}`; break; }
+    if (now < expArr(k)) { step = `${k}`; break; }
+  }
+  const problem = j.legs.findIndex((l, k) => lives[k].x || missed.has(k));
+  return { lives, missed, risk, step, expDep, expArr, broken: problem >= 0, problem, onTrack: problem < 0 && !risk.size };
+}
+
+/** Search again from where the journey breaks (or is at risk), to the same destination. */
+function findAlternatives(j) {
+  const st = tripState(j);
+  let p = st.problem >= 0 ? st.problem : [...st.risk][0] ?? 0;
+  if (p > 0 && j.legs[p - 1].kind === 'tube') p -= 1; // change across town: start from the station you arrive at
+  const from = j.legs[p].from;
+  const prevRail = p > 0 ? p - 1 : -1;
+  const at = Math.max(wallNow(), prevRail >= 0 ? st.expArr(prevRail) : j.depW);
+  route.alt = { from, to: j.legs.at(-1).to, orig: `${name(j.legs[0].from)} – ${name(j.legs.at(-1).to)}, ${fmtWall(j.depW)} – ${fmtWall(j.arrW)}` };
+  Object.assign(route, { from, to: j.legs.at(-1).to, via: null, via2: null, showVia: false, at, mode: 'dep', showResults: true, detail: null, info: null, earlier: 0, later: 0, optPage: null });
+  if ((location.hash || '').startsWith('#trips')) location.hash = '#route';
+  route.page = 'search';
+  render();
+  window.scrollTo(0, 0);
+  search(true);
+}
+
+const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>';
+const REFRESH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg>';
+const tripAlertsOn = (key) => !!storage.get('trakz.tripAlerts', {})[key];
+
+// ---------- Notifications for saved journeys (while the app is open or in the background) ----------
+let watchBusy = false;
+async function notify(id, title, body, key) {
+  const opts = { body, tag: `${key}|${id}`, icon: '/icons/icon-192.png', data: { trip: key } };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) { await reg.showNotification(title, opts); return; }
+  } catch { /* fall back */ }
+  try { new Notification(title, opts); } catch { /* not supported here */ }
+}
+/** Check live times for saved journeys with notifications on, and tell you what changed or what's next. */
+async function watchTrips() {
+  if (watchBusy || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const on = storage.get('trakz.tripAlerts', {});
+  const trips = savedTrips().filter((t) => on[t.key] && inLiveWindow(t));
+  if (!trips.length) return;
+  watchBusy = true;
+  try {
+    const keep = route.rows;
+    route.rows = trips.map((t) => ({ ...t, changes: t.legs.length - 1 }));
+    await refreshLive().catch(() => {});
+    route.rows = keep;
+    const sent = storage.get('trakz.tripSent', {});
+    for (const k of Object.keys(sent)) if (!trips.some((t) => t.key === k) && !savedTrips().some((t) => t.key === k)) delete sent[k];
+    const now = wallNow();
+    for (const t of trips) {
+      const j = { ...t, changes: t.legs.length - 1 };
+      const st = tripState(j, now);
+      const done = sent[t.key] || (sent[t.key] = {});
+      const say = (id, value, title, body) => { if (done[id] === value) return; done[id] = value; notify(id, title, body, t.key); };
+      const plat = (k) => { const p = st.lives[k].plat; return p ? ` from platform ${p}` : ''; };
+      const nextText = (n) => {
+        const x = j.legs[n];
+        if (!x) return '';
+        if (x.kind === 'tube') return `Then ${x.t?.walk ? 'walk' : tubeSteps(x).map((y) => shortLine(y.name)).join(', ') || 'across town'} to ${name(x.to)}.`;
+        return `Next: ${x.dep.hc} to ${x.dep.dest} at ${fmtWall(st.expDep(n))}${plat(n)}.`;
+      };
+      j.legs.forEach((l, k) => {
+        if (l.kind === 'tube') return;
+        const lv = st.lives[k];
+        const what = `${fmtWall(l.dep.depW)} ${name(l.from)} to ${name(l.to)}`;
+        if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.from)}. Look for an alternative.`);
+        if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.to)}. Look for an alternative.`);
+        if (lv.x || now > st.expDep(k)) return;
+        if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `Delay: ${what}`, `Now expected to leave at ${fmtWall(st.expDep(k))}, ${lv.dep} min late.`);
+        if (lv.platChanged) say(`p${k}`, lv.plat, `Platform change: ${what}`, `Now leaves from platform ${lv.plat}.`);
+        if (st.missed.has(k)) say(`m${k}`, 1, "Change can't be made", `${l.dep.hc} leaves ${name(l.from)} at ${fmtWall(st.expDep(k))}, before you get there. Look for an alternative.`);
+        else if (st.risk.has(k)) say(`r${k}`, 1, 'Change at risk', `Only ${Math.max(0, Math.round((st.expDep(k) - st.expArr(k - 1)) / 60_000))} min to change at ${name(l.from)} for ${l.dep.hc}.`);
+        if (k === 0 && now >= st.expDep(0) - 10 * 60_000) say('go', 1, `Your train leaves at ${fmtWall(st.expDep(0))}`, `${l.dep.hc} to ${l.dep.dest} from ${name(l.from)}${plat(0)}.`);
+      });
+      j.legs.forEach((l, k) => {
+        if (l.kind === 'tube' || st.lives[k].x) return;
+        const last = k === j.legs.length - 1;
+        if (now >= st.expArr(k) - 5 * 60_000 && now < st.expArr(k)) {
+          say(`c${k}`, 1, last ? `Arriving at ${name(l.to)} soon` : `Change at ${name(l.to)} soon`, last ? `Expected at ${fmtWall(st.expArr(k))}.` : `Expected at ${fmtWall(st.expArr(k))}. ${nextText(k + 1)}`);
+        }
+      });
+    }
+    storage.set('trakz.tripSent', sent);
+  } finally { watchBusy = false; }
+  if (route.detail && trips.some((t) => t.key === route.detail)) render();
+}
+setInterval(() => watchTrips(), 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) watchTrips(); });
+// A tapped notification opens its journey
+const openTripKey = (key) => {
+  if (!key || !savedTrips().some((t) => t.key === key)) return;
+  if (!(location.hash || '').startsWith('#trips')) location.hash = '#trips';
+  setTimeout(() => { route.detail = key; route.info = null; route.stopsOpen = new Set(); render(); const t = savedTrips().find((x) => x.key === key); if (t) refreshTrip(t); }, 50);
+};
+navigator.serviceWorker?.addEventListener('message', (e) => openTripKey(e.data?.openTrip));
+{ const m = /[?&]trip=([^&]+)/.exec(location.hash); if (m) setTimeout(() => openTripKey(decodeURIComponent(m[1])), 1500); }
+setTimeout(() => watchTrips(), 5_000);
+
 function detailHtml(j) {
   const saved = savedTrips().some((t) => t.key === tripKey(j));
   const lives = j.legs.map(legLive);
   const now = wallNow();
+  const live = saved && inLiveWindow(j, now);
+  const ts = tripState(j, now);
   const parts = [];
   const alerts = [];
+  const order = [];
+  const step = (id, html) => { order.push(id); parts.push(live ? `<div class="lt-step" data-step="${id}">${html}</div>` : html); };
   j.legs.forEach((l, k) => {
     const lv = lives[k];
     if (l.kind === 'tube') {
-      parts.push(linkLegHtml(j, k));
+      step(`${k}`, linkLegHtml(j, k));
       // Between two trains: more time for the change across town too
       const prev = j.legs[k - 1];
       const next = j.legs[k + 1];
+      if (ts.missed.has(k + 1)) parts.push(`<div class="db-transfer risk"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-xnote">${ICON.xcircle}<span>Change can't be made: ${esc(next.dep?.hc || 'the next train')} leaves ${fmtWall(ts.expDep(k + 1))}</span></p></div></div>`);
       if (prev && next && prev.kind !== 'tube' && next.kind !== 'tube') parts.push(`<div class="db-transfer db-morelink"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><button type="button" class="db-outline db-moretime" data-moretime="${k - 1}" data-moreout="${k + 1}">Increase transfer time</button></div></div>`);
       return;
     }
     if (lv.depX) alerts.push(`Stop cancelled: ${l.dep.hc} won't call at ${name(l.from)}.`);
     if (lv.arrX) alerts.push(`Stop cancelled: ${l.dep.hc} won't call at ${name(l.to)}.`);
     else if (lv.platChanged) alerts.push(`${l.dep.hc} departs ${name(l.from)} from platform ${lv.plat}.`);
-    parts.push(railHtml(j, k, lv));
+    step(`${k}`, railHtml(j, k, lv));
     const next = j.legs[k + 1];
     if (next && next.kind !== 'tube') {
       const wait = next.dep.depW - l.arr.arrW;
-      const risk = lv.arr !== null && wait - lv.arr * 60_000 < route.opts.minChange * 60_000;
-      if (risk) alerts.push(`Connection at ${name(l.to)} at risk: the train is expected ${lv.arr} min late.`);
+      const missed = ts.missed.has(k + 1);
+      const risk = missed || ts.risk.has(k + 1);
+      if (missed) alerts.push(`Change at ${name(l.to)} can't be made: ${l.dep.hc} is expected ${fmtWall(ts.expArr(k))}, ${next.dep.hc} leaves ${fmtWall(ts.expDep(k + 1))}.`);
+      else if (risk) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
       const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
-      parts.push(`<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
+      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? '<b>Change can\'t be made</b>' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
@@ -1561,10 +1696,14 @@ function detailHtml(j) {
       <button class="db-iconbtn" data-act="share" aria-label="Share">${ICON.share}</button>
     </header>
     <div class="db-sub"><span>${dateLong(j.depW)}</span><span>Duration: ${durShort(j.arrW - j.depW)}</span></div>
-    ${lives.some((x) => x.x) ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p></div></div>` : ''}
+    ${live ? `<div class="lt-bar"><button type="button" class="lt-btn" data-act="lt-refresh" aria-label="Refresh live times">${REFRESH}</button><span><b>Live tracking</b><small>${route.liveAt ? `Updated ${fmtWall(route.liveAt)}` : 'Timetable times'}</small></span>
+      <button type="button" class="lt-btn lt-bell ${tripAlertsOn(tripKey(j)) ? 'on' : ''}" data-act="lt-alerts" aria-pressed="${tripAlertsOn(tripKey(j))}">${BELL}<span>${tripAlertsOn(tripKey(j)) ? 'Notifications on' : 'Notify me'}</span></button></div>
+      ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
+    ${lives.some((x) => x.x) || ts.missed.size ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p>${live ? '<p>Look for an alternative below.</p>' : ''}</div></div>` : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
-    <div class="db-legs">${parts.join('')}</div>
+    <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); return h.replace('class="lt-step"', `class="lt-step ${ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''}"`); }).join(''); })() : parts.join('')}</div>
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
+    ${live && (ts.broken || ts.risk.size) ? '<div class="lt-altwrap"><button type="button" class="lt-alt" data-act="alts">Search for alternatives</button></div>' : ''}
     <p class="fineprint">Live train times: National Rail. Times are UK time. Check connections before you travel.</p>`;
   if (!wide() || !track) return html;
   const cut = html.indexOf('<div class="db-sub">');
@@ -1951,9 +2090,10 @@ function render() {
   el.innerHTML = `
     ${kindHeader('route', ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : '')}
     <div class="db-search ${ready ? 'cx-results' : ''}"><div class="db-search-form">${formHtml()}</div>
-    <div class="db-search-results">${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
+    <div class="db-search-results">${ready && route.alt && route.alt.from === route.from && route.alt.to === route.to ? `<div class="lt-orig"><div><b>Alternative connections</b><span>From ${esc(name(route.from))}</span><small>Original connection: ${esc(route.alt.orig)}</small></div><button type="button" class="db-iconbtn" data-act="alt-x" aria-label="Close alternatives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
   wire(el);
+  el.querySelector('[data-act="alt-x"]')?.addEventListener('click', () => { route.alt = null; render(); });
   el.querySelector('[data-act="fav"]')?.addEventListener('click', () => {
     const all = favRoutes();
     const k = (r) => `${r.from}|${r.to}|${r.via || ''}`;
@@ -2235,6 +2375,25 @@ async function longerChange(j, k, kOut, pick) {
 function wireDetail(el, j) {
   el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime), b.dataset.moreout ? Number(b.dataset.moreout) : undefined)));
   el.querySelector('[data-act="results"]').onclick = backToList;
+  el.querySelector('[data-act="alts"]')?.addEventListener('click', () => findAlternatives(j));
+  el.querySelector('[data-act="lt-refresh"]')?.addEventListener('click', () => refreshTrip(j).then(() => emit('toast', 'Live times updated')));
+  el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', async () => {
+    const all = storage.get('trakz.tripAlerts', {});
+    const key = tripKey(j);
+    if (all[key]) { delete all[key]; storage.set('trakz.tripAlerts', all); render(); return; }
+    if (!('Notification' in window)) { emit('toast', "This browser can't show notifications"); return; }
+    const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';
+    if (!ok) { emit('toast', 'Notifications are blocked for this site in your browser settings'); return; }
+    all[key] = true;
+    storage.set('trakz.tripAlerts', all);
+    render();
+    watchTrips();
+  });
+  // Live tracking: open at the step you're on, and keep the times fresh while it's open
+  const now = el.querySelector('.lt-step.now');
+  if (now && route.ltScrolled !== route.detail) { route.ltScrolled = route.detail; requestAnimationFrame(() => now.scrollIntoView({ block: 'center' })); }
+  clearInterval(route.ltTimer);
+  if (el.querySelector('.lt-bar')) route.ltTimer = setInterval(() => { if (route.detail === tripKey(j) && !document.hidden) refreshTrip(j); else clearInterval(route.ltTimer); }, 30_000);
   el.querySelector('[data-act="jmap"]')?.addEventListener('click', () => { route.jmap = true; render(); window.scrollTo(0, 0); });
   el.querySelectorAll('[data-info]').forEach((b) => (b.onclick = async () => {
     const k = Number(b.dataset.info);

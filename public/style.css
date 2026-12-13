@@ -1604,3 +1604,32 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .db-fac { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 4px; padding: 0; color: var(--md-on-surface-variant); font: 500 13px/18px var(--font); }
 .db-fac li { display: inline-flex; align-items: center; gap: 5px; }
 .db-fac svg, .db-facic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Live tracking of a saved journey */
+.lt-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--md-outline-variant); }
+.lt-bar > span { flex: 1; display: flex; flex-direction: column; font: 700 15px/20px var(--font); }
+.lt-bar small { font: 400 13px/18px var(--font); color: var(--md-on-surface-variant); }
+.lt-btn { display: inline-flex; align-items: center; gap: 6px; min-width: 44px; height: 44px; justify-content: center; padding: 0 12px; border: 0; border-radius: 22px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 600 14px/18px var(--font); cursor: pointer; }
+.lt-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lt-bell.on { background: var(--md-on-surface); color: var(--card); }
+.lt-banner { margin: 0; padding: 14px 16px; text-align: center; font: 700 17px/24px var(--font); background: var(--card); }
+.lt-banner.bad { color: var(--late); }
+.lt-banner.warn { color: var(--warn, #b26a00); }
+.lt-banner.ok { color: var(--ok, #3fb950); }
+.lt-legs .lt-step { transition: background .2s; }
+.lt-legs .lt-step.past { opacity: .5; }
+.lt-legs .lt-step.now { position: relative; margin: 8px 0; border-radius: 16px; overflow: hidden; }
+.lt-legs .lt-step.now > * { background: var(--md-surface-container-highest); }
+.lt-legs .lt-step.now::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 16px; pointer-events: none; }
+.lt-legs .lt-step.now::before { content: 'You are here'; display: block; width: max-content; margin: 12px 16px 0; padding: 2px 10px; border-radius: 10px; background: var(--accent); color: #fff; font: 700 12px/18px var(--font); }
+.lt-altwrap { position: sticky; bottom: 76px; z-index: 5; padding: 12px 16px; }
+.lt-alt { width: 100%; padding: 16px; border: 0; border-radius: 8px; background: var(--md-inverse-surface); color: var(--md-inverse-on-surface); font: 700 17px/22px var(--font); cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.db-xnote { display: flex; align-items: center; gap: 10px; margin: 4px 0; color: var(--late); font: 600 14px/20px var(--font); }
+.db-xnote svg { width: 22px; height: 22px; flex: none; }
+.db-xnote .ico-x circle { fill: var(--late); stroke: none; }
+.db-xnote .ico-x path { fill: none; stroke: var(--card); stroke-width: 2.6; stroke-linecap: round; }
+.lt-orig { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 14px 16px; border-radius: 12px; background: var(--card); }
+.lt-orig > div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.lt-orig b { font: 800 17px/22px var(--font); }
+.lt-orig span { font: 600 15px/20px var(--font); }
+.lt-orig small { font: 400 14px/20px var(--font); color: var(--md-on-surface-variant); }
