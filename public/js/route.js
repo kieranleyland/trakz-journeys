@@ -1,7 +1,7 @@
 // Journey planner (laid out like a travel-planner app): search with via / arrive-by / options, connection
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
-import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs } from './util.js';
+import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
@@ -238,6 +238,13 @@ async function search(fit = false) {
           route.rows = bestJourneys([...route.rows, ...keep(more), ...keep(more2)]);
         }
       }
+      // Across the sea: train to a port, the ferry, train on (Isle of Wight, Ireland, the Netherlands, ...)
+      if (!viaCalls && (!route.rows.length || [here, there].some((cs) => cs.some((x) => isShip(x))))) {
+        render();
+        const sea = await ferryJourneys(from, to, here, there, start, end, dates, minChange).catch(() => []);
+        if (seq !== route.seq) return;
+        route.rows = bestJourneys([...route.rows, ...keep(sea)]);
+      }
       // Bus and tram links: the actual buses and trams before the connections are shown
       await prefetchLocal();
       if (seq !== route.seq) return;
@@ -318,6 +325,42 @@ async function planTo(from, to, here, there, start, end, dates, minChange) {
     cityJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
   ]);
   return bestJourneys([...direct, ...changeJourneys(from, to, here, there, found.via, start, end, { minChange }), ...lon, ...city].filter(modesAllow));
+}
+
+/**
+ * Journeys with a ferry crossing: the sailings in the rail timetable (ships.json: port pairs with a sailing
+ * that day), the ones whose crossing brings the destination closer and isn't far off the way, then trains to
+ * the port and on from the other side. Sailings are few, so the ferry may leave hours after the train arrives.
+ */
+async function ferryJourneys(from, to, here, there, start, end, dates, minChange) {
+  if (!{ ...OPT_DEFAULTS.modes, ...route.opts.modes }.ferry) return [];
+  const S = (c) => state.stationByCrs.get(c);
+  const a = S(from);
+  const b = S(to);
+  const late = end + 30 * H;
+  const fdates = [...new Set([...dates, wallDate(late)])];
+  const lists = await Promise.all(fdates.map((d) => getJSON(`/tt/${d}/ships.json`).catch(() => [])));
+  const pairs = [...new Map(lists.flat().map(([p, q]) => [`${p}>${q}`, [p, q]])).values()];
+  const direct = km(a, b);
+  const cands = pairs.filter(([p, q]) => S(p) && S(q) && p !== to && q !== from && km(S(q), b) < km(S(p), b))
+    .map(([p, q]) => [p, q, km(a, S(p)) + km(S(p), S(q)) + km(S(q), b)])
+    .filter(([, , d]) => d <= direct * 1.6 + 40)
+    .sort((x, y) => x[2] - y[2]).slice(0, 3);
+  const calls = (c) => (c === from ? here : c === to ? there : stationCalls(c, fdates).catch(() => []));
+  const parts = await Promise.all(cands.map(async ([p, q]) => {
+    const [pc, qc] = await Promise.all([calls(p), calls(q)]);
+    const ships = directJourneys(p, q, pc, qc, start, late).filter((j) => j.legs.every((l) => isShip(l.dep)));
+    if (!ships.length) return [];
+    const [toPort, onward] = await Promise.all([
+      from === p ? null : planTo(from, p, here, pc, start, end, dates, minChange).catch(() => []),
+      q === to ? null : planTo(q, to, qc, there, start, late, fdates, minChange).catch(() => []),
+    ]);
+    let js = toPort ? joinStops(toPort.filter((j) => !j.legs.some((l) => isShip(l.dep))), ships, 0, { minChange, maxWait: 18 * H })
+      : ships.filter((j) => j.depW >= start && j.depW <= end);
+    if (onward) js = joinStops(js, onward.filter((j) => !j.legs.some((l) => isShip(l.dep))), 0, { minChange, maxWait: 6 * H });
+    return js;
+  }));
+  return bestJourneys(parts.flat());
 }
 
 /**
