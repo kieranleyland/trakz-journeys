@@ -169,7 +169,7 @@ export function extendJourneys(firsts, onwards, { minChange = MIN_CHANGE_MS, max
  * Every direct train, plus the journeys with changes that no other journey beats
  * (leaves no earlier, arrives no later, with no more changes).
  */
-export function bestJourneys(list) {
+export function bestJourneys(list, { alts = 0 } = {}) {
   const seen = new Set();
   const uniq = list.filter((j) => {
     const k = `${j.depW}|${j.arrW}|${j.changes}|${j.key}`;
@@ -191,9 +191,30 @@ export function bestJourneys(list) {
   const beats = (k, j) => k.depW >= j.depW && k.arrW <= j.arrW && k.changes <= j.changes
     && (k.depW > j.depW || k.arrW < j.arrW || k.changes < j.changes);
   // A journey still waiting for TfL's real Tube times isn't dropped yet (its typical times are rough)
-  return uniq.filter((j) => j.tflPending || (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && !k.tflPending && beats(k, j)))
-    .sort((p, q) => p.depW - q.depW || p.arrW - q.arrW || p.changes - q.changes);
+  const best = uniq.filter((j) => j.tflPending || (j.changes === 0 && !j.legs.some((l) => l.kind === 'tube')) || !uniq.some((k) => k !== j && !k.tflPending && beats(k, j)));
+  // Slower ways round: up to `alts` other sets of change stations (Stevenage instead of London), each with its
+  // own best journeys. The list hides them while "Fastest connections" is on.
+  if (alts > 0) {
+    const kept = new Set(best);
+    const shown = new Set(best.map(changesAt));
+    const ways = new Map();
+    for (const j of uniq) {
+      if (kept.has(j)) continue;
+      const w = changesAt(j);
+      if (!w || shown.has(w)) continue;
+      if (!ways.has(w)) ways.set(w, []);
+      ways.get(w).push(j);
+    }
+    const quickest = (js) => Math.min(...js.map((j) => j.arrW - j.depW));
+    const picked = [...ways.values()].map((js) => js.filter((j) => !js.some((k) => k !== j && beats(k, j))))
+      .sort((p, q) => quickest(p) - quickest(q)).slice(0, alts);
+    best.push(...picked.flat());
+  }
+  return best.sort((p, q) => p.depW - q.depW || p.arrW - q.arrW || p.changes - q.changes);
 }
+
+/** Where a journey changes: the stations its second and later legs start from ('' for a direct train). */
+const changesAt = (j) => j.legs.slice(1).map((l) => l.from).join('>');
 
 /**
  * Join journeys to a stopover with journeys on from it. `stay` is the least time there (0: no stop needed,

@@ -19,6 +19,8 @@ const HOURS = 3;
 // Last date the timetable covers (for the calendar)
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
+/** Route list: the best journeys and up to two slower ways round (shown with Fastest connections off). */
+const bestRows = (list) => bestJourneys(list, { alts: 2 });
 const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, modes: { rrb: true, metro: true, bus: true, tram: true, ferry: true } };
 const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
 // Colour and icon per means of transport (Options page)
@@ -194,7 +196,7 @@ async function search(fit = false) {
       const at = new Map(viaCalls.filter((x) => x.arrW !== null || x.depW !== null).map((x) => [x.key, x]));
       direct = direct.filter((j) => { const v = at.get(j.legs[0].dep.key); const t = v && (v.arrW ?? v.depW); return t && t > j.depW && t < j.arrW; });
     }
-    route.rows = bestJourneys(keep(direct));
+    route.rows = bestRows(keep(direct));
     route.loading = false;
     route.finding = true; // one spinner until everything below (changes, TfL buses, live times) is in
     route.searchedAt = Date.now();
@@ -215,13 +217,13 @@ async function search(fit = false) {
         const on = k < parts.length - 1 ? parts[k].filter((x) => !passesTo(x, there)) : parts[k];
         js = joinStops(js, on, stays[k - 1], { minChange, maxWait: stays[k - 1] + 2 * H });
       }
-      route.rows = bestJourneys(keep(js));
+      route.rows = bestRows(keep(js));
       await prefetchLocal();
       if (seq !== route.seq) return;
     } else if (!route.opts.direct) {
       const found = viaCalls ? { via: new Map([[via, viaCalls]]) } : await interchanges(from, to, here, there, start, end, dates).catch(() => ({ via: new Map() }));
       if (seq !== route.seq) return;
-      route.rows = bestJourneys([...route.rows, ...keep(changeJourneys(from, to, here, there, found.via, start, end, { minChange }).filter((j) => !viaCalls || !passesTo({ legs: j.legs.slice(0, -1) }, there)))]);
+      route.rows = bestRows([...route.rows, ...keep(changeJourneys(from, to, here, there, found.via, start, end, { minChange }).filter((j) => !viaCalls || !passesTo({ legs: j.legs.slice(0, -1) }, there)))]);
       render();
       // Across London by Tube: get off at one London terminal, Tube to another, train on
       if (!viaCalls && found.reach) {
@@ -230,7 +232,7 @@ async function search(fit = false) {
           cityJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
         ]);
         if (seq !== route.seq) return;
-        route.rows = bestJourneys([...route.rows, ...keep(extra), ...keep(city)]);
+        route.rows = bestRows([...route.rows, ...keep(extra), ...keep(city)]);
         // One more change on the way, always: it can beat a one-change journey
         {
           render();
@@ -239,14 +241,14 @@ async function search(fit = false) {
             hubFromJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
           ]);
           if (seq !== route.seq) return;
-          route.rows = bestJourneys([...route.rows, ...keep(more), ...keep(more2)]);
+          route.rows = bestRows([...route.rows, ...keep(more), ...keep(more2)]);
         }
         // As many changes as it takes, always
         {
           render();
           const deep = await planDeep(from, to, here, there, start, end, dates, minChange, 3).catch(() => []);
           if (seq !== route.seq) return;
-          route.rows = bestJourneys([...route.rows, ...keep(deep)]);
+          route.rows = bestRows([...route.rows, ...keep(deep)]);
         }
       }
       // Across the sea: train to a port, the ferry, train on (Isle of Wight, Ireland, the Netherlands, ...)
@@ -254,7 +256,7 @@ async function search(fit = false) {
         render();
         const sea = await ferryJourneys(from, to, here, there, start, end, dates, minChange).catch(() => []);
         if (seq !== route.seq) return;
-        route.rows = bestJourneys([...route.rows, ...keep(sea)]);
+        route.rows = bestRows([...route.rows, ...keep(sea)]);
       }
       // Bus and tram links: the actual buses and trams before the connections are shown
       await prefetchLocal();
@@ -762,7 +764,7 @@ async function prefetchTube() {
   }));
   // With TfL's real times across London: the earliest train on that each connection makes
   const minChange = route.opts.minChange * 60_000;
-  route.rows = bestJourneys((await Promise.all(route.rows.map((j) => retimeLinks(j, minChange).catch(() => j)))).map((j) => Object.assign(j, { tflPending: false })));
+  route.rows = bestRows((await Promise.all(route.rows.map((j) => retimeLinks(j, minChange).catch(() => j)))).map((j) => Object.assign(j, { tflPending: false })));
 }
 
 /**

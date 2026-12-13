@@ -76,3 +76,18 @@ test('stopovers: stay on the same train with no stop, or wait at least the lengt
   const stay = joinStops(firsts, onwards, 30 * M);
   assert.deepEqual(stay[0].legs.map((l) => l.dep.key), ['t1', 't3']);
 });
+
+test('alts: slower ways round kept, one set of change stations at a time', () => {
+  const leg = (from, to, key) => ({ from, to, dep: { key } });
+  const J = (legs, d, a) => ({ legs, depW: d * M, arrW: a * M, changes: legs.length - 1 });
+  const london = J([leg('BTN', 'STP', 'a'), leg('KGX', 'YRK', 'b')], 58, 256);
+  const london2 = J([leg('BTN', 'STP', 'c'), leg('KGX', 'YRK', 'd')], 88, 289);
+  const svg = J([leg('BTN', 'SVG', 'e'), leg('SVG', 'YRK', 'f')], 44, 266);
+  const svgWorse = J([leg('BTN', 'SVG', 'g'), leg('SVG', 'YRK', 'f')], 30, 266);
+  const pbo = J([leg('BTN', 'PBO', 'h'), leg('PBO', 'YRK', 'i')], 40, 300);
+  const far = J([leg('BTN', 'XXX', 'j'), leg('XXX', 'YRK', 'k')], 40, 400);
+  const all = [london, london2, svg, svgWorse, pbo, far];
+  assert.deepEqual(bestJourneys(all).map((j) => j.legs[0].dep.key), ['a', 'c']);
+  // Stevenage and Peterborough (the two quickest other ways); the slower Stevenage one is dropped
+  assert.deepEqual(bestJourneys(all, { alts: 2 }).map((j) => j.legs[0].dep.key), ['h', 'e', 'a', 'c']);
+});
