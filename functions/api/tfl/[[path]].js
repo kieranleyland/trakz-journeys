@@ -6,6 +6,7 @@
 //   /api/tfl/arrivals?stop=940GZZLU...&line=victoria  next trains at a station
 const BASE = 'https://api.tfl.gov.uk';
 const MODES = 'tube,dlr,elizabeth-line,overground';
+const JOURNEY_MODES = new Set(['tube', 'dlr', 'elizabeth-line', 'overground', 'bus', 'tram', 'river-bus']);
 const mem = new Map(); // per-isolate cache: url -> { at, body }
 
 const json = (body, status = 200, maxAge = 30) => new Response(JSON.stringify(body), {
@@ -80,7 +81,11 @@ export async function onRequest({ request, env, params }) {
       const to = q.get('to') || '';
       const at = q.get('at') || '';
       if (!LATLON.test(from) || !LATLON.test(to) || !/^\d{12}$/.test(at)) return json({ error: 'bad query' }, 400, 0);
-      const p = `/Journey/JourneyResults/${from}/to/${to}?date=${at.slice(0, 8)}&time=${at.slice(8)}&timeIs=Departing&mode=${MODES},walking&journeyPreference=leasttime&walkingSpeed=average`;
+      // Optional modes (e.g. bus,tram for a bus link across London); default: the rail lines
+      const want = (q.get('modes') || '').split(',').filter(Boolean);
+      if (want.some((m) => !JOURNEY_MODES.has(m))) return json({ error: 'bad modes' }, 400, 0);
+      const modes = want.length ? want.join(',') : MODES;
+      const p = `/Journey/JourneyResults/${from}/to/${to}?date=${at.slice(0, 8)}&time=${at.slice(8)}&timeIs=Departing&mode=${modes},walking&journeyPreference=leasttime&walkingSpeed=average`;
       return json(compactJourneys(await tfl(env, p, 60)), 200, 60);
     }
     if (path === 'arrivals') {

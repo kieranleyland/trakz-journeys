@@ -6,7 +6,7 @@ import { stationCalls, service, ttDates } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
-import { tflStatus, tflJourney, tflArrivals, tflLineId } from './tfl.js';
+import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
 import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
@@ -211,7 +211,7 @@ async function search(fit = false) {
       route.finding = false;
       render();
     }
-    await refreshLive();
+    await Promise.all([refreshLive(), prefetchLocal(seq)]);
     if (seq === route.seq) render();
   } catch (err) {
     if (seq !== route.seq) return;
@@ -438,10 +438,41 @@ async function loadLocal(j) {
     const a = state.stationByCrs.get(l.from);
     const b = state.stationByCrs.get(l.to);
     const utc = l.depW - ukOffsetMs(l.depW);
-    const its = a && b ? await localOptions(a, b, utc, { modes: transitModes() }).catch(() => null) : null;
+    // Across London: TfL's own journey planner (buses, trams); elsewhere Transitous
+    const its = !a || !b ? null : RAIL_TUBE[l.from] && RAIL_TUBE[l.to]
+      ? await tflLocal(a, b, l.depW).catch(() => null)
+      : await localOptions(a, b, utc, { modes: transitModes() }).catch(() => null);
     route.local.set(localKey(l), { its: its || [] });
   }));
   if (route.detail === tripKey(j)) render();
+}
+
+const TFL_LOCAL = { bus: ['BUS', '#DC241F'], tram: ['TRAM', '#66CC00'], 'river-bus': ['FERRY', '#00A0E2'], walking: ['WALK', null] };
+/** TfL journeys by bus or tram (whichever Options allow) between two London stations, as Transitous-style itineraries. */
+async function tflLocal(a, b, w) {
+  const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
+  const modes = [...(m.bus ? ['bus'] : []), ...(m.tram ? ['tram'] : [])];
+  if (!modes.length) return [];
+  const list = await tflOptions(a, b, w, modes);
+  const iso = (s) => { const x = Date.parse(`${s}Z`); return new Date(x - ukOffsetMs(x)).toISOString(); };
+  return (list || []).filter((j) => j.legs.every((x) => TFL_LOCAL[x.mode])).map((j) => ({
+    dep: iso(j.dep), arr: iso(j.arr), dur: j.dur, transfers: Math.max(0, j.legs.filter((x) => x.mode !== 'walking').length - 1),
+    legs: j.legs.map((x, i) => ({
+      mode: TFL_LOCAL[x.mode][0], route: x.mode === 'walking' ? null : x.line, agency: x.mode === 'walking' ? null : 'TfL',
+      head: x.dirs?.[0] ? cleanStop(x.dirs[0]) : null, colour: TFL_LOCAL[x.mode][1],
+      from: { name: i === 0 ? 'START' : cleanStop(x.from?.name) }, to: { name: i === j.legs.length - 1 ? 'END' : cleanStop(x.to?.name) },
+      dep: iso(x.dep), arr: iso(x.arr), sdep: null, sarr: null, rt: false, dur: x.dur, stops: x.stops ?? null,
+      via: (x.via || []).map((n) => [cleanStop(n), null]), m: x.m ?? null, fromTrack: x.from?.plat?.replace(/^Stop\s*/i, '') || null,
+    })),
+  }));
+}
+
+/** Show the actual buses in the list: load TfL's options for London bus links in the first connections. */
+async function prefetchLocal(seq) {
+  const js = route.rows.filter((j) => j.legs.some((l) => isLocal(l) && !l.t.walk && RAIL_TUBE[l.from] && RAIL_TUBE[l.to])).slice(0, 12);
+  if (!js.length) return;
+  await Promise.all(js.map((j) => loadLocal(j).catch(() => {})));
+  if (seq === route.seq) render();
 }
 
 /** Units in a train (numbers, class, coaches, seats) from Trakz. */

@@ -53,3 +53,10 @@ export async function tflArrivals(stop, line, dir) {
   const same = dir ? list.filter((a) => a.dir === dir) : list;
   return (same.length ? same : list).slice(0, 4);
 }
+
+/** TfL's options between two places by the given modes (e.g. ['bus', 'tram']), raw compact list (UK local times). */
+export async function tflOptions(a, b, w, modes) {
+  const ll = (s) => `${Number(s.la).toFixed(5)},${Number(s.lo).toFixed(5)}`;
+  const at = `${wallDate(w).replace(/-/g, '')}${fmtWall(w).replace(':', '')}`;
+  return get(`/api/tfl/journey?from=${ll(a)}&to=${ll(b)}&at=${at}&modes=${modes.join(',')}`, 60_000);
+}
