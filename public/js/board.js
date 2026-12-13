@@ -266,7 +266,7 @@ function render() {
     <div class="bd-wrap">
       <div class="bd-form">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
-        <button type="button" class="bd-opt" data-panel="date" aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date</span><b>${esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
+        <button type="button" class="bd-opt" data-panel="date" aria-expanded="${b.panel === 'date'}"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev ${b.panel === 'date' ? 'open' : ''}">${CHEV}</span></button>
         ${b.panel === 'date' ? `<div class="bd-panel">
           <label>Date<input type="date" data-act="day" value="${wallDate(c)}"></label>
           <label>Time<input type="time" data-act="time" value="${fmtWall(c)}"></label>
