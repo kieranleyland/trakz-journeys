@@ -1250,11 +1250,13 @@ function listHtml() {
     if (d !== day) { if (day !== null) items += `<li class="jp-day">${new Date(dateWallMs(d)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</li>`; day = d; }
     items += connCard(j, i, now);
   });
+  const hidden = [...hide].filter((j) => showable(j)).length;
   const first = route.rows[0] ? wallDate(route.rows[0].depW) : wallDate(route.at ?? wallNow());
   const long = new Date(dateWallMs(first)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   return `
     <div class="cx-dateline"><span>${long}</span><button type="button" class="cx-btn ${route.at === null ? 'on' : ''}" data-act="now">Now</button><button type="button" class="cx-btn" data-more="earlier">Earlier</button></div>
     ${route.finding ? '<p class="cx-finding">Looking for connections with changes…</p>' : ''}
+    ${route.opts.fastest && hidden ? `<p class="cx-fastnote"><span>Showing the fastest connections: ${hidden} slower ${hidden === 1 ? 'one is' : 'ones are'} hidden.</span><button type="button" data-optdirect="fastest">What does this mean?</button></p>` : ''}
     <ul class="jp-list cx-list">${items || `<li class="jp-empty">${route.finding ? 'No direct trains. Looking for journeys with a change…' : `No connections ${route.mode === 'dep' ? 'leaving' : 'arriving'} in this time range${route.opts.direct ? ' (direct only)' : ''}.`}</li>`}</ul>
     <button class="jp-more" data-more="later">Later</button>`;
 }
@@ -2075,7 +2077,7 @@ function wire(el) {
     storage.set('trakz.routeOpts', route.opts);
     if (k === 'direct') fresh(); else render();
   }));
-  el.querySelectorAll('[data-optdirect]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optdirect; route.optDirect = true; render(); window.scrollTo(0, 0); }));
+  el.querySelectorAll('[data-optdirect]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optdirect; route.optDirect = true; if (route.optPage === 'fastest') route.fastTab = route.mode === 'arr' ? 'arr' : 'dep'; render(); window.scrollTo(0, 0); }));
   el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
   el.querySelector('[data-opt="minChange"]')?.addEventListener('change', (e) => { route.opts.minChange = Number(e.target.value); storage.set('trakz.routeOpts', route.opts); fresh(); });
