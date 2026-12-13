@@ -231,8 +231,8 @@ async function search(fit = false) {
         ]);
         if (seq !== route.seq) return;
         route.rows = bestJourneys([...route.rows, ...keep(extra), ...keep(city)]);
-        // Still not much: try one more change on the way
-        if (route.rows.length < 4) {
+        // One more change on the way, always: it can beat a one-change journey
+        {
           render();
           const [more, more2] = await Promise.all([
             hubJourneys(from, to, here, there, found, start, end, dates, minChange).catch(() => []),
@@ -241,8 +241,8 @@ async function search(fit = false) {
           if (seq !== route.seq) return;
           route.rows = bestJourneys([...route.rows, ...keep(more), ...keep(more2)]);
         }
-        // Still little: as many changes as it takes
-        if (route.rows.length < 3) {
+        // As many changes as it takes, always
+        {
           render();
           const deep = await planDeep(from, to, here, there, start, end, dates, minChange, 3).catch(() => []);
           if (seq !== route.seq) return;
@@ -307,14 +307,20 @@ function passesTo(j, there) {
 async function interchanges(from, to, here, there, start, end, dates) {
   const a = state.stationByCrs.get(from);
   const b = state.stationByCrs.get(to);
-  const sample = (calls, ok, group) => {
+  // Several trains of each kind (same operator, route and class), taken in turn so every kind is in: fast and
+  // stopping trains of one operator share a kind, and a single sample often misses the stations only some call at
+  const sample = (calls, ok, group, per = 6, cap = 96) => {
     const seen = new Map();
     for (const c of calls) {
       if (!ok(c)) continue;
       const g = group(c);
-      if (!seen.has(g)) seen.set(g, c);
+      if (!seen.has(g)) seen.set(g, []);
+      if (seen.get(g).length < per) seen.get(g).push(c);
     }
-    return [...seen.values()].slice(0, 24);
+    const lists = [...seen.values()];
+    const out = [];
+    for (let k = 0; k < per && out.length < cap; k++) for (const l of lists) if (l[k] && out.length < cap) out.push(l[k]);
+    return out;
   };
   const outs = sample(here, (c) => c.depW !== null && c.depW >= start && c.depW <= end, (c) => `${c.dest}|${c.atoc}|${c.hc?.[0]}`);
   const ins = sample(there, (c) => c.arrW !== null && c.arrW >= start && c.arrW <= end + 3 * 3_600_000, (c) => `${c.origin}|${c.atoc}|${c.hc?.[0]}`);
@@ -336,9 +342,16 @@ async function interchanges(from, to, here, there, start, end, dates) {
   const common = [...reach].filter((x) => x !== from && x !== to && feed.has(x) && state.stationByCrs.has(x))
     .map((x) => { const st = state.stationByCrs.get(x); return [x, km(a, st) + km(st, b)]; })
     .sort((p, q) => p[1] - q[1]);
-  let cands = common.filter(([, d]) => d <= direct * 1.6 + 15).slice(0, 8);
+  let cands = common.filter(([, d]) => d <= direct * 1.6 + 15).slice(0, 16);
   // Nothing on the way (Audley End to Witham changes in London): the nearest few further out
-  if (cands.length < 2) cands = common.filter(([, d]) => d <= direct * 5 + 60).slice(0, Math.max(3, cands.length));
+  if (cands.length < 2) cands = common.filter(([, d]) => d <= direct * 5 + 60).slice(0, Math.max(4, cands.length));
+  // Also the busiest stations the first trains reach on the way, even if no sampled train into the destination
+  // called there: their own timetables show whether a train goes on (changeJourneys checks each one)
+  const extra = [...reach].filter((x) => x !== from && x !== to && !cands.some(([y]) => y === x) && state.stationByCrs.has(x))
+    .map((x) => { const st = state.stationByCrs.get(x); return [x, km(a, st) + km(st, b), reach.count.get(x) || 0]; })
+    .filter(([, d]) => d <= direct * 1.6 + 15)
+    .sort((p, q) => q[2] - p[2] || p[1] - q[1]).slice(0, 8).map(([x, d]) => [x, d]);
+  cands = [...cands, ...extra];
   const lists = await Promise.all(cands.map(([x]) => stationCalls(x, dates).catch(() => [])));
   return { via: new Map(cands.map(([x], i) => [x, lists[i]])), reach, feed };
 }
@@ -367,7 +380,7 @@ const morningAfter = (w) => dateWallMs(wallDate(w - 3 * H)) + 24 * H + 5 * H;
  */
 export async function planDeep(from, to, here, there, start, end, dates, minChange, depth = 3) {
   const base = await planTo(from, to, here, there, start, end, dates, minChange).catch(() => []);
-  if (base.length >= 3 || depth <= 0 || !base.found) return base;
+  if ((base.length >= 3 && depth < 3) || depth <= 0 || !base.found) return base; // the top level always looks further
   const S = (c) => state.stationByCrs.get(c);
   const a = S(from);
   const b = S(to);
@@ -469,7 +482,7 @@ async function hubFromJourneys(from, to, here, there, found, start, end, dates, 
   const hubs = [...(found.reach?.count || new Map())]
     .filter(([x]) => x !== from && x !== to && S(x) && km(a, S(x)) + km(S(x), b) <= direct * 1.4 + 20 && km(a, S(x)) < direct)
     .sort((p, q) => q[1] - p[1] || km(a, S(q[0])) - km(a, S(p[0])))
-    .slice(0, 2).map(([x]) => x);
+    .slice(0, 3).map(([x]) => x);
   const lists = await Promise.all(hubs.map(async (h) => {
     const hc = found.via?.get(h) || await stationCalls(h, dates).catch(() => []);
     const firsts = directJourneys(from, h, here, hc, start, end);
@@ -493,7 +506,7 @@ async function hubJourneys(from, to, here, there, found, start, end, dates, minC
     .filter(([x]) => x !== from && x !== to && S(x) && km(a, S(x)) + km(S(x), b) <= direct * 1.4 + 20 && km(S(x), b) < direct)
     // Busiest first; on a tie the one furthest back along the line (the junction a branch line starts at)
     .sort((p, q) => q[1] - p[1] || km(S(q[0]), b) - km(S(p[0]), b))
-    .slice(0, 3).map(([x]) => x);
+    .slice(0, 4).map(([x]) => x);
   const lists = await Promise.all(hubs.map(async (h) => {
     const hc = found.via?.get(h) || await stationCalls(h, dates).catch(() => []);
     const firsts = await planTo(from, h, here, hc, start, end, dates, minChange).catch(() => []);
