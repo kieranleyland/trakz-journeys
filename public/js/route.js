@@ -11,7 +11,7 @@ import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, dif
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
-import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow } from './alertcore.js';
+import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
@@ -822,6 +822,7 @@ function legLive(l) {
     platChanged: !!(e?.plat && l.dep.plat && e.plat !== l.dep.plat),
     reason: e?.reason || '',
     done: !!e?.done,
+    notices: trainNotices(lv?.s),
   };
 }
 
@@ -1489,7 +1490,19 @@ function facilitiesHtml(svc) {
   return f.length ? `<ul class="db-fac" aria-label="On board">${f.map(([k, t]) => `<li title="${esc(t)}">${FAC_ICON[k]}<span>${esc(t)}</span></li>`).join('')}</ul>` : '';
 }
 
-function railHtml(j, k, lv) {
+// At-seat ordering, on the operator's own site (the same page as the QR code on the seat)
+const AT_SEAT = {
+  GR: { url: 'https://lnerfoodanddrink.co.uk/en/home', all: true }, // LNER
+  AW: { url: 'https://food-and-drink.tfw.wales/en/home', all: false }, // Transport for Wales: trains with catering only
+};
+function atSeat(l, svc) {
+  const op = AT_SEAT[l.dep?.atoc];
+  if (!op) return null;
+  if (!op.all && !(svc?.am || '').split('|')[1]) return null;
+  return op.url;
+}
+
+function railHtml(j, k, lv, { onBoard = false } = {}) {
   const l = j.legs[k];
   const open = route.stopsOpen.has(`${k}`);
   const svc = route.svc.get(l.dep.key);
@@ -1513,7 +1526,9 @@ function railHtml(j, k, lv) {
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
         ${facilitiesHtml(svc)}
+        ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
         ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
+        ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
         <button class="db-stops" data-stops="${k}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops in between'}</button>
@@ -1657,7 +1672,7 @@ function detailHtml(j) {
       return;
     }
     else if (lv.platChanged) alerts.push(`${l.dep.hc} departs ${name(l.from)} from platform ${lv.plat}.`);
-    step(`${k}`, railHtml(j, k, lv));
+    step(`${k}`, railHtml(j, k, lv, { onBoard: live && now >= ts.expDep(k) && now < ts.expArr(k) && !lv.x }));
     const next = j.legs[k + 1];
     if (next && next.kind !== 'tube') {
       const wait = next.dep.depW - l.arr.arrW;

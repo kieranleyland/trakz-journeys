@@ -1647,3 +1647,6 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .db-help[aria-expanded="true"] { background: var(--accent); color: #fff; }
 .db-altpop { position: relative; margin: 10px 12px 4px; padding: 14px 16px; border-radius: 8px; background: var(--accent); color: #fff; font: 400 15px/22px var(--font); }
 .db-altpop::before { content: ''; position: absolute; top: -8px; right: 22px; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--accent); }
+.db-atseat { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 12px 14px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font: 700 15px/20px var(--font); }
+.db-atseat svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.db-atseat span:nth-child(2) { flex: 1; }

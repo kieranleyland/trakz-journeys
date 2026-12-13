@@ -42,6 +42,27 @@ export function liveFromBoard(services, l) {
   return { e: departureEntry(s), arrLate, s };
 }
 
+/**
+ * Notices about one train from Darwin: toilets out of use (where the operator sends coach-by-coach data, with
+ * each toilet's status) and the operator's own notices for that train. [{ id, text }]
+ */
+export function trainNotices(s) {
+  if (!s) return [];
+  const out = [];
+  const loos = (s.fm || []).filter((c) => /^(standard|accessible)$/i.test(c[3] || '') && /^(inservice|notinservice)$/i.test(c[4] || ''));
+  const off = loos.filter((c) => /^notinservice$/i.test(c[4]));
+  const acc = loos.filter((c) => /^accessible$/i.test(c[3]));
+  if (loos.length && off.length === loos.length) out.push({ id: 'wc', text: 'No toilets in use on this train' });
+  else if (off.length) out.push({ id: 'wc', text: `Reduced toilet facilities: ${off.length} of ${loos.length} toilets out of use` });
+  if (acc.length && acc.every((c) => /^notinservice$/i.test(c[4])) && off.length < loos.length) out.push({ id: 'wca', text: 'Accessible toilet out of use' });
+  for (const t of s.aa || []) {
+    let h = 0;
+    for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    out.push({ id: `aa${(h >>> 0).toString(36)}`, text: t });
+  }
+  return out;
+}
+
 /** A leg's status from its live record (same shape the app uses). */
 export function legStatus(l, rec) {
   if (l.kind === 'tube') return { known: false, x: false, depX: false, arrX: false, delayed: false, dep: null, arr: null, plat: '', platChanged: false, reason: '', done: false, tube: true };
@@ -58,6 +79,7 @@ export function legStatus(l, rec) {
     platChanged: !!(e?.plat && l.dep.plat && e.plat !== l.dep.plat),
     reason: e?.reason || '',
     done: !!e?.done,
+    notices: trainNotices(rec?.s),
   };
 }
 
@@ -113,6 +135,7 @@ export function tripEvents(j, st, now, name) {
     const what = `${fmtWall(l.dep.depW)} ${name(l.from)} to ${name(l.to)}`;
     if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.from)}. Look for an alternative.`);
     if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.to)}. Look for an alternative.`);
+    if (!lv.x && now < st.expArr(k)) for (const n of lv.notices || []) say(`n${k}${n.id}`, n.text, `${l.dep.hc}: ${what}`, n.text);
     if (lv.x || now > st.expDep(k)) return;
     if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `Delay: ${what}`, `Now expected to leave at ${fmtWall(st.expDep(k))}, ${lv.dep} min late.`);
     if (lv.platChanged) say(`p${k}`, lv.plat, `Platform change: ${what}`, `Now leaves from platform ${lv.plat}.`);

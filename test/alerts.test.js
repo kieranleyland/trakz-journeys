@@ -55,3 +55,14 @@ test('push: VAPID key made once, JWT signed for the push service', async () => {
   assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, dec(sig), new TextEncoder().encode(`${h}.${p}`)));
   assert.equal((await subId('https://push.example/abc')).length, 32);
 });
+
+test('train notices: toilets out of use and operator notices', async () => {
+  const { trainNotices } = await import('../public/js/alertcore.js');
+  const s = { fm: [['A', 'S', null, 'Standard', 'NotInService'], ['B', 'S', null, 'Accessible', 'NotInService'], ['C', 'S', null, 'None', null]], aa: ['Catering is not available on this train'] };
+  const n = trainNotices(s);
+  assert.equal(n[0].text, 'No toilets in use on this train');
+  assert.equal(n.at(-1).text, 'Catering is not available on this train');
+  const some = trainNotices({ fm: [['A', 'S', null, 'Standard', 'InService'], ['B', 'S', null, 'Accessible', 'NotInService']] });
+  assert.deepEqual(some.map((x) => x.text), ['Reduced toilet facilities: 1 of 2 toilets out of use', 'Accessible toilet out of use']);
+  assert.deepEqual(trainNotices({ fm: [['A', 'S', null, 'Standard', 'Unknown']] }), []);
+});
