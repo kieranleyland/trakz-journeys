@@ -5,7 +5,7 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned } from './route.js';
+import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort } from './route.js';
 import { parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 
@@ -164,6 +164,7 @@ async function refresh() {
     jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
       if (crs === b.crs) Object.assign(b.trust, got || {});
     }).catch(() => {}));
+    if (calls.some((x) => x.atoc === 'CC')) jobs.push(loadC2c());
     // Units allocated (a shorter train than planned is busier)
     jobs.push(fetch(`/api/consist?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
       if (crs === b.crs) Object.assign(b.consist ||= {}, got || {});
@@ -196,7 +197,7 @@ function status(x) {
 }
 
 function busyLevel(s, x) {
-  const short = !!x && x.depW !== null && shorterThanPlanned(b.consist?.[x.key], x.depW);
+  const short = !!x && x.depW !== null && (shorterThanPlanned(b.consist?.[x.key], x.depW) || c2cShort(x));
   let n = 0;
   if (s?.lc && /^[123]$/.test(String(s.lc))) n = Number(s.lc);
   else if (Number.isFinite(s?.al)) n = s.al >= 90 ? 4 : s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;

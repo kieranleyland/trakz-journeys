@@ -616,7 +616,7 @@ async function refreshLive() {
       route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prev ? prev.std : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
-  await loadConsists(legs.map((l) => l.dep.key));
+  await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null]);
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
   if (open) await loadTfl(open);
@@ -819,6 +819,18 @@ export const segFor = (cs, depW) => {
   const hhmm = fmtWall(depW);
   return cs?.segs?.find((g) => g.fd <= hhmm && hhmm < g.td) || cs?.segs?.find((g) => g.fd >= hhmm) || cs?.segs?.[0] || null;
 };
+/** c2c trains running with less room than planned today (c2c's live formations, via Trakz): "date" -> Set("hc|HH:MM"). */
+let c2c = { at: 0, short: {} };
+export async function loadC2c() {
+  if (Date.now() - c2c.at < 5 * 60_000) return;
+  c2c.at = Date.now();
+  try {
+    const r = await fetch('/api/formation/c2c');
+    if (r.ok) c2c.short = Object.fromEntries(Object.entries((await r.json()).short || {}).map(([d, xs]) => [d, new Set(xs)]));
+  } catch { /* offline: keep what we had */ }
+}
+export const c2cShort = (x) => x?.atoc === 'CC' && x.depW !== null && !!c2c.short[wallDate(x.depW)]?.has(`${x.hc}|${fmtWall(x.depW)}`);
+
 /** Fewer coaches allocated than first planned for the section the leg boards in (Trakz keeps the plan in `p`). */
 export function shorterThanPlanned(cs, depW) {
   const seg = segFor(cs, depW);
@@ -945,7 +957,7 @@ function busyOf(l) {
   const sv = lv?.s;
   // A shorter train than planned (from the units allocated, or the operator saying so) is busier: no caption,
   // it raises the level like the operator's own figures would
-  const short = shorterThanPlanned(route.consist.get(l.dep.key), l.dep.depW) || [sv?.r, ...(sv?.aa || [])].some((t) => SHORT_FORMED.test(t || ''));
+  const short = shorterThanPlanned(route.consist.get(l.dep.key), l.dep.depW) || c2cShort(l.dep) || [sv?.r, ...(sv?.aa || [])].some((t) => SHORT_FORMED.test(t || ''));
   if (!sv) return short ? { level: 2, pct: null, likely: false, why: [], train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
   if (sv.x) return null;
   const loads = (sv.fm || []).map((c) => c[2]).filter((v) => Number.isFinite(v));
