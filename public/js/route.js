@@ -351,14 +351,17 @@ export async function ferryJourneys(from, to, here, there, start, end, dates, mi
     const [pc, qc] = await Promise.all([calls(p), calls(q)]);
     const ships = directJourneys(p, q, pc, qc, start, late).filter((j) => j.legs.every((l) => isShip(l.dep)));
     if (!ships.length) return [];
-    const [toPort, onward] = await Promise.all([
-      from === p ? null : planTo(from, p, here, pc, start, end, dates, minChange).catch(() => []),
-      q === to ? null : planTo(q, to, qc, there, start, late, fdates, minChange).catch(() => []),
-    ]);
+    const toPort = from === p ? null : await planTo(from, p, here, pc, start, end, dates, minChange).catch(() => []);
     let js = toPort ? joinStops(toPort.filter((j) => !j.legs.some((l) => isShip(l.dep))), ships, 0, { minChange, maxWait: 18 * H })
       : ships.filter((j) => j.depW >= start && j.depW <= end);
-    if (onward) js = joinStops(js, onward.filter((j) => !j.legs.some((l) => isShip(l.dep))), 0, { minChange, maxWait: 6 * H });
-    return js;
+    if (q === to || !js.length) return js;
+    // On from the far side, planned around when the ferries get in (a long window would sample mostly
+    // other days' trains and miss today's, e.g. a rail replacement bus)
+    const arr = js.map((j) => j.arrW);
+    const lo = Math.min(...arr);
+    const hi = Math.max(...arr) + 6 * H;
+    const onward = await planTo(q, to, qc, there, lo, hi, [...new Set([wallDate(lo), wallDate(hi)])], minChange).catch(() => []);
+    return joinStops(js, onward.filter((j) => !j.legs.some((l) => isShip(l.dep))), 0, { minChange, maxWait: 6 * H });
   }));
   return bestJourneys(parts.flat());
 }
