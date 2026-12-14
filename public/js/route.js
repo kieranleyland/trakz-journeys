@@ -2188,10 +2188,12 @@ function infoHtml(j, k) {
     const endHere = endsEarly && i === lastRun;
     const startHere = startsLate && i === firstRun;
     const showArr = c.arrW !== null && i > 0;
-    const showDep = c.depW !== null && i < calls.length - 1;
+    const exitOnly = !xs[i] && !c.added && (endHere || !!e?.dx);
+    // Exit only: no departure time, as nobody can board here
+    const showDep = c.depW !== null && i < calls.length - 1 && !exitOnly;
     const stopNote = xs[i] ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>`
       : c.added ? `<div class="db-stopnote info">${ICON.alert}<span>Additional stop</span></div>`
-      : endHere || e?.dx ? `<div class="db-stopnote">${ICON.okcircle}<span>Exit only, no entry allowed</span></div>`
+      : exitOnly ? `<div class="db-stopnote">${ICON.okcircle}<span>Exit only, no entry allowed</span></div>`
         : startHere ? `<div class="db-stopnote">${ICON.okcircle}<span>Entry only, no exit allowed</span></div>` : '';
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
