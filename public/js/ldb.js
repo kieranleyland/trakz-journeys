@@ -141,6 +141,7 @@ export function patternChange(s, hereCrs, ttCalls) {
   const ttSet = new Set(tt.map((c) => c.crs));
   const live = new Set([hereCrs, ...rows.map((r) => r[0])]);
   const cancelled = rows.filter((r) => r[5] && !tail.has(r[0])).map((r) => r[1]);
+  const missingCrs = tt.filter((c) => !live.has(c.crs)).map((c) => c.crs);
   const missing = tt.filter((c) => !live.has(c.crs)).map((c) => c.name);
   // A timetabled stop we couldn't name a station for (a platform group) between the same neighbours
   // may be this stop: not counted as extra
@@ -152,8 +153,8 @@ export function patternChange(s, hereCrs, ttCalls) {
     return pub.slice(Math.max(0, a), z < 0 ? pub.length : z).some((c) => !c.crs);
   };
   const added = rows.filter((r, i) => !r[5] && !ttSet.has(r[0]) && !unnamedBetween(i)).map((r) => r[1]);
-  if (cancelled.length || missing.length) return { x: true, cancelled, missing, added };
-  if (added.length) return { x: false, cancelled, missing, added };
+  if (cancelled.length || missing.length) return { x: true, cancelled, missing, missingCrs, added };
+  if (added.length) return { x: false, cancelled, missing, missingCrs, added };
   return null;
 }
 

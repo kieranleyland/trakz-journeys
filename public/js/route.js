@@ -2018,7 +2018,9 @@ function infoHtml(j, k) {
     return `<span>${fmtWall(sched)}</span>${exp !== null ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(exp)}</em>` : '<span></span>'}`;
   };
   // Part cancelled: the train starts later or ends earlier than timetabled
-  const xs = calls.map((c) => !!estAt(c)?.x);
+  // Timetabled stops Darwin no longer lists (the train won't call): cancelled, as the banner says
+  const gone = new Set(legPattern(l)?.missingCrs || []);
+  const xs = calls.map((c, i) => !!estAt(c)?.x || (i > iFrom && gone.has(c.crs) && !estAt(c)));
   const runs = xs.map((x) => !x);
   const firstRun = runs.indexOf(true);
   const lastRun = runs.lastIndexOf(true);
@@ -2026,7 +2028,7 @@ function infoHtml(j, k) {
   const startsLate = firstRun > 0 && xs.slice(0, firstRun).every(Boolean);
   const rows = calls.map((c, i) => {
     const seen = seenAt(c);
-    const e = estAt(c);
+    const e = estAt(c) || (xs[i] ? { x: true } : null);
     const passed = i <= lastSeen;
     const mine = c.crs === l.from || c.crs === l.to;
     const ends = i === 0 || i === calls.length - 1;
