@@ -49,7 +49,7 @@ function towards(j) {
     return toEnd === null || (toEnd <= whole * 1.1 + 5 && fromStart <= whole * 1.3 + 5);
   });
 }
-const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, modes: { express: true, stopping: true, rrb: true, metro: true, bus: true, tram: true, ferry: true } };
+const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, fewer: false, modes: { express: true, stopping: true, rrb: true, metro: true, bus: true, tram: true, ferry: true } };
 const MODES = [['express', 'Express trains'], ['stopping', 'Stopping trains'], ['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
 // Colour and icon per means of transport (Options page)
 // Metro: London Underground and DLR, Tyne and Wear Metro, Glasgow Subway (a generic "M", not any one network's sign)
@@ -1188,6 +1188,7 @@ function formHtml() {
       ${chip('data-chip="fastest"', 'Fastest connections', o.fastest !== false)}
       ${chip('data-optdirect="via"', 'Stopovers', !!v)}
       ${chip('data-optdirect="modes"', 'Means of transport', off)}
+      ${chip('data-chip="fewer"', 'Fewer changes', !!o.fewer)}
       ${chip('data-chip="viable"', 'Viable connections only', !!o.viable)}
       ${chip('data-chip="direct"', 'Direct services', !!o.direct)}
     </div>`;
@@ -1210,11 +1211,12 @@ function formHtml() {
 /** Fastest / Viable connections as switches under Options, each with an i that says what it does. */
 const QUICK = [
   ['fastest', 'Fastest connections', 'Shows the connections that get you there soonest while leaving as late as possible. Slower ones are hidden; turn this off to see every connection.'],
+  ['fewer', 'Fewer changes', 'Prefers connections with fewer changes: one with more changes is hidden when another with fewer leaves within half an hour of it and arrives no more than half an hour later.'],
   ['viable', 'Viable connections only', 'Shows only connections with nothing cancelled and no change that delays put at risk, based on live running information.'],
 ];
 function quickToggles(o) {
   return `<div class="jp-quick">${QUICK.map(([k, label, help]) => {
-    const on = k === 'fastest' ? o.fastest !== false : !!o.viable;
+    const on = k === 'fastest' ? o.fastest !== false : !!o[k];
     return `<div class="jp-qrow"><label class="bd-tog jp-qtog"><input type="checkbox" role="switch" data-qopt="${k}" ${on ? 'checked' : ''}><span class="jp-qlabel">${label}</span><span class="sw" aria-hidden="true"></span></label><button type="button" class="jp-qi" data-qi="${k}" aria-expanded="${route.qInfo === k}" aria-label="About ${label}" title="What does this mean?">i</button></div>${route.qInfo === k ? `<p class="jp-qtip">${help}</p>` : ''}`;
   }).join('')}</div>`;
 }
@@ -1459,6 +1461,12 @@ function listHtml() {
   let day = null;
   let items = '';
   const hide = route.opts.fastest ? slower(route.rows.filter(showable)) : new Set();
+  // Fewer changes: drop a connection when one with fewer changes leaves around the same time and isn't much later
+  if (route.opts.fewer) {
+    const ok = route.rows.filter(showable);
+    const HALF = 30 * 60_000;
+    for (const j of ok) if (ok.some((k) => k.changes < j.changes && Math.abs(k.depW - j.depW) <= HALF && k.arrW <= j.arrW + HALF)) hide.add(j);
+  }
   route.rows.forEach((j, i) => {
     if (!showable(j) || hide.has(j)) return;
     const d = wallDate(j.depW);
@@ -1471,7 +1479,7 @@ function listHtml() {
   return `
     <div class="cx-dateline"><span>${long}</span><button type="button" class="cx-btn ${route.at === null ? 'on' : ''}" data-act="now">Now</button><button type="button" class="cx-btn" data-more="earlier">Earlier</button></div>
     ${route.finding ? '<p class="cx-finding">Looking for connections with changes…</p>' : ''}
-    ${route.opts.fastest && hidden ? `<p class="cx-fastnote"><span>Showing the fastest connections: ${hidden} slower ${hidden === 1 ? 'one is' : 'ones are'} hidden.</span><button type="button" data-optdirect="fastest">What does this mean?</button></p>` : ''}
+    ${(route.opts.fastest || route.opts.fewer) && hidden ? `<p class="cx-fastnote"><span>Showing the ${route.opts.fastest && route.opts.fewer ? 'fastest connections with the fewest changes' : route.opts.fewer ? 'connections with the fewest changes' : 'fastest connections'}: ${hidden} ${hidden === 1 ? 'other is' : 'others are'} hidden.</span><button type="button" data-optdirect="fastest">What does this mean?</button></p>` : ''}
     <ul class="jp-list cx-list">${items || `<li class="jp-empty">${route.finding ? 'No direct trains. Looking for journeys with a change…' : `No connections ${route.mode === 'dep' ? 'leaving' : 'arriving'} in this time range${route.opts.direct ? ' (direct only)' : ''}.`}</li>`}</ul>
     <button class="jp-more" data-more="later">Later</button>`;
 }
