@@ -2044,26 +2044,13 @@ function infoHtml(j, k) {
 }
 
 /**
- * The page header for the journey planner and the departures / arrivals board: one drop-down to switch
- * between them (as DB Navigator), the light / dark switch, and `extra` buttons.
+ * The page header for the journey planner and the departures / arrivals board: its title (they are tabs in
+ * the top bar), the light / dark switch on phones, and `extra` buttons.
  */
-export function kindHeader(kind, extra = '', crs = null) {
+export function kindHeader(kind, extra = '') {
   const label = { route: 'Journey planner', dep: 'Departures', arr: 'Arrivals' }[kind];
-  const c0 = crs || storage.get('trakz.boardCrs', null) || route.from || '';
-  const c = String(c0).startsWith('@') ? encodeURIComponent(c0) : c0;
-  const item = (k, href, text) => `<a role="menuitem" href="${href}" ${k === kind ? 'aria-current="true"' : ''}>${text}</a>`;
-  return `<header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-kind aria-expanded="false" aria-haspopup="true">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-    <div class="jp-kindmenu" role="menu" hidden>${item('route', '#route', 'Journey planner')}${item('dep', `#board/${c}/dep`, 'Departures')}${item('arr', `#board/${c}/arr`, 'Arrivals')}</div></div><span class="narrow-only">${modeBtn()}</span>${extra}</header>`;
+  return `<header class="db-head jp-dbhead"><h1 class="jp-kindbtn jp-title">${label}</h1><span class="narrow-only">${modeBtn()}</span>${extra}</header>`;
 }
-// One listener for both pages: open / close the drop-down, close it after a choice or a tap elsewhere
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-kind]');
-  document.querySelectorAll('.jp-kind').forEach((k) => {
-    const open = btn && k.contains(btn) ? k.querySelector('.jp-kindmenu').hidden : false;
-    k.querySelector('.jp-kindmenu').hidden = !open;
-    k.querySelector('[data-kind]').setAttribute('aria-expanded', String(open));
-  });
-});
 
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';

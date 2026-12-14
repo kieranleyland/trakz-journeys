@@ -1752,3 +1752,8 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
   .db-search.bd-stack { max-width: none; }
   .db-search:not(.bd-stack) { grid-template-columns: calc(54vw - 48px) minmax(0, 1fr); }
 }
+
+/* Page title (no menu: Journey planner, Departures and Arrivals are tabs in the top bar) */
+.jp-title { margin: 0; cursor: default; }
+.lbl-narrow { display: none; }
+@media (max-width: 999.98px) { .lbl-wide { display: none; } .lbl-narrow { display: inline; } }
