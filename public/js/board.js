@@ -40,6 +40,10 @@ const lateCls = (v) => (v >= MAJOR_DELAY_MIN ? 'late' : v >= MINOR_DELAY_MIN ? '
 
 // ---- Desktop: the live map beside the board, showing the trains on it ----
 const MAP_ORIGIN = 'https://trakz.pages.dev';
+// The map's background follows light / dark mode here
+new MutationObserver(() => {
+  mapFrame?.contentWindow?.postMessage({ trakz: 'theme', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light' }, MAP_ORIGIN);
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 const wide = matchMedia('(min-width: 1100px)');
 let mapFrame = null;
 let mapSent = '';
