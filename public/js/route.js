@@ -1909,6 +1909,10 @@ navigator.serviceWorker?.addEventListener('message', (e) => openTripKey(e.data?.
 { const m = /[?&]trip=([^&]+)/.exec(location.hash); if (m) setTimeout(() => openTripKey(decodeURIComponent(m[1])), 1500); }
 setTimeout(() => watchTrips(), 5_000);
 
+// A change the live times say you won't make: as a transfer, with a note and a way to find another route
+const MISSED_NOTE = `<p class="db-xnote db-missnote"><span class="db-ic">${ICON.alert}</span><span>Connecting train may not be caught</span></p>`;
+const FIND_ALT = '<button type="button" class="db-outline db-moretime" data-act="alts">Find alternative</button>';
+
 function detailHtml(j) {
   const saved = savedTrips().some((t) => t.key === tripKey(j));
   const lives = j.legs.map(legLive);
@@ -1926,7 +1930,7 @@ function detailHtml(j) {
       // Between two trains: more time for the change across town too
       const prev = j.legs[k - 1];
       const next = j.legs[k + 1];
-      if (ts.missed.has(k + 1)) parts.push(`<div class="db-transfer risk"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-xnote">${ICON.xcircle}<span>Change can't be made: ${esc(next.dep?.hc || 'the next train')} leaves ${fmtWall(ts.expDep(k + 1))}</span></p></div></div>`);
+      if (ts.missed.has(k + 1)) parts.push(`<div class="db-transfer risk"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body">${MISSED_NOTE}${FIND_ALT}</div></div>`);
       if (prev && next && prev.kind !== 'tube' && next.kind !== 'tube') parts.push(`<div class="db-transfer db-morelink"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><button type="button" class="db-outline db-moretime" data-moretime="${k - 1}" data-moreout="${k + 1}">Increase transfer time</button></div></div>`);
       return;
     }
@@ -1940,7 +1944,7 @@ function detailHtml(j) {
       const risk = missed || ts.risk.has(k + 1);
       if (risk && !missed) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
       const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
-      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? '<b>Change can\'t be made</b>' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? `<p class="db-xnote">${ICON.xcircle}<span>${esc(l.dep.hc)} expected ${fmtWall(ts.expArr(k))}, ${esc(next.dep.hc)} leaves ${fmtWall(ts.expDep(k + 1))}</span></p>` : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
+      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? 'Transfer' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? MISSED_NOTE : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}${missed ? FIND_ALT : `<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button>`}</div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
@@ -2655,7 +2659,7 @@ async function longerChange(j, k, kOut, pick) {
 function wireDetail(el, j) {
   el.querySelectorAll('[data-moretime]').forEach((b) => (b.onclick = () => moreTime(j, Number(b.dataset.moretime), b.dataset.moreout ? Number(b.dataset.moreout) : undefined)));
   el.querySelector('[data-act="results"]').onclick = backToList;
-  el.querySelector('[data-act="alts"]')?.addEventListener('click', () => findAlternatives(j));
+  el.querySelectorAll('[data-act="alts"]').forEach((b) => b.addEventListener('click', () => findAlternatives(j)));
   el.querySelector('[data-act="althelp"]')?.addEventListener('click', () => { route.altHelp = !route.altHelp; render(); });
   el.querySelector('[data-act="lt-refresh"]')?.addEventListener('click', () => refreshTrip(j).then(() => emit('toast', 'Live times updated')));
   el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', async () => {
