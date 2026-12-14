@@ -235,7 +235,9 @@ async function search(fit = false) {
     // beats is never shown, not even as a slower way round (Audley End to Shelford on the 16:02 to Norwich,
     // back from Cambridge North at 17:10, when the 16:56 direct gets there at 17:10)
     const beat = [...(viaCalls ? [] : directJourneys(from, to, here, there, start - H, end)), ...directJourneys(from, to, here, there, end, end + 6 * H)];
-    wasted = (j) => round(j) || (j.legs.length > 1 && beat.some((k) => k.depW >= j.depW && k.arrW <= j.arrW));
+    // Not with a stopover: stopping somewhere on purpose is slower than a direct train, and the train on from
+    // the stopover often called at the start already (Euston to Birmingham with 15 min in Rugby)
+    if (!viaCalls) wasted = (j) => round(j) || (j.legs.length > 1 && beat.some((k) => k.depW >= j.depW && k.arrW <= j.arrW));
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
     const chain = !!viaCalls; // planned stop by stop, each part with as many changes as it needs
