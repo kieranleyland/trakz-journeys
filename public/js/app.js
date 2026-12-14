@@ -47,7 +47,9 @@ function show() {
   if (page === 'board') {
     setPage('board');
     if (!opened) { openRoute(body, {}); opened = true; }
-    openBoard(body, (a || '').toUpperCase() || null, b, c);
+    let code = a || '';
+    try { code = decodeURIComponent(code); } catch { /* keep as is */ }
+    openBoard(body, isStop(code) ? (ensurePlace(code) ? code : null) : code.toUpperCase() || null, b, c);
     return;
   }
   closeBoard();

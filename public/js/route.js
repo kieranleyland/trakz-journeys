@@ -21,13 +21,16 @@ ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el &
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
 /** Route list: the best journeys and up to two slower ways round (shown with Fastest connections off). */
 const bestRows = (list) => bestJourneys(list, { alts: 2 });
-const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, modes: { rrb: true, metro: true, bus: true, tram: true, ferry: true } };
-const MODES = [['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
+const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, modes: { express: true, stopping: true, rrb: true, metro: true, bus: true, tram: true, ferry: true } };
+const MODES = [['express', 'Express trains'], ['stopping', 'Stopping trains'], ['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
 // Colour and icon per means of transport (Options page)
 // Metro: London Underground and DLR, Tyne and Wear Metro, Glasgow Subway (a generic "M", not any one network's sign)
 const METRO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5l7 8 7-8v14" stroke-width="2.6"/></svg>';
-const MODE_LOOK = { rail: ['#C8102E', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'], ferry: ['#0B6E99', 'ferry'] };
+const MODE_LOOK = { rail: ['#C8102E', 'train'], express: ['#282D37', 'train'], stopping: ['#878C96', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'], ferry: ['#0B6E99', 'ferry'] };
 const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'metro' ? METRO_ICON : ICON[i]}</span>`; };
+// Express: train class 1 in the headcode (Network Rail's express passenger class), and Eurostar; other passenger trains stop more
+const isExpress = (d) => d?.hc?.[0] === '1' || d?.atoc === 'ES';
+const MODE_PRESETS = [['all', 'All', () => true], ['local', 'Local and stopping services only', (k) => k !== 'express'], ['express', 'Express trains only', (k) => k === 'express']];
 const STAY_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const stopsText = () => [[route.via, route.viaMins], [route.via2, route.via2Mins]].filter(([c]) => c && state.stationByCrs.get(c))
   .map(([c, m]) => `${state.stationByCrs.get(c).n}${m ? ` (${stayText(m)})` : ''}`).join(', ');
@@ -1108,7 +1111,8 @@ function optionsText() {
 }
 function modesText() {
   const on = MODES.filter(([k]) => route.opts.modes?.[k]);
-  return on.length === MODES.length ? 'All' : `${on.length + 1} of ${MODES.length + 1}`; // trains always count
+  const preset = MODE_PRESETS.find(([, , f]) => MODES.every(([k]) => !!route.opts.modes?.[k] === f(k)));
+  return on.length === MODES.length ? 'All' : preset ? preset[1] : `${on.length} of ${MODES.length}`;
 }
 
 /** Does a connection use only the means of transport chosen in Options? */
@@ -1116,7 +1120,7 @@ function modesAllow(j) {
   const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
   const ok = (md) => (/SUBWAY|METRO/i.test(md) ? m.metro : /TRAM|LIGHT_RAIL/i.test(md) ? m.tram : /BUS|COACH/i.test(md) ? m.bus : true);
   return j.legs.every((l) => {
-    if (l.kind !== 'tube') return isShip(l.dep) ? m.ferry : l.dep?.flags?.includes('B') ? m.rrb : l.dep?.atoc === 'TW' ? m.metro : true;
+    if (l.kind !== 'tube') return isShip(l.dep) ? m.ferry : l.dep?.flags?.includes('B') ? m.rrb : l.dep?.atoc === 'TW' ? m.metro : isExpress(l.dep) ? m.express : m.stopping;
     if (l.t?.local) {
       if (l.t.walk) return true;
       // Once the link is loaded its rides are known; before that it's a bus or tram
@@ -1146,7 +1150,8 @@ function optionsHtml() {
   const link = (page, label, value) => `<button type="button" class="op-row" data-optpage="${page}"><span>${label}</span><span class="op-val">${esc(value)}</span><span class="bd-chev">${'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'}</span></button>`;
   if (pg === 'modes') {
     return `${head('Means of transport', false)}<div class="op-list">
-      <div class="op-row op-fixed op-mode" style="--mc:${MODE_LOOK.rail[0]}">${modeTile('rail')}<span>National Rail trains</span><span class="op-val">Always</span></div>
+      ${MODE_PRESETS.map(([k, n, f]) => `<button type="button" class="op-row op-preset" data-modepreset="${k}" aria-pressed="${MODES.every(([m]) => !!o.modes?.[m] === f(m))}"><span>${n}</span>${MODES.every(([m]) => !!o.modes?.[m] === f(m)) ? `<span class="op-tick">${OPT_TICK}</span>` : ''}</button>`).join('')}
+      <div class="op-gap" aria-hidden="true"></div>
       ${MODES.map(([k, n]) => tog(`mode:${k}`, n, o.modes?.[k], '', k)).join('')}
     </div>`;
   }
@@ -1216,6 +1221,11 @@ function wireOptions(el) {
     const k = i.dataset.optkey;
     if (k.startsWith('mode:')) route.opts.modes = { ...OPT_DEFAULTS.modes, ...route.opts.modes, [k.slice(5)]: i.checked };
     else route.opts[k] = i.checked;
+    save(); render();
+  }));
+  el.querySelectorAll('[data-modepreset]').forEach((b) => (b.onclick = () => {
+    const f = MODE_PRESETS.find(([k]) => k === b.dataset.modepreset)[2];
+    route.opts.modes = Object.fromEntries(MODES.map(([k]) => [k, f(k)]));
     save(); render();
   }));
   el.querySelectorAll('[data-fasttab]').forEach((b) => (b.onclick = () => { route.fastTab = b.dataset.fasttab; render(); }));
@@ -1388,7 +1398,7 @@ function dbStop(crs, time, plat, { changed = false, last = false, first = false,
   return `<div class="db-stop ${first ? 'first' : ''} ${last ? 'last' : ''}">
     <div class="db-tc">${time}</div>
     <div class="db-dot" aria-hidden="true">${last ? ICON.pin : '<i></i>'}</div>
-    <a class="db-name" href="#board/${esc(crs)}">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span></a>
+    <a class="db-name" href="#board/${esc(String(crs).startsWith('@') ? encodeURIComponent(crs) : crs)}">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span></a>
     ${plat ? `<span class="db-pl ${changed ? 'changed' : ''}">Pl. ${esc(plat)}</span>` : ''}
     ${x ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>` : ''}
   </div>`;
@@ -1951,7 +1961,7 @@ function infoHtml(j, k) {
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname">${c.crs ? `<a href="#board/${esc(c.crs)}">${esc(c.name)}</a>` : esc(c.name)}</div>
+      <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
       ${stopNote}
     </li>`;
@@ -1975,7 +1985,8 @@ function infoHtml(j, k) {
  */
 export function kindHeader(kind, extra = '', crs = null) {
   const label = { route: 'Journey planner', dep: 'Departures', arr: 'Arrivals' }[kind];
-  const c = crs || storage.get('trakz.boardCrs', null) || route.from || '';
+  const c0 = crs || storage.get('trakz.boardCrs', null) || route.from || '';
+  const c = String(c0).startsWith('@') ? encodeURIComponent(c0) : c0;
   const item = (k, href, text) => `<a role="menuitem" href="${href}" ${k === kind ? 'aria-current="true"' : ''}>${text}</a>`;
   return `<header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-kind aria-expanded="false" aria-haspopup="true">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="jp-kindmenu" role="menu" hidden>${item('route', '#route', 'Journey planner')}${item('dep', `#board/${c}/dep`, 'Departures')}${item('arr', `#board/${c}/arr`, 'Arrivals')}</div></div>${modeBtn()}${extra}</header>`;

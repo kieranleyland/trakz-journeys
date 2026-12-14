@@ -1652,3 +1652,8 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 
 /* From and To fields: station names as written, not in capitals */
 .bd-field input[data-end="from"], .bd-field input[data-end="to"] { text-transform: none; }
+/* Means of transport: All / Local / Express presets above the switches */
+.op-preset .op-tick svg { width: 24px; height: 24px; fill: none; stroke: var(--db-green, #63A615); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.op-gap { height: 12px; background: var(--md-surface-container, rgba(0,0,0,.06)); }
+.cat-stop-bus { --tc: #8A2BA8; --ti: #fff; } .cat-stop-tram { --tc: #00875A; --ti: #fff; } .cat-stop-metro { --tc: #1E5AA8; --ti: #fff; } .cat-stop-ferry { --tc: #0B6E99; --ti: #fff; }
+.bd-src { margin: 12px 16px 0; font-size: 13px; color: var(--md-on-surface-variant); }

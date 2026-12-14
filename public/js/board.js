@@ -2,7 +2,8 @@
 // Timetable from Trakz; live times from Darwin (departures) and TRUST (both), refreshed every
 // 30 seconds while Live is on.
 import { state } from './state.js';
-import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
+import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
+import { isStop, ensurePlace } from './places.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort } from './route.js';
@@ -37,8 +38,10 @@ export function closeBoard() {
 export async function openBoard(el, crs, mode, train) {
   b.el = el;
   if (mode === 'arr' || mode === 'dep') { b.mode = mode; storage.set('trakz.boardMode', mode); }
-  const code = crs && state.stationByCrs.has(crs) ? crs : storage.get('trakz.boardCrs', null);
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
+  const saved = storage.get('trakz.boardCrs', null);
+  const known = (c) => c && (state.stationByCrs.has(c) || (isStop(c) && ensurePlace(c)));
+  const code = known(crs) ? crs : known(saved) ? saved : null;
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
@@ -66,7 +69,8 @@ export async function openBoard(el, crs, mode, train) {
   schedule();
 }
 
-const boardHash = () => `#board/${b.crs || ''}${b.mode === 'arr' ? '/arr' : ''}`;
+const crsHash = (c) => (c ? (isStop(c) ? encodeURIComponent(c) : c) : '');
+const boardHash = () => `#board/${crsHash(b.crs)}${b.mode === 'arr' ? '/arr' : ''}`;
 
 /** Journey information for the open train, with live times when known. */
 async function showTrain(quiet) {
@@ -98,6 +102,12 @@ async function load() {
   b.loading = true;
   b.error = null;
   render();
+  if (isStop(b.crs)) {
+    await loadStop(seq);
+    b.loading = false;
+    if (seq === b.seq) render();
+    return;
+  }
   try {
     const { dates = [], ahead = [] } = await ttIndex();
     const all = new Set([...dates, ...ahead]);
@@ -139,8 +149,72 @@ const destCrsOf = (n) => {
   return crsByName.get(n) || null;
 };
 
+// ---- Metro, tram, bus and ferry stops (Transitous) ----
+const STOP_KINDS = [['bus', 'Buses', /BUS|COACH/], ['tram', 'Trams', /TRAM|LIGHT_RAIL|CABLE|FUNICULAR|AERIAL/], ['metro', 'Underground and metro', /SUBWAY|METRO/], ['ferry', 'Ferries', /FERRY/]];
+const stopKind = (m) => (STOP_KINDS.find(([, , re]) => re.test(m || '')) || STOP_KINDS[0])[0];
+b.stopShow = { bus: true, tram: true, metro: true, ferry: true, ...storage.get('trakz.stopShow', {}) };
+const utcOfWall = (w) => w - ukOffsetMs(w - ukOffsetMs(w));
+
+/** Departures (or arrivals) at a stop, from the time on the board on, as far as the board reaches. */
+async function loadStop(seq = b.seq) {
+  const st = state.stationByCrs.get(b.crs);
+  if (!st) return;
+  const c = center();
+  const from = c - 10 * 60_000 - b.early * H;
+  const to = c + b.span * H;
+  const rows = [];
+  let t = from;
+  try {
+    // Up to a few pages: each answer covers at least two hours or 60 services
+    for (let k = 0; k < 4 && t < to; k++) {
+      const r = await fetch(`/api/stoptimes?at=${st.la},${st.lo}&name=${encodeURIComponent(st.n.split(',')[0])}&time=${new Date(utcOfWall(t)).toISOString()}${b.mode === 'arr' ? '&arr=1' : ''}`);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `error ${r.status}`);
+      if (d.stop?.name) b.stopName = d.stop.name;
+      const got = (d.list || []).map((x) => ({ ...x, w: toWall(Date.parse(x.t)), rw: x.rt ? toWall(Date.parse(x.rt)) : null }));
+      if (!got.length) break;
+      rows.push(...got);
+      const last = Math.max(...got.map((x) => x.w));
+      if (last <= t) break;
+      t = last + 60_000;
+    }
+    if (seq !== b.seq) return;
+    const seen = new Set();
+    b.stopRows = rows.filter((x) => { const k = `${x.route}|${x.head}|${x.t}`; if (seen.has(k)) return false; seen.add(k); return true; }).sort((p, q) => p.w - q.w);
+    b.updated = Date.now();
+  } catch (err) {
+    if (seq === b.seq) b.error = err.message || 'unavailable';
+  }
+}
+
+function stopVisible() {
+  const c = center();
+  const from = c - 10 * 60_000 - b.early * H;
+  const to = c + b.span * H;
+  return (b.stopRows || []).filter((x) => x.w >= from && x.w <= to && b.stopShow[stopKind(x.mode)]);
+}
+
+const STOP_ICON = { bus: ICON.bus, tram: ICON.tram, metro: ICON.tube, ferry: ICON.ferry };
+function stopRowHtml(x, i) {
+  const late = x.rw !== null ? Math.round((x.rw - x.w) / 60_000) : null;
+  const kind = stopKind(x.mode);
+  const chip = x.colour ? `style="--tc:${esc(x.colour)};--ti:${esc(x.text || '#fff')}"` : '';
+  return `<li class="bd-row ${x.x ? 'x' : ''}" style="--i:${Math.min(i, 12)}">
+    <div class="bd-main">
+      <span class="bd-t"><b class="${x.x ? 'struck' : ''}">${fmtWall(x.w)}</b>${!x.x && late !== null ? `<em class="${lateCls(late)}">${fmtWall(x.rw)}</em>` : ''}</span>
+      <span class="bd-mid">
+        <span class="bd-top"><span class="bd-mode cat-stop-${kind}" ${chip}>${STOP_ICON[kind]}</span><span class="bd-name">${esc(x.route || (kind === 'ferry' ? 'Ferry' : ''))}</span>${x.agency ? `<span class="bd-tag">${esc(x.agency)}</span>` : ''}</span>
+        <span class="bd-dest">${x.head ? `${b.mode === 'dep' ? 'to' : 'from'} ${esc(x.head)}` : ''}</span>
+        ${x.x ? '<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Cancelled</span>' : ''}
+      </span>
+      <span class="bd-pl">${x.track ? esc(/^\d/.test(x.track) || x.track.length <= 3 ? `Stop ${x.track}` : x.track) : ''}</span>
+    </div>
+  </li>`;
+}
+
 /** Live data for the trains on screen: Darwin for departures, TRUST running data for both. */
 async function refresh() {
+  if (isStop(b.crs)) { await loadStop(); return; }
   const crs = b.crs;
   const calls = visible();
   if (!crs || !calls.length) return;
@@ -254,12 +328,18 @@ function filterText() {
   return f.length ? f.join(' · ') : 'All';
 }
 
+function stopFilterText() {
+  const on = STOP_KINDS.filter(([k]) => b.stopShow[k]);
+  return on.length === STOP_KINDS.length ? 'All' : on.length ? on.map(([, n]) => n.split(' ')[0]).join(', ') : 'Nothing';
+}
+
 function render() {
   const el = b.el;
   if (!el || b.train) return;
   const st = state.stationByCrs.get(b.crs);
   const c = center();
-  const rows = visible();
+  const stop = isStop(b.crs);
+  const rows = stop ? stopVisible() : visible();
   const dayOf = (w) => new Date(dateWallMs(wallDate(w))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   const when = `${b.at === null || wallDate(c) === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`;
   const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
@@ -269,8 +349,9 @@ function render() {
       <div class="jp-form bd-form jp-dbform">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
         <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
-        <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
-        ${b.panel === 'filter' ? `<div class="bd-panel">
+        <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(stop ? stopFilterText() : filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
+        ${b.panel === 'filter' && stop ? `<div class="bd-panel"><fieldset class="bd-show"><legend>Show</legend>${STOP_KINDS.map(([k, n]) => `<label class="bd-tog"><span>${n}</span><input type="checkbox" role="switch" data-stopshow="${k}" ${b.stopShow[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</fieldset></div>`
+        : b.panel === 'filter' ? `<div class="bd-panel">
           <label>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}<input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg"></label>
           <label>Operator<select data-act="op"><option value="">All operators</option>${ops.map((o) => `<option value="${esc(o)}" ${o === b.filter.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label>
           <fieldset class="bd-show"><legend>Show</legend>${SHOW.map(([k, n]) => `<label class="bd-tog"><span>${n}</span><input type="checkbox" role="switch" data-show="${k}" ${b.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</fieldset>
@@ -280,8 +361,11 @@ function render() {
       <div class="db-search-results"><div class="jp-results bd-list">
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
         ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
-          : b.loading && !b.calls.length ? '<p class="jp-empty">Loading the timetable…</p>'
-          : b.error ? `<p class="jp-empty">Couldn't load this station (${esc(b.error)}).</p>`
+          : b.loading && !(stop ? b.stopRows?.length : b.calls.length) ? '<p class="jp-empty">Loading the timetable…</p>'
+          : b.error ? `<p class="jp-empty">Couldn't load this ${stop ? 'stop' : 'station'} (${esc(b.error)}).</p>`
+          : stop ? `<ul class="bd-rows">${rows.map(stopRowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'} found at this stop in this time range.</li>`}</ul>
+            <p class="bd-src">Bus, tram and metro times from <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>; live where the operator shares them.</p>
+            <button class="jp-more" data-act="later">Later</button>`
           : `${b.msgs.length ? `<div class="bd-msg"><span class="db-ic">${ICON.alert}</span><span>${esc(b.msgs[0])}</span></div>` : ''}
             <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'}${b.filter.via || b.filter.op ? ' match the filter' : ''} in this time range.</li>`}</ul>
             <button class="jp-more" data-act="later">Later</button>`}
@@ -309,8 +393,13 @@ function wire(el) {
   suggest(inp, (code) => {
     if (!code || !state.stationByCrs.has(code)) return;
     storage.set('trakz.boardCrs', code);
-    location.hash = `#board/${code}${b.mode === 'arr' ? '/arr' : ''}`;
-  }, { railOnly: true });
+    location.hash = `#board/${crsHash(code)}${b.mode === 'arr' ? '/arr' : ''}`;
+  });
+  el.querySelectorAll('[data-stopshow]').forEach((t) => (t.onchange = () => {
+    b.stopShow[t.dataset.stopshow] = t.checked;
+    storage.set('trakz.stopShow', b.stopShow);
+    render();
+  }));
   const liveSw = el.querySelector('[data-act="live"]'); // in the Date/Time panel, when open
   if (liveSw) liveSw.onchange = (e) => {
     b.live = e.target.checked;
@@ -322,7 +411,8 @@ function wire(el) {
     if (b.mode === x.dataset.mode) return;
     b.mode = x.dataset.mode;
     storage.set('trakz.boardMode', b.mode);
-    history.replaceState(null, '', `#board/${b.crs || ''}${b.mode === 'arr' ? '/arr' : ''}`);
+    history.replaceState(null, '', boardHash());
+    if (isStop(b.crs)) { b.stopRows = []; load(); return; }
     render();
     if (b.filter.via) { await loadVia(); render(); }
     refresh().then(render);
