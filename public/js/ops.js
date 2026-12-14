@@ -59,12 +59,13 @@ export function loadUsual(atocs) {
 
 /**
  * Usual busyness from the operator's own passenger counts, where they give seats too:
- * { level 1..4, pct, people, seats, day, few, op } or null. Same bands as Darwin's loading figures.
+ * { level 1..4, pct, people, seats, day, few, op } or null. Bands by people for each seat.
  */
 export function usualLoad(atoc, hc, crs, depW) {
   const u = atoc === 'LE' ? gaLoad(hc, crs, depW) : atoc === 'SE' ? seLoad(hc, crs, depW) : null;
   if (!u || !u.seats) return null;
   const pct = Math.round((u.people / u.seats) * 100);
-  return { ...u, pct, level: pct >= 90 ? 4 : pct >= 70 ? 3 : pct >= 35 ? 2 : 1, op: atoc === 'LE' ? 'Greater Anglia' : 'Southeastern' };
+  // People for each seat: most seats free, filling up, all seats taken (some standing), many standing
+  return { ...u, pct, level: pct >= 130 ? 4 : pct >= 85 ? 3 : pct >= 40 ? 2 : 1, op: atoc === 'LE' ? 'Greater Anglia' : 'Southeastern' };
 }
 export const usualText = (u) => `usually about ${u.people} people for ${u.seats} seats on ${u.day} (${u.op} passenger counts${u.few ? ', few counts' : ''})`;
