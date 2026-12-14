@@ -501,10 +501,24 @@ function busyLevel(s, x) {
     const ls = (s?.fm || []).map((c) => c[2]).filter(Number.isFinite);
     if (ls.length) { const a = ls.reduce((p, q) => p + q, 0) / ls.length; n = a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1; }
   }
-  // Shorter than planned: one level busier (at least medium)
-  return short ? Math.min(4, Math.max(n + 1, 2)) : n;
+  // One level busier for a shorter train than planned, and for each cancelled train before it on the same
+  // route (back to the last one that runs): their passengers end up on this one
+  const xs = x ? cancelledBefore(x).length : 0;
+  const raise = (short ? 1 : 0) + xs;
+  return raise ? Math.min(4, Math.max((n || 1) + raise, raise > 1 ? 3 : 2)) : n;
 }
-const occ = (n) => (n ? `<span class="occ l${n}" title="${['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Exceptionally high demand'][n]} expected">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
+/** Cancelled departures before this one going the same way (to its destination or a stop it calls at), within 90 min. */
+function cancelledBefore(x) {
+  if (rowMode(x) !== 'dep' || status(x)?.x) return [];
+  const t = timeOf(x);
+  const s = b.ldb[x.key]?.s;
+  const via = new Set([x.dest, ...(s?.cp || []).map((p) => p[1])].filter(Boolean));
+  const before = b.calls.filter((y) => y !== x && rowMode(y) === 'dep' && kindOf(y) !== 'freight' && kindOf(y) !== 'ecs' && !(y.passW !== null && y.passW !== undefined)
+    && via.has(y.dest) && timeOf(y) < t && t - timeOf(y) <= 90 * 60_000).sort((p, q) => timeOf(q) - timeOf(p));
+  const run = before.findIndex((y) => !status(y)?.x);
+  return run < 0 ? before : before.slice(0, run);
+}
+const occ = (n, why = '') => (n ? `<span class="occ l${n}" title="${['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Exceptionally high demand'][n]} expected${why ? `: ${esc(why)}` : ''}">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
 
 function rowHtml(x, i) {
   const st = status(x);
@@ -523,7 +537,7 @@ function rowHtml(x, i) {
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x))}</span>
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x), (() => { const c = rm === 'dep' ? cancelledBefore(x) : []; return c.length ? `the ${[...c].reverse().map((y) => `${fmtWall(timeOf(y))} to ${y.dest}`).join(', ')} ${c.length > 1 ? 'are' : 'is'} cancelled` : ''; })())}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}

@@ -653,11 +653,14 @@ async function refreshLive() {
         if (x) arrLate = 'x';
         else if (t !== null && hm(st) !== null) arrLate = diffMin(hm(st), t);
       }
-      // The train before this one to the same place: if it's cancelled, its passengers are on this one
+      // The trains before this one to the same place, back to the last one that runs: each cancelled one
+      // puts its passengers on this train
       const callsTo = (x) => (x.dc || []).includes(l.to) || (x.cp || []).some((p) => p[0] === l.to);
-      const prev = got.services.filter((x) => x !== s && x.x && hm(x.std) !== null && diffMin(hm(x.std), want) > 0 && diffMin(hm(x.std), want) <= 60 && callsTo(x))
-        .sort((p, q) => diffMin(hm(q.std), want) - diffMin(hm(p.std), want))[0];
-      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prev ? prev.std : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
+      const before = got.services.filter((x) => x !== s && hm(x.std) !== null && diffMin(hm(x.std), want) > 0 && diffMin(hm(x.std), want) <= 90 && callsTo(x))
+        .sort((p, q) => diffMin(hm(p.std), want) - diffMin(hm(q.std), want));
+      const run = before.findIndex((x) => !x.x);
+      const prevXs = (run < 0 ? before : before.slice(0, run)).map((x) => x.std).reverse();
+      route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prevXs.length ? prevXs : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
   await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null]);
@@ -1056,11 +1059,13 @@ function busyOf(l) {
     if (n) level = Math.min(3, Math.max(1, n));
   }
   const why = [];
-  if (lv.prevX) why.push(`the ${lv.prevX} from ${name(l.from)} to ${name(l.to)} is cancelled`);
+  const prevX = [].concat(lv.prevX || []);
+  if (prevX.length) why.push(`the ${prevX.length > 1 ? `${prevX.slice(0, -1).join(', ')} and ${prevX.at(-1)}` : prevX[0]} from ${name(l.from)} to ${name(l.to)} ${prevX.length > 1 ? 'are' : 'is'} cancelled`);
   if (lv.alt?.x) why.push(`${lv.alt.x === 1 ? 'a train' : `${lv.alt.x} trains`} from ${name(l.from)} to ${lv.alt.to} around this time ${lv.alt.x === 1 ? 'is' : 'are'} cancelled`);
   if (lv.alt?.none) why.push(`there are no trains from ${name(l.from)} to ${lv.alt.none} around this time today`);
-  const raise = why.length + (short ? 1 : 0);
-  if (raise) level = Math.min(4, Math.max((level || 1) + 1, raise > 1 ? 3 : 2)); // already high and more on top: exceptional
+  // One level busier for each cancelled train whose passengers end up on this one (and for a short train)
+  const raise = Math.max(prevX.length, 0) + (lv.alt?.x || 0) + (lv.alt?.none ? 1 : 0) + (short ? 1 : 0);
+  if (raise) level = Math.min(4, Math.max((level || 1) + raise, raise > 1 ? 3 : 2)); // already high and more on top: exceptional
   return level ? { level, pct, likely: why.length > 0, why, train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
 }
 
