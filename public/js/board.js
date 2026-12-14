@@ -243,7 +243,7 @@ const keepLastPast = (list, past) => {
   return list.filter((x) => !gone.includes(x) || keep.has(x));
 };
 
-function visible() {
+function visible({ all = false } = {}) {
   const c = center();
   const from = c - (nowMode() ? 3 * H : 10 * 60_000 + b.early * H);
   const to = c + b.span * H;
@@ -264,7 +264,7 @@ function visible() {
     return true;
   })
     .sort((p, q) => timeOf(p) - timeOf(q));
-  return nowMode() ? keepLastPast(list, isPast) : list;
+  return nowMode() && !all ? keepLastPast(list, isPast) : list;
 }
 
 let crsByName = null;
@@ -360,7 +360,8 @@ function stopRowHtml(x, i) {
 async function refresh() {
   if (isStop(b.crs)) { await loadStop(); return; }
   const crs = b.crs;
-  const calls = visible();
+  // Every train in the window, gone ones too: which one went last depends on their live times
+  const calls = visible({ all: true });
   if (!crs || !calls.length) return;
   const c = center();
   const now = wallNow();
