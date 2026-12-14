@@ -222,7 +222,11 @@ async function search(fit = false) {
   const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j) && !wasted(j)); // filter before bestJourneys prunes the alternatives
   try {
     const [here, there, viaCalls] = await Promise.all([stationCalls(from, dates), stationCalls(to, dates), via ? stationCalls(via, dates) : null]);
-    wasted = roundabout(here, there);
+    const round = roundabout(here, there);
+    // Direct trains just after the time range: a journey with changes that one of them beats (leaves no
+    // earlier, arrives no later) is slower than simply waiting for it, so it isn't shown either
+    const after = directJourneys(from, to, here, there, end, end + 6 * H);
+    wasted = (j) => round(j) || (j.legs.length > 1 && after.some((k) => k.depW >= j.depW && k.arrW <= j.arrW));
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
     const chain = !!viaCalls; // planned stop by stop, each part with as many changes as it needs
