@@ -118,3 +118,35 @@ export function stopEntries(s, crs) {
   }
   return out;
 }
+
+/**
+ * Darwin's live calling pattern against the timetable's public stops: { x: true } when stops are cancelled
+ * or the train no longer calls where timetabled (diverted), { x: false } when it makes stops it isn't
+ * timetabled to. A train cut short at the end is left to terminates(). null: unchanged, or not known.
+ */
+export function patternChange(s, hereCrs, ttCalls) {
+  const rows = [...(s?.pc || []), ...(s?.cp || [])].filter((r) => r[0]);
+  const tt = (ttCalls || []).filter((c) => !c.isPass && c.crs).map((c) => c.crs);
+  if (!s || s.x || rows.length < 2 || tt.length < 2) return null;
+  const cp = s.cp || [];
+  const tail = terminates(s) ? new Set(cp.slice(cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[0])) : new Set();
+  const ttSet = new Set(tt);
+  const live = new Set([hereCrs, ...rows.map((r) => r[0])]);
+  const cancelled = rows.filter((r) => r[5] && !tail.has(r[0])).map((r) => r[1]);
+  const missing = (ttCalls || []).filter((c) => !c.isPass && c.crs && !live.has(c.crs)).map((c) => c.name);
+  const added = rows.filter((r) => !r[5] && !ttSet.has(r[0])).map((r) => r[1]);
+  if (cancelled.length || missing.length) return { x: true, cancelled, missing, added };
+  if (added.length) return { x: false, cancelled, missing, added };
+  return null;
+}
+
+/** Plain words for a pattern change, e.g. "Not stopping at A and B. Extra stop at C." */
+export function patternWords(p) {
+  if (!p) return '';
+  const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0]);
+  const out = [];
+  const no = [...p.cancelled, ...p.missing];
+  if (no.length) out.push(`Not stopping at ${list(no)}`);
+  if (p.added.length) out.push(`Extra stop${p.added.length > 1 ? 's' : ''} at ${list(p.added)}`);
+  return `${out.join('. ')}.`;
+}

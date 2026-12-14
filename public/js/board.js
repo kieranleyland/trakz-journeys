@@ -5,8 +5,8 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus } from './tfl.js';
-import { stationCalls, stationOthers, ttIndex } from './timetable.js';
-import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
+import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
+import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
@@ -15,7 +15,7 @@ const H = 3_600_000;
 const EVERY = 30_000;
 const b = {
   el: null, crs: null, mode: storage.get('trakz.boardMode', 'dep'), at: null, span: 2, early: 0,
-  calls: [], ldb: {}, trust: {}, msgs: [], tflInfo: null, panel: null, filter: { before: null, after: null, op: null }, viaAt: { before: null, after: null }, others: [],
+  calls: [], ldb: {}, tt: new Map(), trust: {}, msgs: [], tflInfo: null, panel: null, filter: { before: null, after: null, op: null }, viaAt: { before: null, after: null }, others: [],
   show: { pax: true, bus: true, pass: false, freight: false, ecs: false, ...storage.get('trakz.boardShow', {}) },
   train: null, pushed: false, scroll: 0, live: storage.get('trakz.boardLive', true), timer: null, tick: null, updated: 0, loading: false, error: null, seq: 0,
 };
@@ -135,7 +135,7 @@ export async function openBoard(el, crs, mode, train) {
   const saved = storage.get('trakz.boardCrs', null);
   const known = (c) => c && (state.stationByCrs.has(c) || (isStop(c) && ensurePlace(c)));
   const code = known(crs) ? crs : known(saved) ? saved : null;
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.tflInfo = null; b.filter = { before: null, after: null, op: null }; b.viaAt = { before: null, after: null }; b.panel = null; b.others = []; }
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.tt = new Map(); b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.tflInfo = null; b.filter = { before: null, after: null, op: null }; b.viaAt = { before: null, after: null }; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
@@ -372,6 +372,9 @@ async function refresh() {
         const e = departureEntry(s);
         if (e) b.ldb[x.key] = { ...e, s };
       }
+      // Timetabled stops of the trains Darwin has, to spot an altered stopping pattern (not waited for)
+      const need = calls.filter((x) => b.ldb[x.key]?.s && !b.tt.has(x.key)).slice(0, 60);
+      if (need.length) Promise.all(need.map((x) => service(x.uid, x.date).then((v) => b.tt.set(x.key, v?.calls || null)).catch(() => {}))).then(() => { if (crs === b.crs) render(); });
     }).catch(() => {}));
   }
   // Arrivals: Darwin's messages for the station come with its departures
@@ -493,6 +496,7 @@ function rowHtml(x, i) {
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
+        ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>Stopping pattern altered</span>` : ''; })()}
         ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Stop cancelled</span>`
           : st?.reason ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason)}</span>` : ''}
       </span>

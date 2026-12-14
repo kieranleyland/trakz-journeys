@@ -7,7 +7,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
-import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
@@ -1647,6 +1647,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
         <span class="db-badge cat-${trainCat(l.dep)}">${svcIcon(l.dep)}<i></i><b>${esc(svcName(l.dep))}</b></span>
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
+        ${lv.x ? '' : patternHtml(legPattern(l))}
         ${facilitiesHtml(svc)}
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
         ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
@@ -1950,6 +1951,9 @@ function withLiveStops(calls, s, nearW) {
   return out;
 }
 /** Where the train now goes, by Darwin (differs from the timetable when it's diverted or cut short). */
+/** Darwin's change to the timetabled stopping pattern for a leg's train (see patternChange). */
+const legPattern = (l) => { const s = route.live[liveKey(l)]?.s; const svc = route.svc.get(l.dep.key); return s && svc ? patternChange(s, l.from, svc.calls) : null; };
+const patternHtml = (p) => (p ? `<p class="db-pattern ${p.x ? 'x' : ''}"><span class="db-pmark" aria-hidden="true">${p.x ? '✕' : '!'}</span><span><b>Stopping pattern altered</b> ${esc(patternWords(p))}</span></p>` : '');
 const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && sv.d !== l.dep.dest ? sv.d : null; };
 
 function infoHtml(j, k) {
@@ -1974,6 +1978,7 @@ function infoHtml(j, k) {
       <p>${dateLong(l.dep.depW)}</p>
       <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${esc(liveDest(l) || l.dep.dest)}</b></p>
       ${lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : ''}
+      ${lv.x ? '' : patternHtml(legPattern(l))}
     </div>`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;

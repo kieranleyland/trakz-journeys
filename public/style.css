@@ -1779,3 +1779,10 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 /* Combined board: a train ending here */
 .bd-term { display: block; font: 600 13px/18px var(--font); color: var(--md-on-surface-variant); margin-top: 2px; }
 .bd-flabel { margin: 0 28px 6px; font: 600 14px/20px var(--font); color: var(--md-on-surface-variant); }
+/* Stopping pattern altered: ✕ stops cancelled / diverted, ! extra stops */
+.db-pattern { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0; font: 400 15px/21px var(--font); color: var(--late); }
+.db-pattern b { font-weight: 600; display: block; }
+.db-pattern span:last-child { color: var(--md-on-surface); }
+.db-pattern b { color: var(--late); }
+.db-pmark { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--late); color: var(--card); font: 900 14px/1 var(--font); }
+.db-pattern.x .db-pmark { font-size: 12px; }
