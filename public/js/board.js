@@ -35,7 +35,58 @@ const modeOf = (x) => (isShip(x) ? 'ferry' : x.flags.includes('B') ? 'rrb' : x.a
 const wantOthers = () => b.show.pass || b.show.freight;
 const lateCls = (v) => (v >= MAJOR_DELAY_MIN ? 'late' : v >= MINOR_DELAY_MIN ? 'warn' : 'ok');
 
+// ---- Desktop: the live map beside the board, showing the trains on it ----
+const MAP_ORIGIN = 'https://trakz.pages.dev';
+const wide = matchMedia('(min-width: 1100px)');
+let mapFrame = null;
+let mapSent = '';
+function splitMap(on) {
+  const show = on && wide.matches;
+  document.documentElement.classList.toggle('split-map', show);
+  if (!show) return;
+  if (!mapFrame) {
+    const aside = document.createElement('aside');
+    aside.className = 'bd-map';
+    aside.setAttribute('aria-label', 'Live map of the trains on this board');
+    mapFrame = document.createElement('iframe');
+    mapFrame.title = 'Trakz live map';
+    mapFrame.src = `${MAP_ORIGIN}/?embed=1&theme=${document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'}#map`;
+    aside.append(mapFrame);
+    document.body.append(aside);
+    mapSent = '';
+  }
+  sendMap();
+}
+/** Tell the map which station and which trains: the rows on the board, with its filters. */
+function sendMap() {
+  if (!mapFrame || !document.documentElement.classList.contains('split-map')) return;
+  let msg;
+  if (isStop(b.crs)) {
+    const st = state.stationByCrs.get(b.crs);
+    msg = { trakz: 'board', crs: null, at: st ? [st.la, st.lo] : null, keys: [] };
+  } else {
+    const rows = b.crs ? visible().filter((x) => !status(x)?.x) : [];
+    const runs = new Map();
+    for (const x of rows) { if (!runs.has(x.hc)) runs.set(x.hc, []); runs.get(x.hc).push([timeOf(x) - 2 * H, timeOf(x) + 2 * H]); }
+    msg = { trakz: 'board', crs: b.crs, keys: b.crs ? rows.map((x) => x.key) : null, runs: [...runs] };
+  }
+  const text = JSON.stringify(msg);
+  if (text === mapSent) return;
+  mapSent = text;
+  mapFrame.contentWindow?.postMessage(msg, MAP_ORIGIN);
+}
+addEventListener('message', (e) => {
+  if (e.origin !== MAP_ORIGIN || !mapFrame || e.source !== mapFrame.contentWindow) return;
+  const m = e.data || {};
+  if (m.trakz === 'ready') { mapSent = ''; sendMap(); }
+  else if (m.trakz === 'station' && typeof m.crs === 'string' && state.stationByCrs.has(m.crs) && m.crs !== b.crs && b.el) location.hash = `#board/${m.crs}${b.mode === 'arr' ? '/arr' : ''}`;
+  else if (m.trakz === 'open' && typeof m.href === 'string' && m.href.startsWith(`${location.origin}/`)) location.href = m.href;
+});
+wide.addEventListener('change', () => splitMap(!!b.el));
+addEventListener('themechange', () => { if (mapFrame) { mapFrame.parentElement.remove(); mapFrame = null; splitMap(!!b.el); } });
+
 export function closeBoard() {
+  splitMap(false);
   clearInterval(b.timer);
   clearInterval(b.tick);
   b.timer = null;
@@ -405,6 +456,7 @@ function render() {
       </div></div>
     </div>`;
   wire(el);
+  splitMap(true);
 }
 
 /** Times the trains on the board call at the filter station: key -> wall time. */

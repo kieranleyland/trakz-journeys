@@ -1666,3 +1666,12 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .bd-x { border: 0; background: none; color: var(--md-on-surface-variant); font-size: 16px; padding: 6px; cursor: pointer; }
 .bd-opnote { margin: 6px 16px 10px; font-size: 14px; }
 .op-sel select { width: 100%; border: 0; background: none; color: inherit; font: inherit; padding: 12px 0; }
+
+/* Desktop: Departures beside the live map (the map shows the trains on the board) */
+.bd-map { display: none; }
+@media (min-width: 1100px) {
+  html.split-map .bd-map { display: block; position: fixed; z-index: 20; top: 60px; right: 0; bottom: 0; width: 46vw; border-left: 1px solid var(--md-outline-variant); background: var(--md-surface); }
+  html.split-map .bd-map iframe { width: 100%; height: 100%; border: 0; display: block; }
+  html.split-map .jp-site .page, html.split-map .site-foot { margin-right: 46vw; }
+  html.split-map .jp-site .page-body { max-width: none; }
+}
