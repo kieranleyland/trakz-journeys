@@ -6,7 +6,7 @@ import { stationCalls, service, ttDates } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
-import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt } from './tfl.js';
+import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
 import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
@@ -14,7 +14,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
-import { loadOps, wmtPlan, loadUsual, usualLoad, usualText } from './ops.js';
+import { loadOps, wmtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -1034,7 +1034,7 @@ function riskText(j) {
 
 // ---------- Occupancy ----------
 export const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
-const OCC = ['', 'Low occupancy expected', 'Medium occupancy expected', 'High occupancy expected', 'Exceptionally high demand expected'];
+const OCC = ['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Extremely high occupancy'];
 const SHORT_FORMED = /short[- ]formed|reduced (from \d+ )?to \d+ coaches|fewer (coaches|carriages)|only \d+ (coaches|carriages)|shorter than (planned|normal|usual)/i;
 
 /**
@@ -1096,9 +1096,8 @@ function busyOf(l) {
 }
 
 /** Person icons, filled to the level (1 low, 2 medium in orange, 3 high in red), as in travel-planner apps. */
-const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : b.usual ? `${OCC[b.level]}: ${usualText(b.usual)}` : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
+const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${OCC[b.level]}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
-const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}${b.usual ? `; ${usualText(b.usual)}` : ''}.`;
 
 /** Badges for one leg, as in the connections overview: trains by kind, Tube / bus / tram lines in their colours, walks as a figure. */
 function legBadges(l) {
@@ -1639,9 +1638,9 @@ function crowdLine(s) {
   const at = c && Number.isFinite(s.depW) ? crowdAt(c, s.depW) : null;
   if (!at) return '';
   const soon = at.live !== null && Math.abs(s.depW - wallNow()) < 30 * 60_000;
-  return `<p class="db-small db-crowd">${CROWD_ICON}<span>${esc(s.from)} station: ${soon ? `now <b>${at.live}%</b>` : `usually <b>${at.p}%</b> at ${fmtWall(s.depW)}`}, compared with its busiest time on ${at.day} (${at.peakAt}). TfL station busyness.</span></p>`;
+  const level = crowdLevel(soon ? at.live : at.p);
+  return `<p class="db-occ">${occIcons({ level })}<span>${OCC[level]}</span></p>`;
 }
-const CROWD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="db-crowdic"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M10 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>';
 
 function rideHtml(s, key, last) {
   const open = route.stopsOpen.has(key);
@@ -1763,7 +1762,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
         ${lv.x ? '' : patternHtml(legPattern(l))}
         ${facilitiesHtml(svc)}
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
-        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.usual ? `<small class="db-occwhy">${esc(usualText(b.usual).replace(/^u/, 'U'))}.</small>` : ''}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
+        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
         ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
@@ -2158,7 +2157,6 @@ function infoHtml(j, k) {
       ${isShip(l.dep) ? `<p><span class="db-ic">${ICON.ferry}</span>Ferry crossing, listed in the rail timetable</p>` : `<p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>`}
       <p><span class="db-ic">${ICON.info}</span>${isShip(l.dep) ? 'Sailing' : `Train ${esc(l.dep.hc || '')}`}, ${calls.length} stops from ${esc(calls[0]?.name || '')} to ${esc(calls.at(-1)?.name || '')}</p>
       ${l.dep.flags?.includes('B') ? `<p><span class="db-ic">${ICON.bus}</span>Rail replacement bus</p>` : ''}
-      ${calls.some((c) => c.depW !== null && usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW)) ? `<p><span class="db-ic">${PERSON}</span>Busyness by each stop: how full the train usually is leaving there, from ${l.dep.atoc === 'SE' ? 'Southeastern' : 'Greater Anglia'}'s passenger counts</p>` : ''}
       ${facilities(svc).map(([k, t]) => `<p><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</p>`).join('')}
       <p><span class="db-ic">${ICON.map}</span><a href="${TRAKZ}/#service/${encodeURIComponent(l.dep.uid)}/${l.dep.date}" target="_blank" rel="noopener">Every train on the Trakz live map ↗</a></p>
     </section>`;

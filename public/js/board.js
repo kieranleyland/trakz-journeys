@@ -4,8 +4,8 @@
 import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
-import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt } from './tfl.js';
-import { loadUsual, usualLoad, usualText } from './ops.js';
+import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
+import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
@@ -464,7 +464,8 @@ function bannersHtml(rows) {
     const at = t.cw ? crowdAt(t.cw, w) : null;
     if (at) {
       const live = b.at === null && at.live !== null;
-      out.push(banner(`<b>Underground station busyness:</b> ${live ? `now ${at.live}%` : `usually ${at.p}% at ${fmtWall(w)}`}, compared with its busiest time on ${at.day} (${at.peakAt}). <small>TfL</small>`, 'info', INFO_IC));
+      const n = crowdLevel(live ? at.live : at.p);
+      out.push(`<div class="bd-msg info bd-crowd"><span class="db-ic">${INFO_IC}</span><span>Underground station</span>${occ(n)}<span>${OCC_NAME[n]}</span></div>`);
     }
   }
   if (out.length <= 2) return out.join('');
@@ -524,7 +525,8 @@ function cancelledBefore(x) {
   const run = before.findIndex((y) => !status(y)?.x);
   return run < 0 ? before : before.slice(0, run);
 }
-const occ = (n, why = '') => (n ? `<span class="occ l${n}" title="${['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Exceptionally high demand'][n]} expected${why ? `: ${esc(why)}` : ''}">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
+const OCC_NAME = ['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Extremely high occupancy'];
+const occ = (n) => (n ? `<span class="occ l${n}" role="img" aria-label="${OCC_NAME[n]}" title="${OCC_NAME[n]}">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
 
 function rowHtml(x, i) {
   const st = status(x);
@@ -543,8 +545,7 @@ function rowHtml(x, i) {
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x), (() => { const c = rm === 'dep' ? cancelledBefore(x) : []; const u = rm === 'dep' && !busyLevelLive(l?.s) ? usualLoad(x.atoc, x.hc, b.crs, x.depW) : null;
-          return [u ? usualText(u) : '', c.length ? `the ${[...c].reverse().map((y) => `${fmtWall(timeOf(y))} to ${y.dest}`).join(', ')} ${c.length > 1 ? 'are' : 'is'} cancelled` : ''].filter(Boolean).join('; '); })())}</span>
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x))}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}

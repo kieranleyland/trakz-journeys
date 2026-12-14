@@ -84,3 +84,6 @@ export function crowdAt(c, w) {
   return { p: rel(day[i]), live: c.live ? rel(c.live.p) : null, peakAt: `${String(Math.floor(k / 4)).padStart(2, '0')}:${String((k % 4) * 15).padStart(2, '0')}`,
     day: ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][new Date(w).getUTCDay()] };
 }
+
+/** Occupancy level from busyness compared with the station's busiest time that day (TfL). */
+export const crowdLevel = (p) => (p >= 90 ? 4 : p >= 65 ? 3 : p >= 35 ? 2 : 1);
