@@ -1112,15 +1112,28 @@ function formHtml() {
       ${opt('when', F_CAL, 'Date/Time', when)}
       
       ${opt('opts', F_SLIDERS, 'Options', optsText)}
+      ${quickToggles(o)}
       <button type="button" class="jp-dbgo" data-act="go">Search</button>
     </div>`;
+}
+
+/** Fastest / Viable connections as switches under Options, each with an i that says what it does. */
+const QUICK = [
+  ['fastest', 'Fastest connections', 'Shows the connections that get you there soonest while leaving as late as possible. Slower ones are hidden; turn this off to see every connection.'],
+  ['viable', 'Viable connections only', 'Shows only connections with nothing cancelled and no change that delays put at risk, based on live running information.'],
+];
+function quickToggles(o) {
+  return `<div class="jp-quick">${QUICK.map(([k, label, help]) => {
+    const on = k === 'fastest' ? o.fastest !== false : !!o.viable;
+    return `<div class="jp-qrow"><label class="bd-tog jp-qtog"><input type="checkbox" role="switch" data-qopt="${k}" ${on ? 'checked' : ''}><span class="jp-qlabel">${label}</span><span class="sw" aria-hidden="true"></span></label><button type="button" class="jp-qi" data-qi="${k}" aria-expanded="${route.qInfo === k}" aria-label="About ${label}" title="What does this mean?">i</button></div>${route.qInfo === k ? `<p class="jp-qtip">${help}</p>` : ''}`;
+  }).join('')}</div>`;
 }
 
 const CHIP_TICK = '<svg class="cxc-tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 /** How many options differ from the standard ones (the number on the Options chip). */
 function optionsCount() {
   const o = route.opts;
-  return [o.fastest === false, MODES.some(([k]) => !o.modes?.[k]), o.viable, o.direct, o.minChange !== 5, !!route.via].filter(Boolean).length;
+  return [MODES.some(([k]) => !o.modes?.[k]), o.direct, o.minChange !== 5, !!route.via].filter(Boolean).length;
 }
 
 /** One line for the Options row: "Standard", or what's changed. */
@@ -1128,7 +1141,7 @@ function optionsText() {
   const o = route.opts;
   const v = state.stationByCrs.get(route.via);
   const off = MODES.filter(([k]) => !o.modes?.[k]).length;
-  return [o.fastest === false ? 'All connections' : '', off ? 'Means of transport' : '', o.viable ? 'Viable only' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${stopsText()}` : ''].filter(Boolean).join(' · ') || 'Standard';
+  return [off ? 'Means of transport' : '', o.direct ? 'Direct only' : '', o.minChange !== 5 ? `Min. ${o.minChange} min` : '', v ? `Via ${stopsText()}` : ''].filter(Boolean).join(' · ') || 'Standard';
 }
 function modesText() {
   const on = MODES.filter(([k]) => route.opts.modes?.[k]);
@@ -1247,8 +1260,6 @@ function optionsHtml() {
   const v = state.stationByCrs.get(route.via);
   return `${head('Options')}<div class="op-list">
     ${link('modes', 'Means of transport', modesText())}
-    ${link('fastest', 'Fastest connections', o.fastest ? 'On' : 'Off')}
-    ${tog('viable', 'Viable connections only', o.viable, 'Shows only connections without cancellations, and without changes that delays put at risk, based on live running information.')}
     ${tog('direct', 'Direct services only', o.direct)}
     ${link('transfer', 'Transfer time', o.minChange === 5 ? 'Standard' : `Min. ${o.minChange} minutes`)}
     ${link('via', 'Stopovers', v ? stopsText() : 'None')}
@@ -2374,6 +2385,13 @@ function wire(el) {
     storage.set('trakz.routeOpts', route.opts);
     if (k === 'direct') fresh(); else render();
   }));
+  el.querySelectorAll('[data-qopt]').forEach((x) => (x.onchange = () => {
+    const k = x.dataset.qopt;
+    route.opts[k] = x.checked;
+    storage.set('trakz.routeOpts', route.opts);
+    render();
+  }));
+  el.querySelectorAll('[data-qi]').forEach((x) => (x.onclick = () => { route.qInfo = route.qInfo === x.dataset.qi ? null : x.dataset.qi; render(); }));
   el.querySelectorAll('[data-optdirect]').forEach((x) => (x.onclick = () => { route.optPage = x.dataset.optdirect; route.optDirect = true; if (route.optPage === 'fastest') route.fastTab = route.mode === 'arr' ? 'arr' : 'dep'; render(); window.scrollTo(0, 0); }));
   el.querySelectorAll('[data-fpanel]').forEach((x) => (x.onclick = () => { route.fPanel = route.fPanel === x.dataset.fpanel ? null : x.dataset.fpanel; render(); }));
   el.querySelector('[data-opt="direct"]')?.addEventListener('change', (e) => { route.opts.direct = e.target.checked; storage.set('trakz.routeOpts', route.opts); fresh(); });
