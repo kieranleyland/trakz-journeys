@@ -1778,3 +1778,4 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .bd-fcheck small { font-weight: 500; color: var(--md-on-surface-variant); }
 /* Combined board: a train ending here */
 .bd-term { display: block; font: 600 13px/18px var(--font); color: var(--md-on-surface-variant); margin-top: 2px; }
+.bd-flabel { margin: 0 28px 6px; font: 600 14px/20px var(--font); color: var(--md-on-surface-variant); }
