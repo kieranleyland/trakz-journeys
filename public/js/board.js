@@ -528,6 +528,11 @@ function cancelledBefore(x) {
 const OCC_NAME = ['', 'Low occupancy', 'Medium occupancy', 'High occupancy', 'Extremely high occupancy'];
 const occ = (n) => (n ? `<span class="occ l${n}" role="img" aria-label="${OCC_NAME[n]}" title="${OCC_NAME[n]}">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}">${PERSON}</i>`).join('')}${n === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>` : '');
 
+/** Cancelled here while the train still runs elsewhere (Darwin lists other stops it still calls at). */
+const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] && !r[5]);
+/** Whole train cancelled (timetable, or Darwin: every listed stop cancelled): "Trip is not possible"; only this stop: "Stop cancelled". */
+const xWords = (x, s) => (x.flags.includes('C') || (s && !stopOnlyX(s)) ? 'Trip is not possible' : s ? 'Stop cancelled' : 'Cancelled');
+
 function rowHtml(x, i) {
   const st = status(x);
   const rm = rowMode(x);
@@ -550,7 +555,7 @@ function rowHtml(x, i) {
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
         ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn ${pc.x ? 'bad' : 'info'}" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>${patternLabel(pc)}<small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span>` : ''; })()}
-        ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Stop cancelled</span>`
+        ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>${xWords(x, l?.s)}</span>`
           : st?.reason ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason)}</span>` : ''}
       </span>
       <span class="bd-pl ${platChanged ? 'changed' : ''}">${plat ? `Pl. ${esc(plat)}` : ''}</span>
