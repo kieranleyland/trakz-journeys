@@ -1675,3 +1675,19 @@ html.wp-open, html.wp-open body { overflow: hidden; }
   html.split-map .jp-site .page, html.split-map .site-foot { margin-right: 46vw; }
   html.split-map .jp-site .page-body { max-width: none; }
 }
+
+/* Departures: the list under the settings box (all widths); Filter dialog */
+@media (min-width: 1000px) {
+  .db-search.bd-stack { display: block; max-width: 760px; }
+  .db-search.bd-stack .db-search-form { position: static; margin-bottom: 16px; }
+}
+.bd-fdlg .wd-seg { margin-bottom: 8px; }
+.bd-fhelp { margin: 4px 0 12px; font-size: 14px; color: var(--md-on-surface-variant); }
+.bd-fstation { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.bd-fstation input { flex: 1; min-width: 0; }
+.bd-fstation .bd-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.bd-fhelp, .bd-fstation { margin-left: 28px !important; margin-right: 28px !important; }
+.bd-fstation { padding: 0 12px; border-radius: 4px; background: var(--md-surface-container-highest); }
+.bd-fstation input { border: 0; background: none; padding: 14px 0; font: 500 17px/22px var(--font); color: inherit; outline: none; }
+/* Station suggestions over the Filter dialog */
+.wd-back ~ .jp-sugg, body:has(.bd-fdlg) .jp-sugg { z-index: 95; }

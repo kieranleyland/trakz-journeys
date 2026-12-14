@@ -15,7 +15,7 @@ const H = 3_600_000;
 const EVERY = 30_000;
 const b = {
   el: null, crs: null, mode: storage.get('trakz.boardMode', 'dep'), at: null, span: 2, early: 0,
-  calls: [], ldb: {}, trust: {}, msgs: [], panel: null, filter: { via: null, op: null }, viaAt: null, others: [],
+  calls: [], ldb: {}, trust: {}, msgs: [], panel: null, filter: { via: null, op: null, dir: 'after' }, viaAt: null, others: [],
   show: { pax: true, bus: true, pass: false, freight: false, ecs: false, ...storage.get('trakz.boardShow', {}) },
   train: null, pushed: false, scroll: 0, live: storage.get('trakz.boardLive', true), timer: null, tick: null, updated: 0, loading: false, error: null, seq: 0,
 };
@@ -85,7 +85,22 @@ addEventListener('message', (e) => {
 wide.addEventListener('change', () => splitMap(!!b.el));
 addEventListener('themechange', () => { if (mapFrame) { mapFrame.parentElement.remove(); mapFrame = null; splitMap(!!b.el); } });
 
+// ---- Desktop: keep the screen awake while the board is open (Screen Wake Lock, where the browser has it) ----
+const desktop = matchMedia('(pointer: fine) and (min-width: 1000px)');
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && desktop.matches && !wake && document.visibilityState === 'visible' && navigator.wakeLock) {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+    } else if (!on && wake) { await wake.release(); wake = null; }
+  } catch { wake = null; /* refused (battery saver, permissions): the screen sleeps as usual */ }
+}
+// The browser lets go of the lock when the tab is hidden: take it again on coming back
+document.addEventListener('visibilitychange', () => { if (b.el) keepAwake(true); });
+
 export function closeBoard() {
+  keepAwake(false);
   splitMap(false);
   clearInterval(b.timer);
   clearInterval(b.tick);
@@ -100,7 +115,7 @@ export async function openBoard(el, crs, mode, train) {
   const saved = storage.get('trakz.boardCrs', null);
   const known = (c) => c && (state.stationByCrs.has(c) || (isStop(c) && ensurePlace(c)));
   const code = known(crs) ? crs : known(saved) ? saved : null;
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.filter = { via: null, op: null }; b.viaAt = null; b.panel = null; b.others = []; }
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.filter = { via: null, op: null, dir: b.filter?.dir || 'after' }; b.viaAt = null; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
@@ -197,7 +212,7 @@ function visible() {
     const k = kindOf(x);
     if (k === 'pax' || k === 'bus' ? !b.modes[modeOf(x)] : !b.show[k]) return false;
     if (op && x.atoc !== op) return false;
-    if (via && b.viaAt) { const v = b.viaAt.get(x.key); if (v === undefined || v === null || (b.mode === 'dep' ? v <= t : v >= t)) return false; }
+    if (via && b.viaAt) { const v = b.viaAt.get(x.key); if (v === undefined || v === null || (b.filter.dir === 'after' ? v <= t : v >= t)) return false; }
     return true;
   })
     .sort((p, q) => timeOf(p) - timeOf(q));
@@ -390,7 +405,60 @@ function rowHtml(x, i) {
 
 const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
 const SLIDERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
+const FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+/** "None", or "Calling after Peterborough" / "Calling before Hitchin", and the train company if one is chosen. */
+function filterText() {
+  const f = [];
+  if (b.filter.via) f.push(`Calling ${b.filter.dir} ${state.stationByCrs.get(b.filter.via)?.n || b.filter.via}`);
+  if (b.filter.op) f.push(operatorName(b.filter.op) || b.filter.op);
+  return f.length ? f.join(' · ') : 'None';
+}
+
+const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+/** Filter, over the page like Date/Time: trains calling at a station before or after this one. */
+function openFilter() {
+  document.querySelector('.wd-back')?.remove();
+  const f = { via: b.filter.via, dir: b.filter.dir || 'after' };
+  const back = document.createElement('div');
+  back.className = 'wd-back';
+  document.body.append(back);
+  const done = async (apply) => {
+    back.remove();
+    document.removeEventListener('keydown', key);
+    if (!apply || (f.via === b.filter.via && f.dir === b.filter.dir)) return;
+    b.filter.via = f.via;
+    b.filter.dir = f.dir;
+    render();
+    await loadVia();
+    render();
+  };
+  const key = (e) => { if (e.key === 'Escape') done(true); };
+  document.addEventListener('keydown', key);
+  const draw = () => {
+    const name = state.stationByCrs.get(f.via)?.n || '';
+    back.innerHTML = `<div class="wd bd-fdlg" role="dialog" aria-modal="true" aria-labelledby="bf-title">
+      <div class="wd-head"><h2 id="bf-title">Filter</h2><button type="button" class="wd-x" data-bf="close" aria-label="Close (keeps changes)" title="Close">${X}</button></div>
+      <div class="wd-seg" role="group" aria-label="Before or after this station">
+        <button type="button" data-bfdir="before" aria-pressed="${f.dir === 'before'}">Calling before</button>
+        <button type="button" data-bfdir="after" aria-pressed="${f.dir === 'after'}">Calling after</button>
+      </div>
+      <p class="bd-fhelp">${f.dir === 'before' ? `Only trains that call at this station <b>before</b> ${esc(state.stationByCrs.get(b.crs)?.n || 'here')}.` : `Only trains that call at this station <b>after</b> ${esc(state.stationByCrs.get(b.crs)?.n || 'here')}.`}</p>
+      <label class="bd-field bd-fstation"><input data-end="filter" value="${esc(name)}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station">${f.via ? `<button type="button" class="bd-x" data-bf="clear" aria-label="Clear station">${X}</button>` : ''}</label>
+      <button type="button" class="wd-accept" data-bf="accept">Accept</button>
+    </div>`;
+    back.querySelector('[data-bf="close"]').onclick = () => done(true);
+    back.querySelector('[data-bf="accept"]').onclick = () => done(true);
+    back.querySelector('[data-bf="clear"]')?.addEventListener('click', () => { f.via = null; draw(); back.querySelector('input').focus(); });
+    back.querySelectorAll('[data-bfdir]').forEach((x) => (x.onclick = () => { f.dir = x.dataset.bfdir; draw(); }));
+    const inp = back.querySelector('input');
+    suggest(inp, (code) => { if (code && state.stationByCrs.has(code) && !isStop(code)) { f.via = code; draw(); } }, { railOnly: true });
+  };
+  back.onclick = (e) => { if (e.target === back) done(true); };
+  draw();
+  back.querySelector('input').focus();
+}
 
 /** "All", a preset's name, or "3 of 5". */
 function modesText() {
@@ -430,18 +498,13 @@ function render() {
   const when = `${b.at === null || wallDate(c) === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`;
   el.innerHTML = `
     ${kindHeader(b.mode, '', b.crs)}
-    <div class="db-search"><div class="db-search-form">
+    <div class="db-search bd-stack"><div class="db-search-form">
       <div class="jp-form bd-form jp-dbform">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
         <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
+        ${stop ? '' : `<button type="button" class="bd-opt" data-filterdlg aria-haspopup="dialog"><span class="bd-oi">${FUNNEL}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev">${CHEV}</span></button>`}
         <button type="button" class="bd-opt" data-panel="modes"><span class="bd-oi">${SLIDERS}</span><span>Means of transport</span><b>${esc(modesText())}</b><span class="bd-chev">${CHEV}</span></button>
-      </div>
-      ${stop ? '' : `<div class="jp-form bd-form jp-dbform bd-filter">
-        <h3 class="bd-sec">Filter</h3>
-        <label class="bd-field bd-via"><span>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}</span><input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg">${b.filter.via ? '<button type="button" class="bd-x" data-act="clearvia" aria-label="Clear">✕</button>' : ''}</label>
-        ${b.filter.op ? `<p class="bd-opnote">${esc(operatorName(b.filter.op) || b.filter.op)} only · <button type="button" class="bd-clear" data-act="clearop">Show all</button></p>` : ''}
-      </div>`}
-      </div>
+      </div></div>
       <div class="db-search-results"><div class="jp-results bd-list">
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
         ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
@@ -457,6 +520,7 @@ function render() {
     </div>`;
   wire(el);
   splitMap(true);
+  keepAwake(true);
 }
 
 /** Times the trains on the board call at the filter station: key -> wall time. */
@@ -470,7 +534,7 @@ async function loadVia() {
   const want = [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => all.has(d));
   const calls = await stationCalls(via, want).catch(() => []);
   if (via !== b.filter.via) return;
-  b.viaAt = new Map(calls.map((y) => [y.key, b.mode === 'dep' ? y.arrW ?? y.depW : y.depW ?? y.arrW]));
+  b.viaAt = new Map(calls.map((y) => [y.key, b.filter.dir === 'after' ? y.arrW ?? y.depW ?? y.passW : y.depW ?? y.arrW ?? y.passW]));
 }
 
 function wire(el) {
@@ -517,18 +581,7 @@ function wire(el) {
   };
   if (day) day.onchange = () => { if (day.value) setAt(); };
   if (time) time.onchange = setAt;
-  const via = el.querySelector('input[data-end="via"]');
-  if (via) {
-    suggest(via, async (code) => {
-      if (!code || !state.stationByCrs.has(code)) return;
-      b.filter.via = code;
-      render();
-      await loadVia();
-      render();
-    }, { railOnly: true });
-  }
-  el.querySelector('[data-act="clearvia"]')?.addEventListener('click', () => { b.filter.via = null; b.viaAt = null; render(); });
-  el.querySelector('[data-act="clearop"]')?.addEventListener('click', () => { b.filter.op = null; render(); });
+  el.querySelector('[data-filterdlg]')?.addEventListener('click', openFilter);
   el.querySelector('[data-act="now"]').onclick = () => { b.at = null; b.span = 2; b.early = 0; load().then(async () => { if (b.filter.via) { await loadVia(); render(); } }); };
   el.querySelector('[data-act="earlier"]').onclick = () => { b.early += 1; render(); refresh().then(render); };
   el.querySelector('[data-act="later"]')?.addEventListener('click', () => { b.span += 2; render(); refresh().then(render); });
