@@ -14,6 +14,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { loadGa, gaPlanned, gaLoad } from './ga.js';
+import { loadOps, tpLoad, wmtPlan } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -1918,12 +1919,19 @@ function coachesHtml(l, lv) {
   const usePlan = ga && !units.length && (!(fm.length || sv?.n) || (fm.length || sv?.n) === gaCars);
   if (usePlan) for (const [fleet, cars] of ga.units) units.push(['', fleet, cars.length, cars.reduce((a, c) => a + c[4], 0)]);
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
-  const n = fm.length || sv?.n || nUnits || 0;
+  // West Midlands Trains' planned formation (their timetable plan): the live coach count wins where there is one
+  const wmt = l.dep.atoc === 'LM' ? wmtPlan(l.dep.hc, l.from, l.dep.depW) : null;
+  const liveN = fm.length || sv?.n || nUnits || 0;
+  const wmtOk = wmt && wmt.cars > 0 && (!liveN || liveN === wmt.cars);
+  const n = liveN || (wmtOk ? wmt.cars : 0);
   const planCars = usePlan ? ga.units.flatMap(([, cars]) => cars) : null;
   const usual = l.dep.atoc === 'LE' ? gaLoad(l.dep.hc, l.from, l.dep.depW) : null;
+  const tp = l.dep.atoc === 'TP' ? tpLoad(l.dep.hc, l.from, l.dep.depW) : null;
   const dm = (t) => new Date(`${t}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const notes = [
     usePlan ? `<p class="db-small pad">Planned formation from Greater Anglia: <b>${esc(ga.name)}</b> · ${gaCars} coaches${units.some((u) => u[3]) ? `, ${units.reduce((a, u) => a + (u[3] || 0), 0)} seats` : ''}. Unit numbers are given on the day.</p>` : '',
+    wmt ? `<p class="db-small pad">Planned formation from West Midlands Trains: <b>${esc(wmt.name)}</b>${wmtOk ? ` · ${wmt.cars} coaches${wmt.seats ? `, ${wmt.seats} seats (${wmt.total} people including standing)` : ''}` : ''}. From their ${esc(/may.?25/i.test(wmt.file || '') ? 'May 2025 ' : '')}timetable plan, so it may differ on the day.</p>` : '',
+    tp ? `<p class="db-small pad">Usually about <b>${tp.people}</b> people on board leaving here on ${tp.day}. TransPennine Express passenger counts${tp.fleet ? ` (class ${esc(tp.fleet)})` : ''}${tp.few ? ', from only a few counts' : ''}.</p>` : '',
     usual ? `<p class="db-small pad">Usually about <b>${usual.people}</b> people on board leaving here on ${usual.day}${usual.seats ? ` (${usual.seats} seats)` : ''}. Greater Anglia passenger counts, ${dm(usual.from)}–${dm(usual.to)}${usual.few ? ', from only a few counts' : ''}.</p>` : '',
   ].join('');
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
@@ -2617,6 +2625,7 @@ function wireDetail(el, j) {
     route.infoTab = 'journey';
     const jobs = [loadTrust(l.dep.key), loadConsist(l.dep.key)];
     if (l.dep.atoc === 'LE') jobs.push(loadGa());
+    jobs.push(loadOps(l.dep.atoc));
     if (!route.svc.has(l.dep.key)) jobs.push(service(l.dep.uid, l.dep.date).then((svc) => svc && route.svc.set(l.dep.key, svc)).catch(() => {}));
     await Promise.all(jobs);
     if (route.info === k) render();
@@ -2694,6 +2703,7 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
   if (!quiet) window.scrollTo(0, 0);
   const jobs = [loadTrust(x.key), loadConsist(x.key)];
   if (x.atoc === 'LE') jobs.push(loadGa());
+  jobs.push(loadOps(x.atoc));
   if (!route.svc.has(x.key)) jobs.push(service(x.uid, x.date).then((s) => s && route.svc.set(x.key, s)).catch(() => {}));
   await Promise.all(jobs);
   // Arrivals (or no match on the board): ask Darwin about the train's departure from where it starts
