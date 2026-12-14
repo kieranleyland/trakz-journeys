@@ -125,15 +125,22 @@ export function stopEntries(s, crs) {
  * timetabled to. A train cut short at the end is left to terminates(). null: unchanged, or not known.
  */
 export function patternChange(s, hereCrs, ttCalls) {
-  const rows = [...(s?.pc || []), ...(s?.cp || [])].filter((r) => r[0]);
-  const tt = (ttCalls || []).filter((c) => !c.isPass && c.crs).map((c) => c.crs);
-  if (!s || s.x || rows.length < 2 || tt.length < 2) return null;
-  const cp = s.cp || [];
-  const tail = terminates(s) ? new Set(cp.slice(cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[0])) : new Set();
-  const ttSet = new Set(tt);
+  if (!s || s.x) return null;
+  const pc = (s.pc || []).filter((r) => r[0]);
+  const cp = (s.cp || []).filter((r) => r[0]);
+  let tt = (ttCalls || []).filter((c) => !c.isPass && c.crs);
+  const at = tt.findIndex((c) => c.crs === hereCrs);
+  if (at < 0 || !cp.length) return null;
+  // Departure boards only give the stops after this one: compare from here on unless earlier ones are given
+  if (!pc.length) tt = tt.slice(at);
+  // Same train: Darwin's last stop (cancelled or not) is the timetable's
+  if (cp.at(-1)[0] !== tt.at(-1).crs || tt.length < 2) return null;
+  const rows = [...pc, ...cp];
+  const tail = terminates(s) ? new Set(s.cp.slice(s.cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[0])) : new Set();
+  const ttSet = new Set(tt.map((c) => c.crs));
   const live = new Set([hereCrs, ...rows.map((r) => r[0])]);
   const cancelled = rows.filter((r) => r[5] && !tail.has(r[0])).map((r) => r[1]);
-  const missing = (ttCalls || []).filter((c) => !c.isPass && c.crs && !live.has(c.crs)).map((c) => c.name);
+  const missing = tt.filter((c) => !live.has(c.crs)).map((c) => c.name);
   const added = rows.filter((r) => !r[5] && !ttSet.has(r[0])).map((r) => r[1]);
   if (cancelled.length || missing.length) return { x: true, cancelled, missing, added };
   if (added.length) return { x: false, cancelled, missing, added };
