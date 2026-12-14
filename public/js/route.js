@@ -796,6 +796,29 @@ async function tflLocal(a, b, w) {
 async function prefetchLocal() {
   const js = route.rows.filter(pendingLocal);
   await Promise.all([...js.map((j) => loadLocal(j).catch(() => {})), prefetchTube()]);
+  // The journeys take the times of the actual bus or tram (not the typical ones they were planned with), so a
+  // later bus moves the arrival and a slower connection then drops out against the others
+  route.rows = bestRows(route.rows.map(withLocalTimes).filter(Boolean));
+}
+
+/** A journey timed by the bus or tram you'd actually catch on each link; null if none can be caught in time. */
+function withLocalTimes(j) {
+  if (!j.legs.some((l) => isLocal(l) && !l.t.walk)) return j;
+  const minChange = changeFloor();
+  const legs = [...j.legs];
+  for (let i = 0; i < legs.length; i++) {
+    const l = legs[i];
+    if (!isLocal(l) || l.t.walk) continue;
+    const lo = route.local.get(localKey(l));
+    if (!lo) continue; // not answered yet: kept back from the list until it is
+    const next = legs[i + 1];
+    const by = next && next.kind !== 'tube' ? next.dep.depW - changeTime(next.from, minChange) : Infinity;
+    const pick = (lo.its || []).find((it) => isoWall(it.dep) >= l.depW - 60_000 && isoWall(it.arr) <= by);
+    if (!pick) return null;
+    legs[i] = { ...l, depW: isoWall(pick.dep), arrW: isoWall(pick.arr) };
+  }
+  const k = journey(legs);
+  return k.arrW === j.arrW && k.depW === j.depW ? j : { ...j, ...k };
 }
 
 /**
