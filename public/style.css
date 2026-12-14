@@ -1836,3 +1836,10 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 /* Usual busyness leaving each stop (journey information) */
 .db-cocc { display: inline-flex; margin-left: 8px; vertical-align: middle; }
 .db-cocc .occ { transform: scale(.85); transform-origin: left center; }
+/* Connection details / journey information on desktop: the map runs to the right edge of the screen,
+   with the details as wide as the left panel elsewhere */
+@media (min-width: 1000px) {
+  .jp-site .page-body:has(.db-split:not(.nomap)) { max-width: none; }
+  .db-split:not(.nomap) { grid-template-columns: min(var(--side), 560px) minmax(0, 1fr); }
+  .db-split:not(.nomap) + *, .page-body:has(.db-split:not(.nomap)) .db-head { max-width: none; }
+}
