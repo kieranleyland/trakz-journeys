@@ -1126,7 +1126,7 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
   .jp-site .page { padding-top: 60px; padding-bottom: 24px; }
   .jp-site .page-body { max-width: 1200px; padding: 0 24px 8px; }
   .site-foot { max-width: 1200px; padding: 0 24px; }
-  .db-tabbar { position: fixed; top: 0; bottom: auto; justify-content: flex-start; align-items: center; gap: 6px; height: 60px; padding: 0 max(24px, calc((100% - 1200px) / 2 + 24px)); border-top: 0; border-bottom: 1px solid var(--md-outline-variant); background: var(--band); }
+  .db-tabbar { position: fixed; top: 0; bottom: auto; justify-content: flex-start; align-items: center; gap: 6px; height: 60px; padding: 0 24px; border-top: 0; border-bottom: 1px solid var(--md-outline-variant); background: var(--band); }
   .db-tabbar .db-brand { display: block; flex: none; max-width: none; margin-right: auto; font: 800 20px/1 var(--font-head); color: var(--md-on-surface) !important; text-decoration: none; letter-spacing: -.01em; }
   .db-tabbar a:not(.db-brand) { flex: none; max-width: none; flex-direction: row; gap: 8px; padding: 8px 14px; border-radius: var(--pill); font: 600 15px/20px var(--font); }
   .db-tabbar a:not(.db-brand) svg { width: 20px; height: 20px; padding: 0; border-radius: 0; background: none !important; }
