@@ -194,7 +194,7 @@ export function extendJourneys(firsts, onwards, { minChange = 0, maxWait = MAX_W
  * Every direct train, plus the journeys with changes that no other journey beats
  * (leaves no earlier, arrives no later, with no more changes).
  */
-export function bestJourneys(list, { alts = 0 } = {}) {
+export function bestJourneys(list, { alts = 0, wayOk = () => true } = {}) {
   const seen = new Set();
   const uniq = list.filter((j) => {
     const k = `${j.depW}|${j.arrW}|${j.changes}|${j.key}`;
@@ -229,7 +229,7 @@ export function bestJourneys(list, { alts = 0 } = {}) {
     for (const j of uniq) {
       if (kept.has(j)) continue;
       const w = changesAt(j);
-      if (!w || j.legs.slice(1).some((l) => used.has(l.from))) continue;
+      if (!w || j.legs.slice(1).some((l) => used.has(l.from)) || !wayOk(j)) continue;
       if (!ways.has(w)) ways.set(w, []);
       ways.get(w).push(j);
     }

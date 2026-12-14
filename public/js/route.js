@@ -21,7 +21,33 @@ const HOURS = 3;
 ttDates().then((d) => { if (d.length) { route.maxDate = d.at(-1); if (route.el && !route.detail && route.page === 'search') render(); } }).catch(() => {});
 // Journey options (DB Navigator's set, where Trakz has the data): modes, viable only, direct only, change time
 /** Route list: the best journeys and up to two slower ways round (shown with Fastest connections off). */
-const bestRows = (list) => bestJourneys(list, { alts: 2 });
+const bestRows = (list) => bestJourneys(list, { alts: 2, wayOk: towards });
+/** km between two stations (null if either has no position). */
+const kmBetween = (a, b) => {
+  const p = state.stationByCrs.get(a);
+  const q = state.stationByCrs.get(b);
+  if (!p?.la || !q?.la) return null;
+  const r = Math.PI / 180;
+  const x = (q.lo - p.lo) * r * Math.cos(((p.la + q.la) / 2) * r);
+  const y = (q.la - p.la) * r;
+  return 6371 * Math.hypot(x, y);
+};
+/**
+ * A slower way round is only worth showing if it changes on the way: each change station no further from
+ * the destination than the start is, and not far off to one side (not Stansted Airport for Whittlesford to
+ * Peterborough, when Cambridge is on the way).
+ */
+function towards(j) {
+  const from = j.legs[0]?.from;
+  const to = j.legs.at(-1)?.to;
+  const whole = kmBetween(from, to);
+  if (!whole) return true;
+  return j.legs.slice(1).every((l) => {
+    const toEnd = kmBetween(l.from, to);
+    const fromStart = kmBetween(from, l.from);
+    return toEnd === null || (toEnd <= whole * 1.1 + 5 && fromStart <= whole * 1.3 + 5);
+  });
+}
 const OPT_DEFAULTS = { direct: false, minChange: 5, viable: false, fastest: true, modes: { express: true, stopping: true, rrb: true, metro: true, bus: true, tram: true, ferry: true } };
 const MODES = [['express', 'Express trains'], ['stopping', 'Stopping trains'], ['rrb', 'Rail replacement buses'], ['metro', 'Underground and metro'], ['bus', 'Buses'], ['tram', 'Trams'], ['ferry', 'Ferries']];
 // Colour and icon per means of transport (Options page)
@@ -294,8 +320,11 @@ function roundabout(here, there) {
   const atThere = new Map(there.map((c) => [c.key, c]));
   return (j) => j.legs.some((l, i) => {
     if (l.kind === 'tube') return false;
+    // A later train that calls at the start, before or after you board it: you could just catch it there
+    // (Audley End to Whittlesford and back south on a train that stops at Audley End)
     const h = i > 0 && atHere.get(l.dep.key);
-    if (h && (h.depW ?? h.arrW) !== null && (h.depW ?? h.arrW) <= l.dep.depW) return true;
+    const hw = h && (h.depW ?? h.arrW);
+    if (hw && hw <= l.arr.arrW) return true;
     const t = i < j.legs.length - 1 && atThere.get(l.dep.key);
     const tw = t && (t.arrW ?? t.depW);
     return !!(tw && tw > l.dep.depW && tw <= l.arr.arrW);
