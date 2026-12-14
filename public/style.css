@@ -1815,3 +1815,12 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .bd-warn.bad .bd-alert, .db-pattern.x .db-pmark { background: var(--md-error); color: var(--card); }
 .bd-warn.info, .db-pattern.info b { color: var(--md-on-surface-variant); }
 .bd-warn.info .bd-alert, .db-pattern.info .db-pmark { background: var(--md-on-surface-variant); color: var(--card); }
+/* Stop(s) cancelled / Additional stop(s): the same banners as the delay message, one gap between them */
+.db-msg.db-pat { align-items: flex-start; font-weight: 400; }
+.db-msg.db-pat b { font-weight: 600; }
+.db-msg.db-pat.bad { color: var(--late); }
+.db-msg.db-pat .ico-x circle { fill: currentColor; stroke: none; }
+.db-msg.db-pat .ico-x path { fill: none; stroke: var(--card); stroke-width: 2.6; stroke-linecap: round; }
+.db-msg.db-pat.info { color: var(--md-on-surface-variant); }
+.db-msg.db-pat .db-ic svg { width: 20px; height: 20px; }
+.db-leg .db-msg.db-pat { margin: 6px 0 0; }

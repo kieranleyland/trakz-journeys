@@ -1964,7 +1964,7 @@ function withLiveStops(calls, s, nearW) {
 /** Where the train now goes, by Darwin (differs from the timetable when it's diverted or cut short). */
 /** Darwin's change to the timetabled stopping pattern for a leg's train (see patternChange). */
 const legPattern = (l) => { const s = route.live[liveKey(l)]?.s; const svc = route.svc.get(l.dep.key); return s && svc ? patternChange(s, l.from, svc.calls) : null; };
-const patternHtml = (p) => (p ? `<p class="db-pattern ${p.x ? 'x' : 'info'}"><span class="db-pmark" aria-hidden="true">${p.x ? '✕' : '!'}</span><span><b>${patternLabel(p)}</b> ${esc(patternWords(p))}</span></p>` : '');
+const patternHtml = (p, tag = 'p') => (p ? `<${tag} class="db-msg static db-pat ${p.x ? 'bad' : 'info'}"><span class="db-ic">${p.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(p)}</b> ${esc(patternWords(p))}</span></${tag}>` : '');
 const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && sv.d !== l.dep.dest ? sv.d : null; };
 
 function infoHtml(j, k) {
