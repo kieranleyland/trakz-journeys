@@ -387,6 +387,7 @@ async function refresh() {
   }
   // Arrivals: Darwin's messages for the station come with its departures
   jobs.push(loadTflInfo(crs));
+  jobs.push(loadUsage());
   const near = calls.filter((x) => Math.abs(timeOf(x) - now) < 3 * H).map((x) => x.key);
   if (near.length) {
     jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
@@ -400,6 +401,19 @@ async function refresh() {
   }
   await Promise.all(jobs);
   if (crs === b.crs) b.updated = Date.now();
+}
+
+// ORR's yearly estimates of station usage (entries and exits), loaded once
+let usage = null;
+const loadUsage = () => (usage ??= fetch('/data/orr-usage.json').then((r) => (r.ok ? r.json() : null)).catch(() => null)).then((u) => { b.usage = u; });
+const ordinal = (n) => `${n.toLocaleString('en-GB')}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+const people = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : n >= 1e4 ? `${Math.round(n / 1000).toLocaleString('en-GB')},000` : n.toLocaleString('en-GB'));
+/** "About 10.9 million entries and exits a year, the 49th busiest of 2,593 stations (ORR, ...)" */
+function usageHtml() {
+  const e = b.usage?.s?.[b.crs];
+  if (!e) return '';
+  const [n, rank, inter] = e;
+  return `<p class="bd-src bd-usage">About <b>${people(n)}</b> entries and exits a year${rank ? `, the ${ordinal(rank)} busiest of ${b.usage.n.toLocaleString('en-GB')} stations` : ''}${inter ? `, plus ${people(inter)} changing trains` : ''}. Office of Rail and Road${b.usage.year ? `, ${esc(b.usage.year)}` : ''}.</p>`;
 }
 
 // ---- Information about the station: banners above the list ----
@@ -641,7 +655,8 @@ function render() {
             <button class="jp-more" data-act="later">Later</button>`
           : `${bannersHtml(rows)}
             <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No trains${b.filter.before || b.filter.after || b.filter.op ? ' match the filter' : modesText() !== 'All' ? ' for the means of transport chosen' : ''} in this time range.</li>`}</ul>
-            <button class="jp-more" data-act="later">Later</button>`}
+            <button class="jp-more" data-act="later">Later</button>
+            ${usageHtml()}`}
       </div></div>
     </div>`;
   wire(el);
