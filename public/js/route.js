@@ -1042,6 +1042,24 @@ const SHORT_FORMED = /short[- ]formed|reduced (from \d+ )?to \d+ coaches|fewer (
  * "likely busy" when the train before it is cancelled or it has fewer coaches than planned.
  * { level 1..3, pct, likely, why: [..] } or null when nothing is known.
  */
+/**
+ * The busiest stretch of a leg by the operator's passenger counts: the usual load leaving each stop from where
+ * you board up to the stop before you get off (falls back to the boarding stop until the stops are loaded).
+ */
+function usualAlong(l) {
+  const calls = route.svc.get(l.dep.key)?.calls?.filter((c) => !c.isPass) || [];
+  const a = calls.findIndex((c) => c.crs === l.from);
+  const z = calls.findIndex((c, i) => i > a && c.crs === l.to);
+  const here = usualLoad(l.dep.atoc, l.dep.hc, l.from, l.dep.depW);
+  if (a < 0 || z < 0) return here;
+  let best = here;
+  for (const c of calls.slice(a + 1, z)) {
+    const u = c.depW !== null ? usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW) : null;
+    if (u && (!best || u.pct > best.pct)) best = { ...u, at: c.name };
+  }
+  return best;
+}
+
 function busyOf(l) {
   if (l.kind === 'tube') return null;
   const lv = route.live[liveKey(l)];
@@ -1050,7 +1068,7 @@ function busyOf(l) {
   // it raises the level like the operator's own figures would
   const short = shorterThanPlanned(route.consist.get(l.dep.key), l.dep.depW) || c2cShort(l.dep) || [sv?.r, ...(sv?.aa || [])].some((t) => SHORT_FORMED.test(t || ''));
   const train = `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim();
-  const usual = usualLoad(l.dep.atoc, l.dep.hc, l.from, l.dep.depW);
+  const usual = usualAlong(l);
   if (!sv) {
     if (!short && !usual) return null;
     const base = usual?.level || 1;
@@ -2128,7 +2146,7 @@ function infoHtml(j, k) {
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}</div>
+      <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
       ${stopNote}
     </li>`;
@@ -2140,6 +2158,7 @@ function infoHtml(j, k) {
       ${isShip(l.dep) ? `<p><span class="db-ic">${ICON.ferry}</span>Ferry crossing, listed in the rail timetable</p>` : `<p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>`}
       <p><span class="db-ic">${ICON.info}</span>${isShip(l.dep) ? 'Sailing' : `Train ${esc(l.dep.hc || '')}`}, ${calls.length} stops from ${esc(calls[0]?.name || '')} to ${esc(calls.at(-1)?.name || '')}</p>
       ${l.dep.flags?.includes('B') ? `<p><span class="db-ic">${ICON.bus}</span>Rail replacement bus</p>` : ''}
+      ${calls.some((c) => c.depW !== null && usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW)) ? `<p><span class="db-ic">${PERSON}</span>Busyness by each stop: how full the train usually is leaving there, from ${l.dep.atoc === 'SE' ? 'Southeastern' : 'Greater Anglia'}'s passenger counts</p>` : ''}
       ${facilities(svc).map(([k, t]) => `<p><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</p>`).join('')}
       <p><span class="db-ic">${ICON.map}</span><a href="${TRAKZ}/#service/${encodeURIComponent(l.dep.uid)}/${l.dep.date}" target="_blank" rel="noopener">Every train on the Trakz live map ↗</a></p>
     </section>`;

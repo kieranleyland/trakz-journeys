@@ -1833,3 +1833,6 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 /* TfL station busyness on Tube legs */
 .db-crowd { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; }
 .db-crowdic { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+/* Usual busyness leaving each stop (journey information) */
+.db-cocc { display: inline-flex; margin-left: 8px; vertical-align: middle; }
+.db-cocc .occ { transform: scale(.85); transform-origin: left center; }

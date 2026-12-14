@@ -68,4 +68,4 @@ export function usualLoad(atoc, hc, crs, depW) {
   // People for each seat: most seats free, filling up, all seats taken (some standing), many standing
   return { ...u, pct, level: pct >= 130 ? 4 : pct >= 85 ? 3 : pct >= 40 ? 2 : 1, op: atoc === 'LE' ? 'Greater Anglia' : 'Southeastern' };
 }
-export const usualText = (u) => `usually about ${u.people} people for ${u.seats} seats on ${u.day} (${u.op} passenger counts${u.few ? ', few counts' : ''})`;
+export const usualText = (u) => `usually about ${u.people} people for ${u.seats} seats${u.at ? ` leaving ${u.at}` : ''} on ${u.day} (${u.op} passenger counts${u.few ? ', few counts' : ''})`;
