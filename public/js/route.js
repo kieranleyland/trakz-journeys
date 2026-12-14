@@ -226,8 +226,11 @@ async function search(fit = false) {
     const round = roundabout(here, there);
     // Direct trains just after the time range: a journey with changes that one of them beats (leaves no
     // earlier, arrives no later) is slower than simply waiting for it, so it isn't shown either
-    const after = directJourneys(from, to, here, there, end, end + 6 * H);
-    wasted = (j) => round(j) || (j.legs.length > 1 && after.some((k) => k.depW >= j.depW && k.arrW <= j.arrW));
+    // and the same for direct trains in the time range itself: a journey with changes that a direct train
+    // beats is never shown, not even as a slower way round (Audley End to Shelford on the 16:02 to Norwich,
+    // back from Cambridge North at 17:10, when the 16:56 direct gets there at 17:10)
+    const beat = [...(viaCalls ? [] : directJourneys(from, to, here, there, start - H, end)), ...directJourneys(from, to, here, there, end, end + 6 * H)];
+    wasted = (j) => round(j) || (j.legs.length > 1 && beat.some((k) => k.depW >= j.depW && k.arrW <= j.arrW));
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
     const chain = !!viaCalls; // planned stop by stop, each part with as many changes as it needs
