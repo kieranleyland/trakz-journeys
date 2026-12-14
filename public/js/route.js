@@ -1930,7 +1930,8 @@ const samePlat = (l, next, nlv) => {
   const na = a.match(/^\d+/)?.[0], nd = d.match(/^\d+/)?.[0];
   if (na && na === nd && /^\d+[A-Z]?$/.test(a) && /^\d+[A-Z]?$/.test(d)) return true;
   const g = islands?.[l.to];
-  return !!g && g.some((x) => (x.includes(a) || x.includes(na)) && (x.includes(d) || x.includes(nd)));
+  const has = (x, p, n) => x.includes(p) || (!!n && x.some((y) => y.match(/^\d+/)?.[0] === n));
+  return !!g && g.some((x) => has(x, a, na) && has(x, d, nd));
 };
 const FIND_ALT = '<button type="button" class="db-outline db-moretime" data-act="alts">Find alternative</button>';
 
