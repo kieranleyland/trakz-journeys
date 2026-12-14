@@ -4,9 +4,27 @@ import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
 import { openRoute, setPage, modeBtn } from './route.js';
 import { openBoard, closeBoard } from './board.js';
-import { applyDesign, currentDesign, openDesigns, setMode } from './designs.js';
+import { applyDesign, currentDesign, openDesigns, setMode, currentMode } from './designs.js';
 
+// Light / dark chosen on Trakz's live map comes across in the link (?mode=)
+{
+  const q = new URLSearchParams(location.search);
+  const m = q.get('mode');
+  if (/^(auto|light|dark)$/.test(m || '')) {
+    try { localStorage.setItem('trakz.mode', JSON.stringify(m)); } catch { /* unavailable */ }
+    q.delete('mode');
+    history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+  }
+}
 applyDesign(currentDesign().id);
+// ...and goes back with links to Trakz
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="https://trakz.pages.dev"]');
+  if (!a) return;
+  const u = new URL(a.href);
+  u.searchParams.set('mode', document.documentElement.dataset.design === 'daylight' ? currentMode() : document.documentElement.dataset.theme);
+  a.href = u.toString();
+}, true);
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-act="designs"]')) openDesigns();
   const m = e.target.closest('[data-act="mode"]');
