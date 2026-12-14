@@ -1738,3 +1738,10 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .bd-more[open] > summary::before { content: "▾ "; }
 .bd-more .bd-msg { margin-left: 0; margin-right: 0; }
 @media (min-width: 1000px) { .bd-more { margin: 0 0 12px; } }
+
+/* Journey planner before a search: the panel stretches across the screen (same top and left as Departures),
+   with the notes under it */
+@media (min-width: 1000px) {
+  .db-search:not(.bd-stack):not(.cx-results) { display: block; max-width: none; }
+  .db-search:not(.bd-stack):not(.cx-results) .db-search-form { position: static; margin-bottom: 16px; }
+}
