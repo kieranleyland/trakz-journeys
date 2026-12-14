@@ -3,7 +3,7 @@
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates } from './timetable.js';
-import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime } from './plan.js';
+import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
@@ -189,6 +189,7 @@ async function search(fit = false) {
   }
   const dates = [...new Set([wallDate(start), wallDate(end), wallDate(end + 6 * H)])];
   await changeTimesReady;
+  setTight(!route.opts.viable);
   const minChange = changeFloor();
   let wasted = () => false;
   const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j) && !wasted(j)); // filter before bestJourneys prunes the alternatives
@@ -938,6 +939,19 @@ function viaText(j) {
   return out.join(' · ');
 }
 
+/** A change shorter than the official minimum connection time (offered with "Viable connections only" off): { at, mins } */
+function tightAt(j) {
+  for (let k = 1; k < j.legs.length; k++) {
+    const a = j.legs[k - 1];
+    const l = j.legs[k];
+    if (a.kind === 'tube' || l.kind === 'tube') continue;
+    const slack = l.dep.depW - a.arr.arrW;
+    if (slack < changeTime(a.to, changeFloor(), a.dep?.atoc, l.dep?.atoc, true)) return { at: a.to, mins: Math.round(slack / 60_000) };
+  }
+  return null;
+}
+const tightText = (t) => `Tight connection at ${name(t.at)}: ${t.mins} min to change`;
+
 /** Warning when a late train puts the next connection at risk. */
 function riskText(j) {
   for (let k = 0; k < j.legs.length; k++) {
@@ -948,7 +962,7 @@ function riskText(j) {
     const t = j.legs[k + 1]?.kind === 'tube' ? j.legs[k + 1] : null;
     const next = j.legs.slice(k + 1).find((x) => x.kind !== 'tube');
     if (!next) continue;
-    const need = l.arr.arrW + late * 60_000 + (t ? t.t.mins * 60_000 : changeTime(l.to, changeFloor()));
+    const need = l.arr.arrW + late * 60_000 + (t ? t.t.mins * 60_000 : Math.min(changeTime(l.to, changeFloor(), l.dep?.atoc, next.dep?.atoc, true), Math.max(0, next.dep.depW - l.arr.arrW)));
     if (need > next.dep.depW) return `Connection at risk at ${name(l.to)}: the train is expected ${late} min late.`;
   }
   return '';
@@ -1037,6 +1051,7 @@ function connCard(j, i, now) {
       <div class="cx-legs">${j.legs.map(legBadges).join('')}</div>
       <div class="cx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
       ${cancelled ? `<div class="conn-stopx">${ICON.xcircle}<span>Trip is not possible</span></div>` : ''}
+      ${!cancelled && tightAt(j) ? `<div class="conn-tight"><span class="db-ic" aria-hidden="true">!</span><span>${esc(tightText(tightAt(j)))}</span></div>` : ''}
       ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
     </li>`;
 }
@@ -1136,7 +1151,7 @@ function modesAllow(j) {
   });
 }
 /** "Viable connections only": nothing cancelled and no change put at risk by delays (from live data). */
-const viable = (j) => !j.legs.some((l) => l.kind !== 'tube' && legLive(l).x) && !riskText(j);
+const viable = (j) => !j.legs.some((l) => l.kind !== 'tube' && legLive(l).x) && !riskText(j) && !tightAt(j);
 /** A bus or tram link not answered for yet (TfL in London, Transitous elsewhere): keep the connection back until it is. */
 const pendingLocal = (j) => j.legs.some((l) => isLocal(l) && !l.t.walk && !route.local.has(localKey(l)));
 /** A bus or tram link with no actual bus or tram found: not shown (no estimates in place of real services). */
@@ -1805,6 +1820,7 @@ function detailHtml(j) {
       ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
     ${lives.some((x) => x.x) || ts.missed.size ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p></div></div>` : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
+    ${tightAt(j) ? `<div class="conn-tight db-tightband"><span class="db-ic" aria-hidden="true">!</span><span>${esc(tightText(tightAt(j)))}. National Rail allows ${Math.round(changeTime(tightAt(j).at, 0, null, null, true) / 60_000)} min here.</span></div>` : ''}
     ${altOf(j) ? `<div class="db-altband"><span class="db-altic">${ALT_I}</span><span>Alternative connection</span><button type="button" class="db-help" data-act="althelp" aria-expanded="${!!route.altHelp}" aria-label="What is an alternative connection?">?</button></div>
       ${route.altHelp ? '<div class="db-altpop" role="note">This connection replaces one that no longer works because of a delay or cancellation. It is based on how trains are running today, so it can change at short notice.</div>' : ''}` : ''}
     <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); const cls = ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''; return h.replace('class="lt-step"', `class="lt-step ${cls}"`).replace(/(<div class="lt-step now"[^>]*>)/, '$1<p class="lt-here"><span>You are here</span></p>'); }).join(''); })() : parts.join('')}</div>

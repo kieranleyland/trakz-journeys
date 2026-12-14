@@ -1691,3 +1691,9 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .bd-fstation input { border: 0; background: none; padding: 14px 0; font: 500 17px/22px var(--font); color: inherit; outline: none; }
 /* Station suggestions over the Filter dialog */
 .wd-back ~ .jp-sugg, body:has(.bd-fdlg) .jp-sugg { z-index: 95; }
+
+/* Tight connection (shorter than National Rail's minimum, offered with "Viable connections only" off) */
+.conn-tight { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #FFF4CC; color: #5C4400; font: 600 13px/18px var(--font); }
+.conn-tight .db-ic { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #F2B705; color: #1A1300; font: 800 12px/1 var(--font); }
+html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
+.db-tightband { margin: 0 0 12px; }

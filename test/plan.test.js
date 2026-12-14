@@ -125,3 +125,15 @@ test('a time for changing between two companies replaces the station time', asyn
   assert.equal(changeTime('XXX'), 5 * 60_000);
   setChangeTimes({});
 });
+
+test('tight connections: down to 60% of the official time when allowed', async () => {
+  const { changeTime, setChangeTimes, setTight } = await import('../public/js/plan.js');
+  setChangeTimes({ SVG: 5 });
+  setTight(true);
+  assert.equal(changeTime('SVG'), 3 * 60_000);
+  assert.equal(changeTime('SVG', 0, null, null, true), 5 * 60_000);
+  assert.equal(changeTime('SVG', 10 * 60_000), 10 * 60_000);
+  setTight(false);
+  assert.equal(changeTime('SVG'), 5 * 60_000);
+  setChangeTimes({});
+});

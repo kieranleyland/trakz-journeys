@@ -10,6 +10,10 @@ export const MAX_WAIT_MS = 90 * 60_000; // longest wait at the change station wo
 // and the times for changes between particular train companies ("STP|TL|TL"), which replace the station's
 const MCT = new Map();
 const TSI = new Map();
+// Tight connections: with "Viable connections only" off, changes down to this share of the official time are offered
+let TIGHT = 1;
+export const TIGHT_SHARE = 0.6;
+export const setTight = (on) => { TIGHT = on ? TIGHT_SHARE : 1; };
 export function setChangeTimes(byCrs) {
   MCT.clear();
   TSI.clear();
@@ -20,10 +24,10 @@ export function setChangeTimes(byCrs) {
  * Time to allow for changing trains at a station: the time for these two train companies if there is one,
  * else the station's minimum connection time; or `floor` (chosen in Options) if longer.
  */
-export function changeTime(crs, floor = 0, fromToc = null, toToc = null) {
+export function changeTime(crs, floor = 0, fromToc = null, toToc = null, full = false) {
   const k = `${crs}|${fromToc}|${toToc}`;
   const t = fromToc && toToc && TSI.has(k) ? TSI.get(k) : MCT.has(crs) ? MCT.get(crs) : MIN_CHANGE_MS;
-  return Math.max(t, floor);
+  return Math.max(full ? t : Math.round(t * TIGHT), floor);
 }
 
 const runs = (c) => !c.flags?.includes('C');
