@@ -29,7 +29,7 @@ const METRO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5
 const MODE_LOOK = { rail: ['#C8102E', 'train'], express: ['#282D37', 'train'], stopping: ['#878C96', 'train'], rrb: ['#E87722', 'bus'], metro: ['#1E5AA8', 'metro'], bus: ['#8A2BA8', 'bus'], tram: ['#00875A', 'tram'], ferry: ['#0B6E99', 'ferry'] };
 const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-tile" style="--mc:${c}">${i === 'metro' ? METRO_ICON : ICON[i]}</span>`; };
 // Express: train class 1 in the headcode (Network Rail's express passenger class), and Eurostar; other passenger trains stop more
-const isExpress = (d) => d?.hc?.[0] === '1' || d?.atoc === 'ES';
+export const isExpress = (d) => d?.hc?.[0] === '1' || d?.atoc === 'ES';
 const MODE_PRESETS = [['all', 'All', () => true], ['local', 'Local and stopping services only', (k) => k !== 'express'], ['express', 'Express trains only', (k) => k === 'express']];
 const STAY_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const stopsText = () => [[route.via, route.viaMins], [route.via2, route.via2Mins]].filter(([c]) => c && state.stationByCrs.get(c))
@@ -1145,6 +1145,30 @@ const showable = (j) => !pendingLocal(j) && !noLocal(j) && modesAllow(j) && (!ro
 
 const OPT_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 const OPT_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+
+/**
+ * The Means of transport page for other pages (Departures): presets, then a switch per means of transport.
+ * `on` is { key: bool }; `keys` the means that apply there; `extra` more rows under them. Wire with wireModesPage.
+ */
+export function modesPageHtml(on, { keys = MODES.map(([k]) => k), presets = true, extra = '' } = {}) {
+  const list = MODES.filter(([k]) => keys.includes(k));
+  const is = (f) => list.every(([k]) => !!on[k] === f(k));
+  return `<header class="db-head op-head"><button class="db-iconbtn" data-mpback aria-label="Back">${OPT_BACK}</button><div class="db-titles"><h2>Means of transport</h2></div></header>
+    <div class="op-list">
+      ${presets ? `${MODE_PRESETS.map(([k, n, f]) => `<button type="button" class="op-row op-preset" data-mppreset="${k}" aria-pressed="${is(f)}"><span>${n}</span>${is(f) ? `<span class="op-tick">${OPT_TICK}</span>` : ''}</button>`).join('')}<div class="op-gap" aria-hidden="true"></div>` : ''}
+      ${list.map(([k, n]) => `<label for="mp-${k}" class="op-row op-tog op-mode" style="--mc:${MODE_LOOK[k][0]}">${modeTile(k)}<span>${n}</span><input type="checkbox" role="switch" id="mp-${k}" data-mpkey="${k}" ${on[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}
+    </div>${extra}`;
+}
+/** Wire the page: `set(newOn)` on each change, `back()` for the back arrow. */
+export function wireModesPage(el, on, keys, { set, back }) {
+  el.querySelector('[data-mpback]')?.addEventListener('click', back);
+  el.querySelectorAll('[data-mppreset]').forEach((x) => (x.onclick = () => {
+    const f = MODE_PRESETS.find(([k]) => k === x.dataset.mppreset)[2];
+    set({ ...on, ...Object.fromEntries(keys.map((k) => [k, f(k)])) });
+  }));
+  el.querySelectorAll('[data-mpkey]').forEach((x) => (x.onchange = () => set({ ...on, [x.dataset.mpkey]: x.checked })));
+}
+export const MODE_NAMES = Object.fromEntries(MODES);
 
 /** Options as DB Navigator: a page of its own, with pages for means of transport, transfer time and stopovers. */
 function optionsHtml() {

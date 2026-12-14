@@ -4,9 +4,10 @@
 import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
+import { LINE_COLOURS } from './tfl.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort } from './route.js';
+import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 
@@ -23,7 +24,14 @@ const center = () => b.at ?? wallNow();
 const timeOf = (c) => c.passW ?? (b.mode === 'arr' ? c.arrW : c.depW);
 /** Kind of movement, for the "show" settings. */
 const kindOf = (x) => (x.flags.includes('F') ? 'freight' : x.flags.includes('E') ? 'ecs' : x.passW !== null && x.passW !== undefined ? 'pass' : x.flags.includes('B') ? 'bus' : 'pax');
-const SHOW = [['pax', 'Passenger trains'], ['bus', 'Rail replacement buses'], ['pass', 'Passing trains'], ['freight', 'Freight trains'], ['ecs', 'Not in service']];
+const SHOW = [['pass', 'Passing trains'], ['freight', 'Freight trains'], ['ecs', 'Not in service']];
+// Means of transport on the board (as in the journey planner)
+const RAIL_KEYS = ['express', 'stopping', 'rrb', 'metro', 'ferry'];
+const STOP_KEYS = ['metro', 'bus', 'tram', 'ferry'];
+const ALL_MODES = { express: true, stopping: true, rrb: true, metro: true, bus: true, tram: true, ferry: true };
+b.modes = { ...ALL_MODES, ...(b.show.pax === false ? { express: false, stopping: false } : {}), ...(b.show.bus === false ? { rrb: false } : {}), ...storage.get('trakz.boardModes', {}) };
+/** The means of transport a timetable call is. */
+const modeOf = (x) => (isShip(x) ? 'ferry' : x.flags.includes('B') ? 'rrb' : x.atoc === 'TW' ? 'metro' : isExpress(x) ? 'express' : 'stopping');
 const wantOthers = () => b.show.pass || b.show.freight;
 const lateCls = (v) => (v >= MAJOR_DELAY_MIN ? 'late' : v >= MINOR_DELAY_MIN ? 'warn' : 'ok');
 
@@ -135,7 +143,8 @@ function visible() {
   return [...b.calls, ...(wantOthers() ? b.others : [])].filter((x) => {
     const t = timeOf(x);
     if (t === null || t === undefined || t < from || t > to) return false;
-    if (!b.show[kindOf(x)]) return false;
+    const k = kindOf(x);
+    if (k === 'pax' || k === 'bus' ? !b.modes[modeOf(x)] : !b.show[k]) return false;
     if (op && x.atoc !== op) return false;
     if (via && b.viaAt) { const v = b.viaAt.get(x.key); if (v === undefined || v === null || (b.mode === 'dep' ? v <= t : v >= t)) return false; }
     return true;
@@ -152,7 +161,6 @@ const destCrsOf = (n) => {
 // ---- Metro, tram, bus and ferry stops (Transitous) ----
 const STOP_KINDS = [['bus', 'Buses', /BUS|COACH/], ['tram', 'Trams', /TRAM|LIGHT_RAIL|CABLE|FUNICULAR|AERIAL/], ['metro', 'Underground and metro', /SUBWAY|METRO/], ['ferry', 'Ferries', /FERRY/]];
 const stopKind = (m) => (STOP_KINDS.find(([, , re]) => re.test(m || '')) || STOP_KINDS[0])[0];
-b.stopShow = { bus: true, tram: true, metro: true, ferry: true, ...storage.get('trakz.stopShow', {}) };
 const utcOfWall = (w) => w - ukOffsetMs(w - ukOffsetMs(w));
 
 /** Departures (or arrivals) at a stop, from the time on the board on, as far as the board reaches. */
@@ -179,6 +187,10 @@ async function loadStop(seq = b.seq) {
       t = last + 60_000;
     }
     if (seq !== b.seq) return;
+    // London: Tube and DLR trains from TfL's live predictions (departures, around now only)
+    const tube = b.mode === 'dep' && Math.abs(c - wallNow()) < 30 * 60_000 ? await tflTrains(st).catch(() => []) : [];
+    if (tube.length) rows.splice(0, rows.length, ...rows.filter((x) => !/London Underground|Docklands/i.test(x.agency)), ...tube);
+    if (seq !== b.seq) return;
     const seen = new Set();
     b.stopRows = rows.filter((x) => { const k = `${x.route}|${x.head}|${x.t}`; if (seen.has(k)) return false; seen.add(k); return true; }).sort((p, q) => p.w - q.w);
     b.updated = Date.now();
@@ -187,11 +199,26 @@ async function loadStop(seq = b.seq) {
   }
 }
 
+const LINE_NAME = { 'hammersmith-city': 'Hammersmith & City', 'waterloo-city': 'Waterloo & City', dlr: 'DLR' };
+const lineName = (id) => LINE_NAME[id] || id.replace(/(^|-)(\w)/g, (m, d, ch) => `${d ? ' ' : ''}${ch.toUpperCase()}`);
+/** Next Tube and DLR trains at the station nearest a London stop (within 300 m), as stop board rows. */
+async function tflTrains(st) {
+  if (!(st.la > 51.2 && st.la < 51.8 && st.lo > -0.7 && st.lo < 0.4)) return [];
+  const near = await fetch(`/api/tfl/near?at=${st.la.toFixed(5)},${st.lo.toFixed(5)}`).then((r) => (r.ok ? r.json() : []));
+  if (!near?.length) return [];
+  const list = await fetch(`/api/tfl/arrivals?stop=${encodeURIComponent(near[0].id)}`).then((r) => (r.ok ? r.json() : []));
+  const now = wallNow();
+  return (list || []).filter((a) => a.dest || a.towards).map((a) => {
+    const w = Math.round((now + a.t * 1000) / 60_000) * 60_000;
+    return { w, rw: null, live: true, mode: a.line === 'dlr' ? 'METRO' : 'SUBWAY', route: lineName(a.line), head: (a.dest || a.towards || '').replace(/ (Underground|DLR) Station$/, ''), colour: LINE_COLOURS[a.line] || null, text: a.line === 'circle' || a.line === 'hammersmith-city' ? '#000' : '#fff', agency: 'TfL', track: (a.plat || '').replace(/^.*Platform\s*/i, ''), x: false, tfl: true };
+  });
+}
+
 function stopVisible() {
   const c = center();
   const from = c - 10 * 60_000 - b.early * H;
   const to = c + b.span * H;
-  return (b.stopRows || []).filter((x) => x.w >= from && x.w <= to && b.stopShow[stopKind(x.mode)]);
+  return (b.stopRows || []).filter((x) => x.w >= from && x.w <= to && b.modes[stopKind(x.mode)]);
 }
 
 const STOP_ICON = { bus: ICON.bus, tram: ICON.tram, metro: ICON.tube, ferry: ICON.ferry };
@@ -201,7 +228,7 @@ function stopRowHtml(x, i) {
   const chip = x.colour ? `style="--tc:${esc(x.colour)};--ti:${esc(x.text || '#fff')}"` : '';
   return `<li class="bd-row ${x.x ? 'x' : ''}" style="--i:${Math.min(i, 12)}">
     <div class="bd-main">
-      <span class="bd-t"><b class="${x.x ? 'struck' : ''}">${fmtWall(x.w)}</b>${!x.x && late !== null ? `<em class="${lateCls(late)}">${fmtWall(x.rw)}</em>` : ''}</span>
+      <span class="bd-t"><b class="${x.x ? 'struck' : ''}">${fmtWall(x.w)}</b>${x.tfl ? `<em class="ok word">${Math.max(0, Math.round((x.w - wallNow()) / 60_000)) || 'Due'}${Math.round((x.w - wallNow()) / 60_000) > 0 ? ' min' : ''}</em>` : ''}${!x.x && late !== null ? `<em class="${lateCls(late)}">${fmtWall(x.rw)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-top"><span class="bd-mode cat-stop-${kind}" ${chip}>${STOP_ICON[kind]}</span><span class="bd-name">${esc(x.route || (kind === 'ferry' ? 'Ferry' : ''))}</span>${x.agency ? `<span class="bd-tag">${esc(x.agency)}</span>` : ''}</span>
         <span class="bd-dest">${x.head ? `${b.mode === 'dep' ? 'to' : 'from'} ${esc(x.head)}` : ''}</span>
@@ -314,60 +341,66 @@ const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width
 const SLIDERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
-function filterText() {
-  const f = [];
-  if (b.filter.via) f.push(`${b.mode === 'dep' ? 'Calls at' : 'From'} ${state.stationByCrs.get(b.filter.via)?.n || b.filter.via}`);
-  if (b.filter.op) f.push(operatorName(b.filter.op) || b.filter.op);
-  const on = SHOW.filter(([k]) => b.show[k]);
-  const std = b.show.pax && b.show.bus && !b.show.pass && !b.show.freight && !b.show.ecs;
-  const short = { pax: 'Passenger', bus: 'Buses', pass: 'Passing', freight: 'Freight', ecs: 'Not in service' };
-  if (!std) {
-    const extra = ['pass', 'freight', 'ecs'].filter((k) => b.show[k]).map((k) => short[k]);
-    f.push(b.show.pax && b.show.bus ? `All + ${extra.join(', ')}` : on.length ? on.map(([k]) => short[k]).join(', ') : 'Nothing');
-  }
-  return f.length ? f.join(' · ') : 'All';
+/** "All", a preset's name, or "3 of 5". */
+function modesText() {
+  const keys = isStop(b.crs) ? STOP_KEYS : RAIL_KEYS;
+  const on = keys.filter((k) => b.modes[k]);
+  if (on.length === keys.length) return 'All';
+  if (!isStop(b.crs) && on.length === 1 && on[0] === 'express') return 'Express trains only';
+  if (!isStop(b.crs) && on.length === keys.length - 1 && !b.modes.express) return 'Local and stopping services only';
+  return on.length === 1 ? MODE_NAMES[on[0]] : `${on.length} of ${keys.length}`;
 }
 
-function stopFilterText() {
-  const on = STOP_KINDS.filter(([k]) => b.stopShow[k]);
-  return on.length === STOP_KINDS.length ? 'All' : on.length ? on.map(([, n]) => n.split(' ')[0]).join(', ') : 'Nothing';
+/** Means of transport, as its own page; train company and other movements under it at stations. */
+function modesPage() {
+  const stop = isStop(b.crs);
+  const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
+  const extra = stop ? '' : `
+    <h3 class="op-sec">Train company</h3>
+    <div class="op-list"><label class="op-row op-sel"><select data-act="op" aria-label="Train company"><option value="">All train companies</option>${ops.map((o) => `<option value="${esc(o)}" ${o === b.filter.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label></div>
+    <h3 class="op-sec">Also show</h3>
+    <div class="op-list">${SHOW.map(([k, n]) => `<label for="bs-${k}" class="op-row op-tog"><span>${n}</span><input type="checkbox" role="switch" id="bs-${k}" data-show="${k}" ${b.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</div>`;
+  return modesPageHtml(b.modes, { keys: stop ? STOP_KEYS : RAIL_KEYS, presets: !stop, extra });
 }
 
 function render() {
   const el = b.el;
   if (!el || b.train) return;
+  if (b.panel === 'modes') {
+    el.innerHTML = `<div class="op-page">${modesPage()}</div>`;
+    wireModes(el);
+    return;
+  }
   const st = state.stationByCrs.get(b.crs);
   const c = center();
   const stop = isStop(b.crs);
   const rows = stop ? stopVisible() : visible();
   const dayOf = (w) => new Date(dateWallMs(wallDate(w))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
   const when = `${b.at === null || wallDate(c) === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`;
-  const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
   el.innerHTML = `
     ${kindHeader(b.mode, '', b.crs)}
     <div class="db-search"><div class="db-search-form">
       <div class="jp-form bd-form jp-dbform">
         <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
         <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
-        <button type="button" class="bd-opt" data-panel="filter" aria-expanded="${b.panel === 'filter'}"><span class="bd-oi">${SLIDERS}</span><span>Filter</span><b>${esc(stop ? stopFilterText() : filterText())}</b><span class="bd-chev ${b.panel === 'filter' ? 'open' : ''}">${CHEV}</span></button>
-        ${b.panel === 'filter' && stop ? `<div class="bd-panel"><fieldset class="bd-show"><legend>Show</legend>${STOP_KINDS.map(([k, n]) => `<label class="bd-tog"><span>${n}</span><input type="checkbox" role="switch" data-stopshow="${k}" ${b.stopShow[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</fieldset></div>`
-        : b.panel === 'filter' ? `<div class="bd-panel">
-          <label>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}<input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg"></label>
-          <label>Operator<select data-act="op"><option value="">All operators</option>${ops.map((o) => `<option value="${esc(o)}" ${o === b.filter.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label>
-          <fieldset class="bd-show"><legend>Show</legend>${SHOW.map(([k, n]) => `<label class="bd-tog"><span>${n}</span><input type="checkbox" role="switch" data-show="${k}" ${b.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</fieldset>
-          ${b.filter.via || b.filter.op ? '<button type="button" class="bd-clear" data-act="clear">Clear filters</button>' : ''}
-        </div>` : ''}
-      </div></div>
+        <button type="button" class="bd-opt" data-panel="modes"><span class="bd-oi">${SLIDERS}</span><span>Means of transport</span><b>${esc(modesText())}</b><span class="bd-chev">${CHEV}</span></button>
+      </div>
+      ${stop ? '' : `<div class="jp-form bd-form jp-dbform bd-filter">
+        <h3 class="bd-sec">Filter</h3>
+        <label class="bd-field bd-via"><span>${b.mode === 'dep' ? 'Calling at' : 'Coming from'}</span><input data-end="via" value="${esc(state.stationByCrs.get(b.filter.via)?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg">${b.filter.via ? '<button type="button" class="bd-x" data-act="clearvia" aria-label="Clear">✕</button>' : ''}</label>
+        ${b.filter.op ? `<p class="bd-opnote">${esc(operatorName(b.filter.op) || b.filter.op)} only · <button type="button" class="bd-clear" data-act="clearop">Show all</button></p>` : ''}
+      </div>`}
+      </div>
       <div class="db-search-results"><div class="jp-results bd-list">
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
         ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
           : b.loading && !(stop ? b.stopRows?.length : b.calls.length) ? '<p class="jp-empty">Loading the timetable…</p>'
           : b.error ? `<p class="jp-empty">Couldn't load this ${stop ? 'stop' : 'station'} (${esc(b.error)}).</p>`
           : stop ? `<ul class="bd-rows">${rows.map(stopRowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'} found at this stop in this time range.</li>`}</ul>
-            <p class="bd-src">Bus, tram and metro times from <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>; live where the operator shares them.</p>
+            <p class="bd-src">Bus, tram and metro times from <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>, live where the operator shares them${rows.some((x) => x.tfl) ? '; Tube and DLR from TfL' : ''}.</p>
             <button class="jp-more" data-act="later">Later</button>`
           : `${b.msgs.length ? `<div class="bd-msg"><span class="db-ic">${ICON.alert}</span><span>${esc(b.msgs[0])}</span></div>` : ''}
-            <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'}${b.filter.via || b.filter.op ? ' match the filter' : ''} in this time range.</li>`}</ul>
+            <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'}${b.filter.via || b.filter.op ? ' match the filter' : modesText() !== 'All' ? ' for the means of transport chosen' : ''} in this time range.</li>`}</ul>
             <button class="jp-more" data-act="later">Later</button>`}
       </div></div>
     </div>`;
@@ -395,11 +428,7 @@ function wire(el) {
     storage.set('trakz.boardCrs', code);
     location.hash = `#board/${crsHash(code)}${b.mode === 'arr' ? '/arr' : ''}`;
   });
-  el.querySelectorAll('[data-stopshow]').forEach((t) => (t.onchange = () => {
-    b.stopShow[t.dataset.stopshow] = t.checked;
-    storage.set('trakz.stopShow', b.stopShow);
-    render();
-  }));
+
   const liveSw = el.querySelector('[data-act="live"]'); // in the Date/Time panel, when open
   if (liveSw) liveSw.onchange = (e) => {
     b.live = e.target.checked;
@@ -446,6 +475,27 @@ function wire(el) {
       render();
     }, { railOnly: true });
   }
+  el.querySelector('[data-act="clearvia"]')?.addEventListener('click', () => { b.filter.via = null; b.viaAt = null; render(); });
+  el.querySelector('[data-act="clearop"]')?.addEventListener('click', () => { b.filter.op = null; render(); });
+  el.querySelector('[data-act="now"]').onclick = () => { b.at = null; b.span = 2; b.early = 0; load().then(async () => { if (b.filter.via) { await loadVia(); render(); } }); };
+  el.querySelector('[data-act="earlier"]').onclick = () => { b.early += 1; render(); refresh().then(render); };
+  el.querySelector('[data-act="later"]')?.addEventListener('click', () => { b.span += 2; render(); refresh().then(render); });
+  el.querySelectorAll('[data-row]').forEach((x) => (x.onclick = () => {
+    b.scroll = window.scrollY;
+    b.pushed = true;
+    location.hash = `${boardHash()}${b.mode === 'arr' ? '' : '/dep'}/${encodeURIComponent(x.dataset.row)}`;
+  }));
+}
+
+function wireModes(el) {
+  const keys = isStop(b.crs) ? STOP_KEYS : RAIL_KEYS;
+  const back = () => { b.panel = null; render(); window.scrollTo(0, 0); refresh().then(render); };
+  wireModesPage(el, b.modes, keys, {
+    set: (on) => { b.modes = on; storage.set('trakz.boardModes', b.modes); render(); },
+    back,
+  });
+  const op = el.querySelector('[data-act="op"]');
+  if (op) op.onchange = () => { b.filter.op = op.value || null; render(); };
   el.querySelectorAll('[data-show]').forEach((t) => (t.onchange = async () => {
     b.show[t.dataset.show] = t.checked;
     storage.set('trakz.boardShow', b.show);
@@ -455,17 +505,5 @@ function wire(el) {
       b.others = await stationOthers(b.crs, [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => dates.includes(d))).catch(() => []);
     }
     render();
-    refresh().then(render);
-  }));
-  const op = el.querySelector('[data-act="op"]');
-  if (op) op.onchange = () => { b.filter.op = op.value || null; render(); };
-  el.querySelector('[data-act="clear"]')?.addEventListener('click', () => { b.filter = { via: null, op: null }; b.viaAt = null; render(); });
-  el.querySelector('[data-act="now"]').onclick = () => { b.at = null; b.span = 2; b.early = 0; load().then(async () => { if (b.filter.via) { await loadVia(); render(); } }); };
-  el.querySelector('[data-act="earlier"]').onclick = () => { b.early += 1; render(); refresh().then(render); };
-  el.querySelector('[data-act="later"]')?.addEventListener('click', () => { b.span += 2; render(); refresh().then(render); });
-  el.querySelectorAll('[data-row]').forEach((x) => (x.onclick = () => {
-    b.scroll = window.scrollY;
-    b.pushed = true;
-    location.hash = `${boardHash()}${b.mode === 'arr' ? '' : '/dep'}/${encodeURIComponent(x.dataset.row)}`;
   }));
 }

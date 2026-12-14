@@ -4,6 +4,7 @@
 //   /api/tfl/status                                   line status for every line
 //   /api/tfl/journey?from=lat,lon&to=lat,lon&at=YYYYMMDDHHMM   TfL's quickest route
 //   /api/tfl/arrivals?stop=940GZZLU...&line=victoria  next trains at a station
+//   /api/tfl/near?at=lat,lon                         Tube and DLR stations within 300 m (for stop boards)
 const BASE = 'https://api.tfl.gov.uk';
 const MODES = 'tube,dlr,elizabeth-line,overground';
 const JOURNEY_MODES = new Set(['tube', 'dlr', 'elizabeth-line', 'overground', 'bus', 'tram', 'river-bus']);
@@ -63,7 +64,7 @@ export function compactJourneys(j) {
 }
 
 export function compactArrivals(list, line) {
-  return (list || []).filter((a) => !line || a.lineId === line).sort((a, b) => a.timeToStation - b.timeToStation).slice(0, 24)
+  return (list || []).filter((a) => !line || a.lineId === line).sort((a, b) => a.timeToStation - b.timeToStation).slice(0, line ? 24 : 60)
     .map((a) => ({ line: a.lineId, dir: (a.direction || '').toLowerCase() || null, plat: a.platformName || null, dest: a.destinationName || null, towards: a.towards || null, t: a.timeToStation, loc: a.currentLocation || null }));
 }
 
@@ -87,6 +88,13 @@ export async function onRequest({ request, env, params }) {
       const modes = want.length ? want.join(',') : MODES;
       const p = `/Journey/JourneyResults/${from}/to/${to}?date=${at.slice(0, 8)}&time=${at.slice(8)}&timeIs=Departing&mode=${modes},walking&journeyPreference=leasttime&walkingSpeed=average`;
       return json(compactJourneys(await tfl(env, p, 60)), 200, 60);
+    }
+    if (path === 'near') {
+      const at = q.get('at') || '';
+      if (!LATLON.test(at)) return json({ error: 'bad query' }, 400, 0);
+      const [lat, lon] = at.split(',');
+      const got = await tfl(env, `/StopPoint?lat=${lat}&lon=${lon}&stopTypes=NaptanMetroStation&radius=300&modes=tube,dlr`, 86400);
+      return json((got.stopPoints || []).map((x) => ({ id: x.naptanId, name: x.commonName, m: Math.round(x.distance || 0) })).sort((a, b) => a.m - b.m), 200, 86400);
     }
     if (path === 'arrivals') {
       const stop = q.get('stop') || '';

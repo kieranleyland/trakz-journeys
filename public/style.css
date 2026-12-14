@@ -1657,3 +1657,12 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .op-gap { height: 12px; background: var(--md-surface-container, rgba(0,0,0,.06)); }
 .cat-stop-bus { --tc: #8A2BA8; --ti: #fff; } .cat-stop-tram { --tc: #00875A; --ti: #fff; } .cat-stop-metro { --tc: #1E5AA8; --ti: #fff; } .cat-stop-ferry { --tc: #0B6E99; --ti: #fff; }
 .bd-src { margin: 12px 16px 0; font-size: 13px; color: var(--md-on-surface-variant); }
+/* Departures: Filter as its own section; Means of transport page */
+.bd-filter { margin-top: 12px; }
+.bd-sec, .op-sec { margin: 0; padding: 14px 16px 6px; font: 700 15px/20px var(--font); color: var(--md-on-surface-variant); }
+.bd-via { display: flex; align-items: center; gap: 10px; }
+.bd-via > span { flex: none; font-weight: 600; }
+.bd-via input { flex: 1; min-width: 0; }
+.bd-x { border: 0; background: none; color: var(--md-on-surface-variant); font-size: 16px; padding: 6px; cursor: pointer; }
+.bd-opnote { margin: 6px 16px 10px; font-size: 14px; }
+.op-sel select { width: 100%; border: 0; background: none; color: inherit; font: inherit; padding: 12px 0; }
