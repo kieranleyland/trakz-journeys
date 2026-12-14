@@ -5,6 +5,7 @@ import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt } from './tfl.js';
+import { loadUsual, usualLoad, usualText } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
@@ -388,6 +389,7 @@ async function refresh() {
   // Arrivals: Darwin's messages for the station come with its departures
   jobs.push(loadTflInfo(crs));
   jobs.push(loadUsage());
+  jobs.push(loadUsual(calls.map((x) => x.atoc)).catch(() => {}));
   const near = calls.filter((x) => Math.abs(timeOf(x) - now) < 3 * H).map((x) => x.key);
   if (near.length) {
     jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
@@ -492,15 +494,19 @@ function status(x) {
   return null;
 }
 
+/** Darwin's own loading for the train (0 when it sends none). */
+function busyLevelLive(s) {
+  if (s?.lc && /^[123]$/.test(String(s.lc))) return Number(s.lc);
+  if (Number.isFinite(s?.al)) return s.al >= 90 ? 4 : s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;
+  const ls = (s?.fm || []).map((c) => c[2]).filter(Number.isFinite);
+  if (ls.length) { const a = ls.reduce((p, q) => p + q, 0) / ls.length; return a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1; }
+  return 0;
+}
 function busyLevel(s, x) {
   const short = !!x && x.depW !== null && (shorterThanPlanned(b.consist?.[x.key], x.depW) || c2cShort(x));
-  let n = 0;
-  if (s?.lc && /^[123]$/.test(String(s.lc))) n = Number(s.lc);
-  else if (Number.isFinite(s?.al)) n = s.al >= 90 ? 4 : s.al >= 70 ? 3 : s.al >= 35 ? 2 : 1;
-  else {
-    const ls = (s?.fm || []).map((c) => c[2]).filter(Number.isFinite);
-    if (ls.length) { const a = ls.reduce((p, q) => p + q, 0) / ls.length; n = a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1; }
-  }
+  let n = busyLevelLive(s);
+  // Nothing live: the operator's usual figure from its passenger counts
+  if (!n && x && rowMode(x) === 'dep') n = usualLoad(x.atoc, x.hc, b.crs, x.depW)?.level || 0;
   // One level busier for a shorter train than planned, and for each cancelled train before it on the same
   // route (back to the last one that runs): their passengers end up on this one
   const xs = x ? cancelledBefore(x).length : 0;
@@ -537,7 +543,8 @@ function rowHtml(x, i) {
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x), (() => { const c = rm === 'dep' ? cancelledBefore(x) : []; return c.length ? `the ${[...c].reverse().map((y) => `${fmtWall(timeOf(y))} to ${y.dest}`).join(', ')} ${c.length > 1 ? 'are' : 'is'} cancelled` : ''; })())}</span>
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x), (() => { const c = rm === 'dep' ? cancelledBefore(x) : []; const u = rm === 'dep' && !busyLevelLive(l?.s) ? usualLoad(x.atoc, x.hc, b.crs, x.depW) : null;
+          return [u ? usualText(u) : '', c.length ? `the ${[...c].reverse().map((y) => `${fmtWall(timeOf(y))} to ${y.dest}`).join(', ')} ${c.length > 1 ? 'are' : 'is'} cancelled` : ''].filter(Boolean).join('; '); })())}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}

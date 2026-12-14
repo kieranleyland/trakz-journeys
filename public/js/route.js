@@ -14,7 +14,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
-import { loadOps, wmtPlan } from './ops.js';
+import { loadOps, wmtPlan, loadUsual, usualLoad, usualText } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -663,7 +663,7 @@ async function refreshLive() {
       route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prevXs.length ? prevXs : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
-  await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null]);
+  await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {})]);
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
   if (open) await loadTfl(open);
@@ -1049,7 +1049,13 @@ function busyOf(l) {
   // A shorter train than planned (from the units allocated, or the operator saying so) is busier: no caption,
   // it raises the level like the operator's own figures would
   const short = shorterThanPlanned(route.consist.get(l.dep.key), l.dep.depW) || c2cShort(l.dep) || [sv?.r, ...(sv?.aa || [])].some((t) => SHORT_FORMED.test(t || ''));
-  if (!sv) return short ? { level: 2, pct: null, likely: false, why: [], train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
+  const train = `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim();
+  const usual = usualLoad(l.dep.atoc, l.dep.hc, l.from, l.dep.depW);
+  if (!sv) {
+    if (!short && !usual) return null;
+    const base = usual?.level || 1;
+    return { level: short ? Math.min(4, Math.max(base + 1, 2)) : base, pct: usual?.pct ?? null, likely: false, why: [], usual, train };
+  }
   if (sv.x) return null;
   const loads = (sv.fm || []).map((c) => c[2]).filter((v) => Number.isFinite(v));
   const pct = Number.isFinite(sv.al) ? sv.al : loads.length ? loads.reduce((a, b) => a + b, 0) / loads.length : null;
@@ -1058,6 +1064,8 @@ function busyOf(l) {
     const n = parseInt(String(sv.lc).replace(/\D/g, ''), 10);
     if (n) level = Math.min(3, Math.max(1, n));
   }
+  const fromUsual = level === null && usual;
+  if (fromUsual) level = usual.level;
   const why = [];
   const prevX = [].concat(lv.prevX || []);
   if (prevX.length) why.push(`the ${prevX.length > 1 ? `${prevX.slice(0, -1).join(', ')} and ${prevX.at(-1)}` : prevX[0]} from ${name(l.from)} to ${name(l.to)} ${prevX.length > 1 ? 'are' : 'is'} cancelled`);
@@ -1066,13 +1074,13 @@ function busyOf(l) {
   // One level busier for each cancelled train whose passengers end up on this one (and for a short train)
   const raise = Math.max(prevX.length, 0) + (lv.alt?.x || 0) + (lv.alt?.none ? 1 : 0) + (short ? 1 : 0);
   if (raise) level = Math.min(4, Math.max((level || 1) + raise, raise > 1 ? 3 : 2)); // already high and more on top: exceptional
-  return level ? { level, pct, likely: why.length > 0, why, train: `${l.dep.atoc || ''} ${l.dep.hc || ''}`.trim() } : null;
+  return level ? { level, pct: pct ?? (fromUsual ? usual.pct : null), likely: why.length > 0, why, usual: fromUsual ? usual : null, train } : null;
 }
 
 /** Person icons, filled to the level (1 low, 2 medium in orange, 3 high in red), as in travel-planner apps. */
-const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
+const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${esc(b.likely ? whyText(b) : b.usual ? `${OCC[b.level]}: ${usualText(b.usual)}` : OCC[b.level])}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
-const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}.`;
+const whyText = (b) => `${b.train} likely busy: ${b.why.join(' and ')}${b.usual ? `; ${usualText(b.usual)}` : ''}.`;
 
 /** Badges for one leg, as in the connections overview: trains by kind, Tube / bus / tram lines in their colours, walks as a figure. */
 function legBadges(l) {
@@ -1737,7 +1745,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
         ${lv.x ? '' : patternHtml(legPattern(l))}
         ${facilitiesHtml(svc)}
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
-        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
+        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}${b.usual ? `<small class="db-occwhy">${esc(usualText(b.usual).replace(/^u/, 'U'))}.</small>` : ''}${b.likely ? `<small class="db-occwhy">Likely busier: ${esc(b.why.join(', and '))}.</small>` : ''}</span></p>`; })() : ''}
         ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
         ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
         <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>

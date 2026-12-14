@@ -14,6 +14,11 @@ export function loadGa() {
   return Promise.all([plan, loads]).then(([p, l]) => { gaData.plan = p; gaData.loads = l; });
 }
 export const gaData = { plan: null, loads: null };
+/** Just the passenger counts (for busyness on boards and connections). */
+export function loadGaLoads() {
+  loads ??= get('/data/ga-loads.json');
+  return loads.then((l) => { gaData.loads = l; });
+}
 
 const hhmm = (w) => new Date(w).toISOString().slice(11, 16);
 const dayNo = (s) => Math.round(Date.parse(`${s}T00:00:00Z`) / 86_400_000);
