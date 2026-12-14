@@ -59,7 +59,8 @@ const modeTile = (k) => { const [c, i] = MODE_LOOK[k]; return `<span class="op-t
 // Express: train class 1 in the headcode (Network Rail's express passenger class), and Eurostar; other passenger trains stop more
 // Avanti West Coast runs Pendolino expresses with class 9 headcodes too (9G32 Euston to Glasgow); Thameslink's
 // class 9 trains are its stopping ones, so class 9 counts only for Avanti
-export const isExpress = (d) => d?.hc?.[0] === '1' || d?.atoc === 'ES' || (d?.atoc === 'VT' && d?.hc?.[0] === '9');
+// West Midlands Trains / London Northwestern give their semi-fast regional trains class 1 (1U, 1Y): not express
+export const isExpress = (d) => (d?.hc?.[0] === '1' && d?.atoc !== 'LM') || d?.atoc === 'ES' || (d?.atoc === 'VT' && d?.hc?.[0] === '9');
 const MODE_PRESETS = [['all', 'All', () => true], ['local', 'Local and stopping services only', (k) => k !== 'express'], ['express', 'Express trains only', (k) => k === 'express']];
 const STAY_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const stopsText = () => [[route.via, route.viaMins], [route.via2, route.via2Mins]].filter(([c]) => c && state.stationByCrs.get(c))
