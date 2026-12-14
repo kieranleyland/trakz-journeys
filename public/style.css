@@ -1722,3 +1722,6 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
   .jp-site .page-body:has(.db-search:not(.bd-stack)) { max-width: none; }
   .db-search:not(.bd-stack) { grid-template-columns: min(760px, calc(54vw - 48px)) minmax(0, 1fr); }
 }
+@media (min-width: 1000px) {
+  .site-foot { max-width: 1200px; margin: 24px 0 40px; padding: 0 24px; }
+}
