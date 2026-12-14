@@ -234,9 +234,12 @@ function isPast(x) {
   const t = timeOf(x);
   return t !== null && t !== undefined && t + (st?.late > 0 ? st.late : 0) * 60_000 < wallNow() - 60_000;
 }
+/** When the train actually left / arrived (or is expected to): the timetabled time plus its lateness. */
+const actualOf = (x) => { if (x.w !== undefined) return x.rw ?? x.w; const st = status(x); return timeOf(x) + (Number.isFinite(st?.late) ? st.late : 0) * 60_000; };
 const keepLastPast = (list, past) => {
   const gone = list.filter(past);
-  const keep = new Set(gone.slice(-PAST_SHOWN));
+  // The last ones to actually go (a late 08:30 leaving at 08:42 is after an 08:35 on time); not cancelled ones
+  const keep = new Set(gone.filter((x) => !(x.w !== undefined ? x.x : status(x)?.x)).sort((p, q) => actualOf(p) - actualOf(q)).slice(-PAST_SHOWN));
   return list.filter((x) => !gone.includes(x) || keep.has(x));
 };
 
