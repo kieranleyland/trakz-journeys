@@ -366,7 +366,7 @@ async function refresh() {
   const now = wallNow();
   const jobs = [];
   if (b.mode === 'dep' && c + b.span * H > now - 2 * H && c - H < now + 4 * H) {
-    jobs.push(ldbDepartures(crs, c - 10 * 60_000 - b.early * H, c + b.span * H).then((got) => {
+    jobs.push(ldbDepartures(crs, (nowMode() ? c - 1.5 * H : c - 10 * 60_000) - b.early * H, c + b.span * H).then((got) => {
       if (!got || crs !== b.crs) return;
       b.msgs = got.msgs;
       for (const x of calls) {
