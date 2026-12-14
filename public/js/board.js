@@ -80,6 +80,11 @@ addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.trakz === 'ready') { mapSent = ''; if (b.train) { const x = [...b.calls, ...b.others].find((y) => y.key === b.train); if (x) mapFrame.contentWindow?.postMessage({ trakz: 'train', key: x.key, hc: x.hc || null, crs: b.crs }, MAP_ORIGIN); } else sendMap(); }
   else if (m.trakz === 'station' && typeof m.crs === 'string' && state.stationByCrs.has(m.crs) && m.crs !== b.crs && b.el) location.hash = `#board/${m.crs}${b.mode === 'arr' ? '/arr' : ''}`;
+  else if (m.trakz === 'train' && typeof m.key === 'string' && b.el && m.key !== b.train && [...b.calls, ...b.others].some((y) => y.key === m.key)) {
+    b.scroll = window.scrollY;
+    b.pushed = true;
+    location.hash = `${boardHash()}${b.mode === 'arr' ? '' : '/dep'}/${encodeURIComponent(m.key)}`;
+  }
   else if (m.trakz === 'open' && typeof m.href === 'string' && m.href.startsWith(`${location.origin}/`)) location.href = m.href;
 });
 wide.addEventListener('change', () => splitMap(!!b.el));
