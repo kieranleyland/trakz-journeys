@@ -2009,7 +2009,9 @@ function withLiveStops(calls, s, nearW) {
     const at = out.findIndex((c) => c.crs === crs);
     if (at >= 0) { prev = crs; continue; }
     const w = wallOf(st);
-    const i = prev ? out.findIndex((c) => c.crs === prev) + 1 : out.length;
+    // In time order (Doncaster between King's Cross and York); else after the stop before it in Darwin's list
+    const byTime = w === null ? -1 : out.findIndex((c, n) => n > 0 && (c.arrW ?? c.depW) !== null && (c.arrW ?? c.depW) > w);
+    const i = byTime > 0 ? byTime : prev ? out.findIndex((c) => c.crs === prev) + 1 : out.length;
     out.splice(i, 0, { crs, name, arrW: w, depW: null, added: true });
     prev = crs;
   }
