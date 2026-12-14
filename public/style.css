@@ -1745,3 +1745,10 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
   .db-search:not(.bd-stack):not(.cx-results) { display: block; max-width: none; }
   .db-search:not(.bd-stack):not(.cx-results) .db-search-form { position: static; margin-bottom: 16px; }
 }
+
+/* Beside the map (wide screens): the panel fills everything left of the map, 24 px from it as from the
+   screen's edge; the planner's panel is the same width */
+@media (min-width: 1100px) {
+  .db-search.bd-stack { max-width: none; }
+  .db-search:not(.bd-stack) { grid-template-columns: calc(54vw - 48px) minmax(0, 1fr); }
+}
