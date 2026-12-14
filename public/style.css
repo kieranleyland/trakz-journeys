@@ -1843,3 +1843,4 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
   .db-split:not(.nomap) { grid-template-columns: min(var(--side), 560px) minmax(0, 1fr); }
   .db-split:not(.nomap) + *, .page-body:has(.db-split:not(.nomap)) .db-head { max-width: none; }
 }
+.db-transfer .db-tc.late { color: var(--late); }

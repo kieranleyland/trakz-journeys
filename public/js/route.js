@@ -198,7 +198,9 @@ async function search(fit = false) {
   render();
   const seq = ++route.seq;
   const c = route.at ?? wallNow();
-  if (isStop(from) || isStop(to)) {
+  // Trains switched off (Means of transport): buses, coaches, trams and ferries from Transitous instead
+  const noTrains = !route.opts.modes?.express && !route.opts.modes?.stopping && route.opts.modes?.express !== undefined;
+  if (isStop(from) || isStop(to) || noTrains) {
     // Transitous is shared and run by volunteers: only ask once someone actually searches
     if (!route.showResults) { route.loading = false; render(); return; }
     await anywhere(seq, c);
@@ -709,7 +711,7 @@ const tflKey = (l) => `${l.from}>${l.to}@${l.depW}`;
 /** Transitous modes for the means of transport switched on in Options ('' when all are on). */
 function transitModes() {
   const m = { ...OPT_DEFAULTS.modes, ...route.opts.modes };
-  if (m.metro && m.bus && m.tram) return '';
+  if (m.metro && m.bus && m.tram && (m.express || m.stopping)) return '';
   // Not RAIL: Transitous counts the Tube as rail, and trains between stations come from our own timetable
   return ['FERRY', ...(m.bus ? ['BUS', 'COACH'] : []), ...(m.tram ? ['TRAM'] : []), ...(m.metro ? ['SUBWAY', 'METRO'] : [])].join(',');
 }
@@ -1687,24 +1689,32 @@ function linkLegHtml(j, k) {
   const prev = j.legs[k - 1];
   const next = j.legs[k + 1];
   const { segs } = linkSegs(l);
+  const ts = tripState(j);
+  // The train before is running late: the walk and the Tube ride after it move later by as much (the Tube runs
+  // every few minutes), and the time left for the next train shrinks
+  const shift = prev && prev.kind !== 'tube' && !legLive(prev).x ? Math.max(0, Math.round((ts.expArr(k - 1) - prev.arr.arrW) / 60_000)) * 60_000 : 0;
+  const nextDep = next ? (next.kind === 'tube' ? next.depW : ts.expDep(k + 1)) : null;
   const out = [];
   if (k === 0 && segs[0]?.walk) out.push(`<section class="db-leg plain">${dbStop(l.from, dbTime(l.depW, 0, false, false), '', { first: true })}</section>`);
-  let prevArr = prev ? (prev.arr?.arrW ?? prev.arrW) : null;
-  segs.forEach((s, i) => {
+  let prevArr = prev ? (prev.kind === 'tube' ? prev.arrW : ts.expArr(k - 1)) : null;
+  segs.forEach((s0, i) => {
+    const s = shift ? { ...s0, late: Math.round(shift / 60_000) + (s0.late || 0), arrLate: Math.round(shift / 60_000) + (s0.arrLate || 0) } : s0;
+    const dep = s.depW + shift;
+    const arr = s.arrW + shift;
     const after = segs[i + 1];
     if (s.walk) {
-      const until = after ? (after.walk ? s.arrW : after.depW) : (next?.dep?.depW ?? s.arrW);
-      out.push(band(((until ?? s.arrW) - (prevArr ?? s.depW)) / 60_000 || s.mins, ICON.walk, walkText(s), 'walk'));
-      prevArr = s.arrW;
+      const until = after ? (after.walk ? arr : after.depW + shift) : (nextDep ?? arr);
+      out.push(band(((until ?? arr) - (prevArr ?? dep)) / 60_000 || s.mins, ICON.walk, walkText(s), 'walk'));
+      prevArr = arr;
       return;
     }
-    if (prevArr !== null && (i === 0 ? prev : !segs[i - 1].walk)) out.push(band((s.depW - prevArr) / 60_000, ICON.transfer, 'Transfer'));
+    if (prevArr !== null && (i === 0 ? prev : !segs[i - 1].walk)) out.push(band((dep - prevArr) / 60_000, ICON.transfer, 'Transfer'));
     out.push(rideHtml(s, `${k}.${i}`, k === j.legs.length - 1 && i === segs.length - 1));
-    prevArr = s.arrW;
+    prevArr = arr;
   });
   const lastSeg = segs.at(-1);
-  if (lastSeg && !lastSeg.walk && next) out.push(band(((next.dep?.depW ?? next.depW) - lastSeg.arrW) / 60_000, ICON.transfer, 'Transfer'));
-  if (k === j.legs.length - 1 && lastSeg?.walk) out.push(`<section class="db-leg plain">${dbStop(l.to, dbTime(l.arrW, 0, false, false), '', { last: true })}</section>`);
+  if (lastSeg && !lastSeg.walk && next) out.push(band((nextDep - (lastSeg.arrW + shift)) / 60_000, ICON.transfer, 'Transfer'));
+  if (k === j.legs.length - 1 && lastSeg?.walk) out.push(`<section class="db-leg plain">${dbStop(l.to, dbTime(l.arrW, Math.round(shift / 60_000), !!shift, false), '', { last: true })}</section>`);
   return out.join('');
 }
 
@@ -1922,11 +1932,12 @@ function detailHtml(j) {
     const next = j.legs[k + 1];
     if (next && next.kind !== 'tube') {
       const wait = next.dep.depW - l.arr.arrW;
+      const waitNow = lv.x || lives[k + 1].x ? wait : ts.expDep(k + 1) - ts.expArr(k); // with live times
       const missed = ts.missed.has(k + 1);
       const risk = missed || ts.risk.has(k + 1);
       if (risk && !missed) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
       const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
-      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc">${durShort(wait)}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? '<b>Change can\'t be made</b>' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? `<p class="db-xnote">${ICON.xcircle}<span>${esc(l.dep.hc)} expected ${fmtWall(ts.expArr(k))}, ${esc(next.dep.hc)} leaves ${fmtWall(ts.expDep(k + 1))}</span></p>` : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
+      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? '<b>Change can\'t be made</b>' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? `<p class="db-xnote">${ICON.xcircle}<span>${esc(l.dep.hc)} expected ${fmtWall(ts.expArr(k))}, ${esc(next.dep.hc)} leaves ${fmtWall(ts.expDep(k + 1))}</span></p>` : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button></div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
