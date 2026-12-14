@@ -221,12 +221,28 @@ async function load() {
   if (seq === b.seq) render();
 }
 
+// "Now": the last few trains that have already gone are kept at the top of the list
+const PAST_SHOWN = 3;
+const nowMode = () => b.at === null && !b.early;
+/** Has this train already left (departures) or arrived (arrivals)? */
+function isPast(x) {
+  const st = status(x);
+  if (st?.done) return true;
+  const t = timeOf(x);
+  return t !== null && t !== undefined && t + (st?.late > 0 ? st.late : 0) * 60_000 < wallNow() - 60_000;
+}
+const keepLastPast = (list, past) => {
+  const gone = list.filter(past);
+  const keep = new Set(gone.slice(-PAST_SHOWN));
+  return list.filter((x) => !gone.includes(x) || keep.has(x));
+};
+
 function visible() {
   const c = center();
-  const from = c - 10 * 60_000 - b.early * H;
+  const from = c - (nowMode() ? 3 * H : 10 * 60_000 + b.early * H);
   const to = c + b.span * H;
   const { via, op } = b.filter;
-  return [...b.calls, ...(wantOthers() ? b.others : [])].filter((x) => {
+  const list = [...b.calls, ...(wantOthers() ? b.others : [])].filter((x) => {
     const t = timeOf(x);
     if (t === null || t === undefined || t < from || t > to) return false;
     const k = kindOf(x);
@@ -236,6 +252,7 @@ function visible() {
     return true;
   })
     .sort((p, q) => timeOf(p) - timeOf(q));
+  return nowMode() ? keepLastPast(list, isPast) : list;
 }
 
 let crsByName = null;
@@ -254,7 +271,7 @@ async function loadStop(seq = b.seq) {
   const st = state.stationByCrs.get(b.crs);
   if (!st) return;
   const c = center();
-  const from = c - 10 * 60_000 - b.early * H;
+  const from = c - (nowMode() ? H : 10 * 60_000 + b.early * H);
   const to = c + b.span * H;
   const rows = [];
   let t = from;
@@ -300,11 +317,13 @@ async function tflTrains(st) {
   });
 }
 
+const stopPast = (x) => (x.rw ?? x.w) < wallNow() - 30_000;
 function stopVisible() {
   const c = center();
-  const from = c - 10 * 60_000 - b.early * H;
+  const from = c - (nowMode() ? H : 10 * 60_000 + b.early * H);
   const to = c + b.span * H;
-  return (b.stopRows || []).filter((x) => x.w >= from && x.w <= to && b.modes[stopKind(x.mode)]);
+  const list = (b.stopRows || []).filter((x) => x.w >= from && x.w <= to && b.modes[stopKind(x.mode)]);
+  return nowMode() ? keepLastPast(list, stopPast) : list;
 }
 
 const STOP_ICON = { bus: ICON.bus, tram: ICON.tram, metro: ICON.tube, ferry: ICON.ferry };
@@ -312,7 +331,7 @@ function stopRowHtml(x, i) {
   const late = x.rw !== null ? Math.round((x.rw - x.w) / 60_000) : null;
   const kind = stopKind(x.mode);
   const chip = x.colour ? `style="--tc:${esc(x.colour)};--ti:${esc(x.text || '#fff')}"` : '';
-  return `<li class="bd-row ${x.x ? 'x' : ''}" style="--i:${Math.min(i, 12)}">
+  return `<li class="bd-row ${nowMode() && stopPast(x) ? 'past' : ''} ${x.x ? 'x' : ''}" style="--i:${Math.min(i, 12)}">
     <div class="bd-main">
       <span class="bd-t"><b class="${x.x ? 'struck' : ''}">${fmtWall(x.w)}</b>${x.tfl ? `<em class="ok word">${Math.max(0, Math.round((x.w - wallNow()) / 60_000)) || 'Due'}${Math.round((x.w - wallNow()) / 60_000) > 0 ? ' min' : ''}</em>` : ''}${!x.x && late !== null ? `<em class="${lateCls(late)}">${fmtWall(x.rw)}</em>` : ''}</span>
       <span class="bd-mid">
@@ -408,11 +427,12 @@ function rowHtml(x, i) {
   const tag = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : '';
   const passing = x.passW !== null && x.passW !== undefined;
   const what = `${fmtWall(timeOf(x))} ${svcName(x)} ${b.mode === 'dep' ? 'to' : 'from'} ${other}`;
-  return `<li class="bd-row ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
+  const gone = nowMode() && isPast(x);
+  return `<li class="bd-row ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${occ(busyLevel(l?.s, x))}</span>
+        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : b.mode === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x))}</span>
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${b.mode === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${(() => { const t = b.mode === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
         ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Stop cancelled</span>`

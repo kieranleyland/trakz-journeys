@@ -13,6 +13,7 @@ import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
+import { loadGa, gaPlanned, gaLoad } from './ga.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -1842,12 +1843,27 @@ function coachesHtml(l, lv) {
   // Passenger cars per unit. Older allocations counted the class 755/756 power pack as a coach.
   const CARS = { '755/3': 3, '755/4': 4, '756/0': 3, '756/1': 4 };
   const units = (seg?.u || []).map((u) => (CARS[u[1]] && u[2] > CARS[u[1]] ? [u[0], u[1], CARS[u[1]], ...u.slice(3)] : u));
+  // Greater Anglia's planned formation: used when there's no live allocation, or the live coach count agrees
+  const date = String(l.dep.key || '').split('@')[1];
+  const ga = l.dep.atoc === 'LE' ? gaPlanned(l.dep.hc, date, l.from, l.dep.depW) : null;
+  const gaCars = ga ? ga.units.reduce((a, [, cars]) => a + cars.length, 0) : 0;
+  const usePlan = ga && !units.length && (!(fm.length || sv?.n) || (fm.length || sv?.n) === gaCars);
+  if (usePlan) for (const [fleet, cars] of ga.units) units.push(['', fleet, cars.length, cars.reduce((a, c) => a + c[4], 0)]);
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
   const n = fm.length || sv?.n || nUnits || 0;
+  const planCars = usePlan ? ga.units.flatMap(([, cars]) => cars) : null;
+  const usual = l.dep.atoc === 'LE' ? gaLoad(l.dep.hc, l.from, l.dep.depW) : null;
+  const dm = (t) => new Date(`${t}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const notes = [
+    usePlan ? `<p class="db-small pad">Planned formation from Greater Anglia: <b>${esc(ga.name)}</b> · ${gaCars} coaches${units.some((u) => u[3]) ? `, ${units.reduce((a, u) => a + (u[3] || 0), 0)} seats` : ''}. Unit numbers are given on the day.</p>` : '',
+    usual ? `<p class="db-small pad">Usually about <b>${usual.people}</b> people on board leaving here on ${usual.day}${usual.seats ? ` (${usual.seats} seats)` : ''}. Greater Anglia passenger counts, ${dm(usual.from)}–${dm(usual.to)}${usual.few ? ', from only a few counts' : ''}.</p>` : '',
+  ].join('');
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
     <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
-  if (!n) return `${top}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
-  const coaches = fm.length ? fm : Array.from({ length: n }, (_, i) => [String(i + 1), 'S', null, null]);
+  if (!n) return `${top}${notes}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
+  const coaches = fm.length ? fm : planCars && planCars.length === n
+    ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : 'None'])
+    : Array.from({ length: n }, (_, i) => [String(i + 1), 'S', null, null]);
   const clsName = (c) => (c === 'F' ? 'First class' : c === 'M' ? 'First and Standard' : 'Standard class');
   const clsShort = (c) => (c === 'F' ? '1st' : c === 'M' ? '1st/Std' : 'Std');
   const loadText = (v) => (v === null || v === undefined ? '' : v >= 80 ? 'Very busy' : v >= 50 ? 'Busy' : v >= 25 ? 'Some seats taken' : 'Quiet');
@@ -1857,6 +1873,9 @@ function coachesHtml(l, lv) {
   const fleetId = units[0]?.[1] || '';
   const featsAt = ([num, , , toilet]) => {
     const f = new Set(coachLayout(l.dep.atoc, fleetId, coaches.length, num));
+    const pc = planCars && planCars.length === coaches.length ? planCars[Number(num) - 1] : null;
+    if (pc?.[1]) f.add('access');
+    if (pc?.[2]) f.add('bike');
     if (toilet && /access/i.test(toilet)) f.add('access');
     return ['access', 'bike'].filter((k) => f.has(k));
   };
@@ -1874,13 +1893,13 @@ function coachesHtml(l, lv) {
   for (const u of order) {
     const len = u[2] || 0;
     if (!len || at >= coaches.length) break;
-    groups.push({ no: u[0], from: at, to: Math.min(coaches.length, at + len) });
+    groups.push({ no: u[0], fleet: u[1], from: at, to: Math.min(coaches.length, at + len) });
     at += len;
   }
   if (at < coaches.length) groups.push({ no: '', from: at, to: coaches.length });
   const strip = groups.map((g) => `<div class="db-unit">
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
-      ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : ''}
+      ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : usePlan && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
     </div>`).join('');
   // Per unit: what this type of train has on board (typical for the class)
   const unitInfo = groups.filter((g) => g.no).map((g) => {
@@ -1891,7 +1910,7 @@ function coachesHtml(l, lv) {
     </section>`;
   }).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
-  const list = fm.length ? coaches.map(([num, c, load, toilet], i) => `
+  const list = fm.length || planCars ? coaches.map(([num, c, load, toilet], i) => `
     <section class="db-carriage">
       <h3>Coach ${esc(num || String(i + 1))}</h3>
       <ul class="db-feats">
@@ -1902,7 +1921,7 @@ function coachesHtml(l, lv) {
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).join('') : '';
-  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${unitInfo}${list}`;
+  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${unitInfo}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
@@ -2527,6 +2546,7 @@ function wireDetail(el, j) {
     window.scrollTo(0, 0);
     route.infoTab = 'journey';
     const jobs = [loadTrust(l.dep.key), loadConsist(l.dep.key)];
+    if (l.dep.atoc === 'LE') jobs.push(loadGa());
     if (!route.svc.has(l.dep.key)) jobs.push(service(l.dep.uid, l.dep.date).then((svc) => svc && route.svc.set(l.dep.key, svc)).catch(() => {}));
     await Promise.all(jobs);
     if (route.info === k) render();
@@ -2603,6 +2623,7 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
   show();
   if (!quiet) window.scrollTo(0, 0);
   const jobs = [loadTrust(x.key), loadConsist(x.key)];
+  if (x.atoc === 'LE') jobs.push(loadGa());
   if (!route.svc.has(x.key)) jobs.push(service(x.uid, x.date).then((s) => s && route.svc.set(x.key, s)).catch(() => {}));
   await Promise.all(jobs);
   // Arrivals (or no match on the board): ask Darwin about the train's departure from where it starts
