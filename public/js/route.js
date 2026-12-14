@@ -1911,6 +1911,12 @@ setTimeout(() => watchTrips(), 5_000);
 
 // A change the live times say you won't make: as a transfer, with a note and a way to find another route
 const MISSED_NOTE = `<p class="db-xnote db-missnote"><span class="db-ic">${ICON.alert}</span><span>Connecting train may not be caught</span></p>`;
+/** Arriving and leaving from the same platform (the live platform for the next train where there is one). */
+const samePlat = (l, next, nlv) => {
+  const a = String(l.arr?.plat || '').trim().toUpperCase();
+  const d = String(nlv?.plat || next.dep?.plat || '').trim().toUpperCase();
+  return !!a && a === d && l.to === next.from;
+};
 const FIND_ALT = '<button type="button" class="db-outline db-moretime" data-act="alts">Find alternative</button>';
 
 function detailHtml(j) {
@@ -1944,7 +1950,7 @@ function detailHtml(j) {
       const risk = missed || ts.risk.has(k + 1);
       if (risk && !missed) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
       const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
-      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? 'Transfer' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? MISSED_NOTE : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}${missed ? FIND_ALT : `<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button>`}</div></div>`);
+      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? 'Transfer' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${missed ? MISSED_NOTE : samePlat(l, next, lives[k + 1]) ? '<p class="db-samepl">Change on same platform</p>' : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}${missed ? FIND_ALT : `<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button>`}</div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);

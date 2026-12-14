@@ -1846,3 +1846,4 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .db-transfer .db-tc.late { color: var(--late); }
 .db-missnote { font-weight: 500; }
 .db-missnote .db-ic { width: 22px; height: 22px; flex: none; }
+.db-samepl { margin: 2px 0 6px; font: 500 14px/20px var(--font); color: var(--md-on-surface-variant); }
