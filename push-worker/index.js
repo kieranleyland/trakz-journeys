@@ -45,6 +45,8 @@ async function run(env) {
   }
   const boards = new Map();
   await Promise.all([...want].slice(0, 30).map(async ([crs, [a, b]]) => boards.set(crs, await board(crs, a, b, now).catch(() => []))));
+  // Stations' minimum connection times (National Rail), as the app uses them
+  const mct = await fetch('https://trakz.pages.dev/data/mct.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   const v = await vapid(kv);
   for (const [key, rec] of subs) {
     const keep = rec.trips.filter((t) => t.arrW > now - 60 * MIN);
@@ -54,7 +56,8 @@ async function run(env) {
     for (const t of keep) {
       if (!inLiveWindow(t, now)) continue;
       const lives = t.legs.map((l) => legStatus(l, l.kind === 'tube' ? null : liveFromBoard(boards.get(l.from), l)));
-      const st = tripState(t, lives, now, (rec.minChange || 5) * MIN);
+      const floor = rec.minChange && rec.minChange !== 5 ? rec.minChange * MIN : 0; // 5 is "Standard": each station's own time
+      const st = tripState(t, lives, now, (crs) => Math.max((mct[crs] ?? 5) * MIN, floor));
       const done = rec.sent[t.key] || (rec.sent[t.key] = {});
       for (const [id, value, title, body] of tripEvents(t, st, now, name)) {
         if (done[id] === value) continue;

@@ -6,6 +6,15 @@
 export const MIN_CHANGE_MS = 5 * 60_000; // time to change trains at the same station
 export const MAX_WAIT_MS = 90 * 60_000; // longest wait at the change station worth offering
 
+// Each station's standard minimum connection time (National Rail, from the timetable's station file), in ms
+const MCT = new Map();
+export function setChangeTimes(byCrs) {
+  MCT.clear();
+  for (const [crs, m] of Object.entries(byCrs || {})) if (Number.isFinite(m)) MCT.set(crs, m * 60_000);
+}
+/** Time to allow for changing trains at a station: its minimum connection time, or `floor` (chosen in Options) if longer. */
+export const changeTime = (crs, floor = 0) => Math.max(MCT.has(crs) ? MCT.get(crs) : MIN_CHANGE_MS, floor);
+
 const runs = (c) => !c.flags?.includes('C');
 
 /** Direct trains leaving `here` between start and end that call later at `there`. */
@@ -24,9 +33,9 @@ export function directJourneys(fromCrs, toCrs, here, there, start, end) {
 /**
  * Journeys with one change. `via` is a Map of interchange CRS -> that station's calls.
  * For each train out of `here`, the best connection at each interchange is the one that reaches
- * `there` first, leaving at least MIN_CHANGE_MS after arriving and within MAX_WAIT_MS.
+ * `there` first, leaving at least the station's connection time after arriving and within MAX_WAIT_MS.
  */
-export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
+export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { minChange = 0, maxWait = MAX_WAIT_MS } = {}) {
   const outbound = new Map();
   for (const c of here) if (c.depW !== null && c.depW >= start && c.depW <= end && runs(c)) outbound.set(c.key, c);
   const inbound = new Map();
@@ -34,6 +43,7 @@ export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { m
   const out = [];
   for (const [x, calls] of via) {
     if (x === fromCrs || x === toCrs) continue;
+    const gap = changeTime(x, minChange);
     // Second legs: trains leaving x that reach the destination, by departure time
     const onward = calls
       .filter((c) => c.depW !== null && runs(c) && inbound.has(c.key) && inbound.get(c.key).arrW > c.depW)
@@ -45,7 +55,7 @@ export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { m
       if (inbound.has(c.key)) continue; // this train goes all the way: that's a direct journey
       let best = null;
       for (const o of onward) {
-        if (o.depW < c.arrW + minChange) continue;
+        if (o.depW < c.arrW + gap) continue;
         if (o.depW > c.arrW + maxWait) break;
         if (o.key === c.key) continue;
         const arr = inbound.get(o.key);
@@ -84,7 +94,7 @@ const tubeLeg = (from, to, t, depW) => ({ kind: 'tube', from, to, t, depW, arrW:
  * ys: Map Y -> calls at Y (rail stations to get on at; Y === toCrs means finish with the Tube).
  * transfer(X, Y, wallMs) -> { mins, steps } or null (wallMs: when the Tube leg starts, for lines that don't run then); running(wallMs) -> whether the Tube runs then.
  */
-export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, running, start, end, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
+export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, running, start, end, { minChange = 0, maxWait = MAX_WAIT_MS } = {}) {
   const buffer = Math.max(0, minChange - MIN_CHANGE_MS); // transfer times already include getting to the platform
   const inbound = new Map();
   for (const c of there) if (c.arrW !== null && runs(c)) inbound.set(c.key, c);
@@ -147,12 +157,12 @@ export function tubeJourneys(fromCrs, toCrs, here, there, xs, ys, transfer, runn
  * One more train on the end of each journey: `firsts` reach a hub, `onwards` are direct trains from the
  * hub to the destination. Each first journey gets the onward train that arrives soonest.
  */
-export function extendJourneys(firsts, onwards, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
+export function extendJourneys(firsts, onwards, { minChange = 0, maxWait = MAX_WAIT_MS } = {}) {
   const sorted = [...onwards].sort((p, q) => p.depW - q.depW);
   const out = [];
   for (const j of firsts) {
     const last = j.legs.at(-1);
-    const ready = j.arrW + (last.kind === 'tube' ? Math.max(0, minChange - MIN_CHANGE_MS) : minChange);
+    const ready = j.arrW + (last.kind === 'tube' ? Math.max(0, minChange - MIN_CHANGE_MS) : changeTime(last.to, minChange));
     let best = null;
     for (const o of sorted) {
       if (o.depW < ready) continue;
@@ -223,12 +233,12 @@ const changesAt = (j) => j.legs.slice(1).map((l) => l.from).join('>');
  * Join journeys to a stopover with journeys on from it. `stay` is the least time there (0: no stop needed,
  * so the same train may carry on through). Each journey takes the onward option that arrives first.
  */
-export function joinStops(firsts, onwards, stay, { minChange = MIN_CHANGE_MS, maxWait = MAX_WAIT_MS } = {}) {
+export function joinStops(firsts, onwards, stay, { minChange = 0, maxWait = MAX_WAIT_MS } = {}) {
   const sorted = [...onwards].sort((p, q) => p.depW - q.depW);
   const out = [];
   for (const j of firsts) {
     const last = j.legs.at(-1);
-    const ready = j.arrW + Math.max(stay, last.kind === 'tube' ? 0 : minChange);
+    const ready = j.arrW + Math.max(stay, last.kind === 'tube' ? 0 : changeTime(last.to, minChange));
     let best = null;
     for (const o of sorted) {
       const o0 = o.legs[0];

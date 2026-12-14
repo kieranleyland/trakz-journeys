@@ -87,7 +87,7 @@ export function legStatus(l, rec) {
  * Where a journey stands: expected times of each leg (only from live data: with no live time a leg keeps its
  * timetable time), changes that can no longer be made or are at risk, and which step you're on now.
  */
-export function tripState(j, lives, now, minChangeMs) {
+export function tripState(j, lives, now, minChangeMs) { // minChangeMs: ms, or crs -> ms
   const expDep = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.depW : l.dep.depW + (lives[k].dep ?? 0) * MIN; };
   const expArr = (k) => { const l = j.legs[k]; return l.kind === 'tube' ? l.arrW : l.arr.arrW + (typeof lives[k].arr === 'number' ? lives[k].arr : 0) * MIN; };
   const missed = new Set();
@@ -99,7 +99,7 @@ export function tripState(j, lives, now, minChangeMs) {
     if (j.legs[a].kind === 'tube') { walk = j.legs[a].arrW - j.legs[a].depW; a -= 1; }
     if (a < 0 || j.legs[a].kind === 'tube') continue;
     const slack = expDep(k) - (expArr(a) + walk);
-    if (slack < 0) missed.add(k); else if (slack < minChangeMs) risk.add(k);
+    if (slack < 0) missed.add(k); else if (slack < (typeof minChangeMs === 'function' ? minChangeMs(j.legs[a].to) : minChangeMs)) risk.add(k);
   }
   let step = 'end';
   for (let k = 0; k < j.legs.length; k++) {

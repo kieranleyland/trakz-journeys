@@ -24,3 +24,9 @@ test('compactStopTimes keeps planned and live times, once per trip', () => {
   assert.equal(out[1].rt, null);
   assert.equal(out[1].x, true);
 });
+
+test('compactStopTimes leaves out national rail but keeps metros listed as rail', () => {
+  const st = (mode, agencyName) => ({ place: { scheduledDeparture: '2026-12-14T09:00:00Z' }, mode, agencyName, tripId: mode + agencyName });
+  const out = compactStopTimes({ stopTimes: [st('SUBWAY', 'London Underground'), st('RAIL', 'London Underground'), st('REGIONAL_RAIL', 'Great Western Railway'), st('BUS', 'Arriva')] }, false);
+  assert.deepEqual(out.map((x) => [x.mode, x.agency]), [['SUBWAY', 'London Underground'], ['SUBWAY', 'London Underground'], ['BUS', 'Arriva']]);
+});

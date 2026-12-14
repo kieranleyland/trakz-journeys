@@ -6,8 +6,10 @@ const BASE = 'https://api.transitous.org';
 const UA = 'trakz-journeys/0.1 (+https://github.com/kieranleyland/trakz-journeys; https://trakz-journeys.pages.dev)';
 const LATLON = /^-?\d{1,2}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/;
 const TTL = 60;
-// Not national rail: those trains are on the station boards, from the rail timetable
-const MODES = 'BUS,COACH,TRAM,SUBWAY,METRO,FERRY,CABLE_CAR,FUNICULAR,AERIAL_LIFT';
+// Not national rail: those trains are on the station boards, from the rail timetable. Some metros are listed
+// as rail (the Tube, the DLR, the Glasgow Subway, the Tyne and Wear Metro): kept, by operator, as metro
+const LOCAL = /BUS|COACH|TRAM|SUBWAY|METRO|FERRY|CABLE|FUNICULAR|AERIAL|LIGHT_RAIL/;
+const METRO_AGENCY = /London Underground|Docklands|\bDLR\b|Subway|Tyne (and|&) Wear Metro|Nexus|Tramlink/i;
 
 const json = (body, status = 200, maxAge = TTL) => new Response(JSON.stringify(body), {
   status,
@@ -43,13 +45,15 @@ export function compactStopTimes(j, arr) {
     const t = arr ? p.scheduledArrival || p.arrival : p.scheduledDeparture || p.departure;
     const rt = arr ? p.arrival : p.departure;
     if (!t) continue;
+    const metro = !LOCAL.test(s.mode || '') && METRO_AGENCY.test(s.agencyName || '');
+    if (!LOCAL.test(s.mode || 'BUS') && !metro) continue;
     // The same trip listed under two stops of the same place (both sides of the road): once
     const k = `${s.tripId || ''}|${t}`;
     if (seen.has(k)) continue;
     seen.add(k);
     out.push({
       t, rt: s.realTime ? rt || null : null, live: Boolean(s.realTime),
-      mode: s.mode || 'BUS',
+      mode: metro ? 'SUBWAY' : s.mode || 'BUS',
       route: s.routeShortName || s.displayName || s.tripShortName || s.routeLongName || '',
       head: arr ? s.tripFrom?.name || '' : s.headsign || s.tripTo?.name || '',
       colour: colour(s.routeColor), text: colour(s.routeTextColor),
@@ -83,7 +87,7 @@ export async function onRequestGet({ request }) {
     if (!stop) return json({ stop: null, list: [] });
     let r = null;
     for (const v of ['v5', 'v6', 'v4']) {
-      r = await get(`${BASE}/api/${v}/stoptimes?stopId=${encodeURIComponent(stop.id)}&time=${encodeURIComponent(t)}&n=60&window=7200${arr ? '&arriveBy=true&direction=LATER' : ''}&mode=${MODES}`);
+      r = await get(`${BASE}/api/${v}/stoptimes?stopId=${encodeURIComponent(stop.id)}&time=${encodeURIComponent(t)}&n=60&window=7200${arr ? '&arriveBy=true&direction=LATER' : ''}`);
       if (r.status !== 404) break;
     }
     if (!r.ok) return json({ error: `transitous ${r.status}` }, 502, 30);

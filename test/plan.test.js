@@ -100,3 +100,18 @@ test('alts: a way sharing a change station with a shown one is not another way r
   const svg = J([leg('BTN', 'SVG', 'e'), leg('SVG', 'YRK', 'f')], 44, 266);
   assert.deepEqual(bestJourneys([walk, northern, svg], { alts: 2 }).map((j) => j.legs[0].dep.key), ['e', 'a']);
 });
+
+test('changes use each station\'s minimum connection time (Stevenage 4 minutes)', async () => {
+  const { changeJourneys, setChangeTimes } = await import('../public/js/plan.js');
+  const M = 60_000;
+  const c = (key, arrW, depW) => ({ key, uid: key, date: '2026-12-14', arrW, depW, flags: '' });
+  const here = [c('A', null, 0)];
+  const there = [c('B', 60 * M, null)];
+  const via = new Map([['SVG', [c('A', 20 * M, 21 * M), c('B', 23 * M, 24 * M)]]]);
+  setChangeTimes({});
+  assert.equal(changeJourneys('RYS', 'YRK', here, there, via, 0, 10 * M).length, 0); // in at :20, out at :24: not enough with the usual 5 minutes
+  setChangeTimes({ SVG: 4 });
+  assert.equal(changeJourneys('RYS', 'YRK', here, there, via, 0, 10 * M).length, 1);
+  assert.equal(changeJourneys('RYS', 'YRK', here, there, via, 0, 10 * M, { minChange: 10 * M }).length, 0);
+  setChangeTimes({});
+});

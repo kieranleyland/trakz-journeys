@@ -3,7 +3,7 @@
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates } from './timetable.js';
-import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey } from './plan.js';
+import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
@@ -36,6 +36,10 @@ const stopsText = () => [[route.via, route.viaMins], [route.via2, route.via2Mins
   .map(([c, m]) => `${state.stationByCrs.get(c).n}${m ? ` (${stayText(m)})` : ''}`).join(', ');
 const stayText = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`;
 const CHANGE_TIMES = [5, 10, 15, 20, 25, 30, 35, 40, 45];
+// Transfer time "Standard" (5): each station's own minimum connection time; otherwise at least the time chosen
+// Stations' minimum connection times (from Trakz's build of the National Rail timetable); 5 minutes where unknown
+const changeTimesReady = fetch('/data/mct.json').then((r) => (r.ok ? r.json() : {})).then(setChangeTimes).catch(() => {});
+const changeFloor = () => (route.opts.minChange === 5 ? 0 : route.opts.minChange * 60_000);
 
 function loadOpts() {
   const o = { ...OPT_DEFAULTS, ...storage.get('trakz.routeOpts', {}) };
@@ -184,7 +188,8 @@ async function search(fit = false) {
     end = arrHi;
   }
   const dates = [...new Set([wallDate(start), wallDate(end), wallDate(end + 6 * H)])];
-  const minChange = route.opts.minChange * 60_000;
+  await changeTimesReady;
+  const minChange = changeFloor();
   let wasted = () => false;
   const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j) && !wasted(j)); // filter before bestJourneys prunes the alternatives
   try {
@@ -772,7 +777,7 @@ async function prefetchTube() {
     if (!route.tfl.has(tflKey(l))) route.tfl.set(tflKey(l), { j: got, failed: !got });
   }));
   // With TfL's real times across London: the earliest train on that each connection makes
-  const minChange = route.opts.minChange * 60_000;
+  const minChange = changeFloor();
   route.rows = bestRows((await Promise.all(route.rows.map((j) => retimeLinks(j, minChange).catch(() => j)))).map((j) => Object.assign(j, { tflPending: false })));
 }
 
@@ -793,7 +798,7 @@ async function retimeLinks(j, minChange) {
     if (!tf) continue;
     const arr = tf.arr;
     const after = legs[t + 2];
-    const by = after ? (after.kind === 'tube' ? after.depW : after.dep.depW - minChange) : Infinity;
+    const by = after ? (after.kind === 'tube' ? after.depW : after.dep.depW - changeTime(after.from, minChange)) : Infinity;
     const days = [...new Set([wallDate(arr), wallDate(arr + 6 * H)])];
     const [ys, zs] = await Promise.all([stationCalls(next.from, days), stationCalls(next.to, days)]);
     const atZ = new Map(zs.filter((z) => z.arrW !== null).map((z) => [z.key, z]));
@@ -943,7 +948,7 @@ function riskText(j) {
     const t = j.legs[k + 1]?.kind === 'tube' ? j.legs[k + 1] : null;
     const next = j.legs.slice(k + 1).find((x) => x.kind !== 'tube');
     if (!next) continue;
-    const need = l.arr.arrW + late * 60_000 + (t ? t.t.mins * 60_000 : route.opts.minChange * 60_000);
+    const need = l.arr.arrW + late * 60_000 + (t ? t.t.mins * 60_000 : changeTime(l.to, changeFloor()));
     if (need > next.dep.depW) return `Connection at risk at ${name(l.to)}: the train is expected ${late} min late.`;
   }
   return '';
@@ -1625,7 +1630,7 @@ const isSavedTrip = (j) => savedTrips().some((t) => t.key === tripKey(j));
  * live time keeps its timetable time), changes that can no longer be made, and which step you're on now.
  */
 function tripState(j, now = wallNow()) {
-  return coreTripState(j, j.legs.map(legLive), now, route.opts.minChange * 60_000);
+  return coreTripState(j, j.legs.map(legLive), now, (crs) => changeTime(crs, changeFloor()));
 }
 
 /** Search again from where the journey breaks (or is at risk), to the same destination. */
@@ -2427,7 +2432,7 @@ async function longerChange(j, k, kOut, pick) {
   const l = j.legs[k];
   const next = j.legs[kOut];
   const at = pick === 'later' ? next.from : l.to; // across town: on from the far station, in to the near one
-  const minChange = route.opts.minChange * 60_000;
+  const minChange = changeFloor();
   const days = (a, b) => [...new Set([wallDate(a), wallDate(b)])];
   if (pick === 'later') {
     const dest = j.legs.at(-1).to;
