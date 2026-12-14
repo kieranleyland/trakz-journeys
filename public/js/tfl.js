@@ -70,7 +70,7 @@ export async function tflCrowding(stop) {
   return get(`/api/tfl/crowding?stop=${encodeURIComponent(stop)}`, 60_000);
 }
 const DAY = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-/** Typical busyness at a wall time, and the busiest 15 minutes that day: { p, peak, peakAt } or null. */
+/** Busyness at a wall time as a percentage of that weekday's typical busiest 15 minutes: { p, live, peakAt, day } or null. */
 export function crowdAt(c, w) {
   const day = c?.d?.[DAY[new Date(w).getUTCDay()]];
   if (!day?.length) return null;
@@ -78,5 +78,9 @@ export function crowdAt(c, w) {
   if (day[i] === undefined) return null;
   const peak = Math.max(...day);
   const k = day.indexOf(peak);
-  return { p: day[i], peak, peakAt: `${String(Math.floor(k / 4)).padStart(2, '0')}:${String((k % 4) * 15).padStart(2, '0')}`, next: day.slice(i, i + 12) };
+  if (!peak) return null;
+  // Compared with that day's typical busiest 15 minutes (TfL's percentages are of a fixed baseline, not the peak)
+  const rel = (v) => Math.round((v / peak) * 100);
+  return { p: rel(day[i]), live: c.live ? rel(c.live.p) : null, peakAt: `${String(Math.floor(k / 4)).padStart(2, '0')}:${String((k % 4) * 15).padStart(2, '0')}`,
+    day: ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][new Date(w).getUTCDay()] };
 }

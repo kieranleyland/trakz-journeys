@@ -1607,9 +1607,8 @@ function crowdLine(s) {
   const c = s.naptan ? route.crowd.get(s.naptan) : null;
   const at = c && Number.isFinite(s.depW) ? crowdAt(c, s.depW) : null;
   if (!at) return '';
-  const soon = c.live && Math.abs(s.depW - wallNow()) < 30 * 60_000;
-  const p = soon ? c.live.p : at.p;
-  return `<p class="db-small db-crowd">${CROWD_ICON}<span>${esc(s.from)}: ${soon ? 'now' : 'usually'} <b>${p}%</b> as busy as its usual busiest${soon ? '' : ` at ${fmtWall(s.depW)}`}. Busiest around ${at.peakAt}. TfL station busyness.</span></p>`;
+  const soon = at.live !== null && Math.abs(s.depW - wallNow()) < 30 * 60_000;
+  return `<p class="db-small db-crowd">${CROWD_ICON}<span>${esc(s.from)} station: ${soon ? `now <b>${at.live}%</b>` : `usually <b>${at.p}%</b> at ${fmtWall(s.depW)}`}, compared with its busiest time on ${at.day} (${at.peakAt}). TfL station busyness.</span></p>`;
 }
 const CROWD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="db-crowdic"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M10 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>';
 

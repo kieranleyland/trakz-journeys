@@ -447,8 +447,8 @@ function bannersHtml(rows) {
     const w = b.at ?? wallNow();
     const at = t.cw ? crowdAt(t.cw, w) : null;
     if (at) {
-      const live = b.at === null && t.cw.live;
-      out.push(banner(`<b>Underground station busyness:</b> ${live ? 'now' : `usually at ${fmtWall(w)}`} ${live ? live.p : at.p}% as busy as its usual busiest. Busiest around ${at.peakAt}. <small>TfL</small>`, 'info', INFO_IC));
+      const live = b.at === null && at.live !== null;
+      out.push(banner(`<b>Underground station busyness:</b> ${live ? `now ${at.live}%` : `usually ${at.p}% at ${fmtWall(w)}`}, compared with its busiest time on ${at.day} (${at.peakAt}). <small>TfL</small>`, 'info', INFO_IC));
     }
   }
   if (out.length <= 2) return out.join('');
