@@ -1124,9 +1124,10 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
 @media (min-width: 1000px) {
   .narrow-only { display: none !important; }
   .jp-site .page { padding-top: 60px; padding-bottom: 24px; }
-  .jp-site .page-body { max-width: 1200px; padding: 0 24px 8px; }
+  .jp-site .page-body { max-width: 1200px; margin: 0; padding: 0 24px 8px; }
   .site-foot { max-width: 1200px; padding: 0 24px; }
   .db-tabbar { position: fixed; top: 0; bottom: auto; justify-content: flex-start; align-items: center; gap: 6px; height: 60px; padding: 0 24px; border-top: 0; border-bottom: 1px solid var(--md-outline-variant); background: var(--band); }
+  .db-tabbar .db-brand .brand-sub { margin-left: 5px; }
   .db-tabbar .db-brand { display: block; flex: none; max-width: none; margin-right: auto; font: 800 20px/1 var(--font-head); color: var(--md-on-surface) !important; text-decoration: none; letter-spacing: -.01em; }
   .db-tabbar a:not(.db-brand) { flex: none; max-width: none; flex-direction: row; gap: 8px; padding: 8px 14px; border-radius: var(--pill); font: 600 15px/20px var(--font); }
   .db-tabbar a:not(.db-brand) svg { width: 20px; height: 20px; padding: 0; border-radius: 0; background: none !important; }
@@ -1391,7 +1392,7 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .jp-dbhead .bd-tabs button { padding-left: 8px; padding-right: 8px; cursor: default; }
 /* Planner header: "Single journey" with a menu to Departures and arrivals, as DB Navigator */
 .jp-kind { position: relative; margin-right: auto; }
-.jp-kindbtn { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--md-on-surface); font: 800 19px/24px var(--font); padding: 12px 8px 10px; border-bottom: 3px solid var(--late); cursor: pointer; }
+.jp-kindbtn { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--md-on-surface); font: 800 19px/24px var(--font); padding: 12px 8px 10px; border-bottom: 3px solid var(--accent); cursor: pointer; }
 .jp-kindbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .jp-kindmenu { position: absolute; top: 100%; left: 0; z-index: 10; min-width: 260px; margin-top: 6px; padding: 6px 0; border-radius: 8px; background: var(--md-surface-container-high); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .jp-kindmenu a { display: block; padding: 14px 18px; color: var(--md-on-surface); font: 600 16px/22px var(--font); text-decoration: none; }
@@ -1706,4 +1707,18 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
   .wide-only { display: inline-flex !important; }
   .db-tabmode { align-items: center; margin-left: 4px; }
   .db-tabmode .db-iconbtn { width: 40px; height: 40px; }
+  .db-tabmode .db-iconbtn { padding: 0; }
+  .db-tabmode .db-iconbtn svg { width: 22px; height: 22px; padding: 0; border-radius: 0; background: none !important; }
+}
+
+/* Wide screens: the same cards, corners and gutters as Trakz's live map */
+@media (min-width: 1000px) {
+  .jp-site .jp-form.jp-dbform { border-radius: var(--radius); }
+}
+
+/* Journey planner: the left panel is the same width and place as Departures / Arrivals beside the map,
+   with the connections where the map would be */
+@media (min-width: 1100px) {
+  .jp-site .page-body:has(.db-search:not(.bd-stack)) { max-width: none; }
+  .db-search:not(.bd-stack) { grid-template-columns: min(760px, calc(54vw - 48px)) minmax(0, 1fr); }
 }
