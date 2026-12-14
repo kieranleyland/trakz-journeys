@@ -676,7 +676,7 @@ async function refreshLive() {
       route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prevXs.length ? prevXs : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
-  await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {})]);
+  await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {}), loadIslands()]);
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
   if (open) await loadTfl(open);
@@ -1917,10 +1917,20 @@ setTimeout(() => watchTrips(), 5_000);
 // A change the live times say you won't make: as a transfer, with a note and a way to find another route
 const MISSED_NOTE = `<p class="db-xnote db-missnote"><span class="db-ic">${ICON.alert}</span><span>Connecting train may not be caught</span></p>`;
 /** Arriving and leaving from the same platform (the live platform for the next train where there is one). */
+// Island platforms (two numbers, one platform between the tracks), from OpenStreetMap platform tags
+let islands = null, islandsP = null;
+const loadIslands = () => (islandsP ??= fetch('/data/islands.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => { islands = x; }));
+const platNo = (p) => String(p || '').trim().toUpperCase();
 const samePlat = (l, next, nlv) => {
-  const a = String(l.arr?.plat || '').trim().toUpperCase();
-  const d = String(nlv?.plat || next.dep?.plat || '').trim().toUpperCase();
-  return !!a && a === d && l.to === next.from;
+  const a = platNo(l.arr?.plat);
+  const d = platNo(nlv?.plat || next.dep?.plat);
+  if (!a || !d || l.to !== next.from) return false;
+  if (a === d) return true;
+  // 4A and 4B: two ends of one platform
+  const na = a.match(/^\d+/)?.[0], nd = d.match(/^\d+/)?.[0];
+  if (na && na === nd && /^\d+[A-Z]?$/.test(a) && /^\d+[A-Z]?$/.test(d)) return true;
+  const g = islands?.[l.to];
+  return !!g && g.some((x) => (x.includes(a) || x.includes(na)) && (x.includes(d) || x.includes(nd)));
 };
 const FIND_ALT = '<button type="button" class="db-outline db-moretime" data-act="alts">Find alternative</button>';
 
