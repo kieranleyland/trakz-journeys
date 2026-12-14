@@ -413,7 +413,7 @@ function usageHtml() {
   const e = b.usage?.s?.[b.crs];
   if (!e) return '';
   const [n, rank, inter] = e;
-  return `<p class="bd-src bd-usage">About <b>${people(n)}</b> entries and exits a year${rank ? `, the ${ordinal(rank)} busiest of ${b.usage.n.toLocaleString('en-GB')} stations` : ''}${inter ? `, plus ${people(inter)} changing trains` : ''}. Office of Rail and Road${b.usage.year ? `, ${esc(b.usage.year)}` : ''}.</p>`;
+  return `<p class="bd-src bd-usage">About <b>${people(n)}</b> entries and exits a year${rank ? `, the ${rank === 1 ? '' : `${ordinal(rank)} `}busiest of ${b.usage.n.toLocaleString('en-GB')} stations` : ''}${inter ? `, plus ${people(inter)} changing trains` : ''}. Office of Rail and Road${b.usage.year ? `, ${esc(b.usage.year)}` : ''}.</p>`;
 }
 
 // ---- Information about the station: banners above the list ----
