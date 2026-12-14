@@ -40,7 +40,7 @@ const MAP_ORIGIN = 'https://trakz.pages.dev';
 const wide = matchMedia('(min-width: 1100px)');
 let mapFrame = null;
 let mapSent = '';
-function splitMap(on) {
+function splitMap(on, send = true) {
   const show = on && wide.matches;
   document.documentElement.classList.toggle('split-map', show);
   if (!show) return;
@@ -55,7 +55,7 @@ function splitMap(on) {
     document.body.append(aside);
     mapSent = '';
   }
-  sendMap();
+  if (send) sendMap();
 }
 /** Tell the map which station and which trains: the rows on the board, with its filters. */
 function sendMap() {
@@ -78,7 +78,7 @@ function sendMap() {
 addEventListener('message', (e) => {
   if (e.origin !== MAP_ORIGIN || !mapFrame || e.source !== mapFrame.contentWindow) return;
   const m = e.data || {};
-  if (m.trakz === 'ready') { mapSent = ''; sendMap(); }
+  if (m.trakz === 'ready') { mapSent = ''; if (b.train) { const x = [...b.calls, ...b.others].find((y) => y.key === b.train); if (x) mapFrame.contentWindow?.postMessage({ trakz: 'train', key: x.key, hc: x.hc || null, crs: b.crs }, MAP_ORIGIN); } else sendMap(); }
   else if (m.trakz === 'station' && typeof m.crs === 'string' && state.stationByCrs.has(m.crs) && m.crs !== b.crs && b.el) location.hash = `#board/${m.crs}${b.mode === 'arr' ? '/arr' : ''}`;
   else if (m.trakz === 'open' && typeof m.href === 'string' && m.href.startsWith(`${location.origin}/`)) location.href = m.href;
 });
@@ -150,8 +150,11 @@ const boardHash = () => `#board/${crsHash(b.crs)}${b.mode === 'arr' ? '/arr' : '
 async function showTrain(quiet) {
   const x = [...b.calls, ...b.others].find((y) => y.key === b.train);
   if (!x || !b.el) { b.train = null; render(); return; }
+  splitMap(true, false);
+  const onMap = document.documentElement.classList.contains('split-map');
+  if (onMap && mapFrame) { mapSent = ''; mapFrame.contentWindow?.postMessage({ trakz: 'train', key: x.key, hc: x.hc || null, crs: b.crs }, MAP_ORIGIN); }
   await openTrainInfo(b.el, x, {
-    crs: b.crs, mode: b.mode, lv: b.mode === 'dep' ? b.ldb[x.key] : null, trust: b.trust[x.key], quiet,
+    crs: b.crs, mode: b.mode, lv: b.mode === 'dep' ? b.ldb[x.key] : null, trust: b.trust[x.key], quiet, noMap: onMap,
     onBack: () => { if (b.pushed) history.back(); else location.hash = boardHash(); },
   });
 }

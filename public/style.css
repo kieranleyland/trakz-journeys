@@ -1697,3 +1697,4 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 .conn-tight .db-ic { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #F2B705; color: #1A1300; font: 800 12px/1 var(--font); }
 html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .db-tightband { margin: 0 0 12px; }
+@media (min-width: 1000px) { .db-split.nomap { grid-template-columns: minmax(0, 1fr); max-width: 760px; } }

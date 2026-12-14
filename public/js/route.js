@@ -2565,7 +2565,7 @@ window.addEventListener('themechange', () => render());
  * Journey information for a train picked from a departures or arrivals board.
  * `x` is the board's call at `crs`; `lv` its live Darwin entry ({...entry, s}) when known.
  */
-export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet = false }) {
+export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet = false, noMap = false }) {
   const leg = (svc) => {
     // Where the train starts and ends (freight often starts or ends at a yard with no station code)
     const calls = svc?.calls || [];
@@ -2588,6 +2588,12 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
     el.innerHTML = infoHtml(j, 0).replace('Back to connection details', `Back to ${mode === 'arr' ? 'arrivals' : 'departures'}`);
     el.querySelector('[data-act="info-back"]').onclick = onBack;
     el.querySelectorAll('[data-tab]').forEach((t) => (t.onclick = () => { route.infoTab = t.dataset.tab; show(); window.scrollTo(0, 0); }));
+    if (noMap) {
+      // The live map beside the page shows this train instead (desktop Departures)
+      el.querySelectorAll('.db-side, [data-tab="map"]').forEach((n) => n.remove());
+      el.querySelector('.db-split')?.classList.add('nomap');
+      if (route.infoTab === 'map') { route.infoTab = 'journey'; show(); return; }
+    }
     const slot = el.querySelector('.db-mapslot');
     if (slot) showMap(slot, trainSpec(j, 0)); else parkMap();
   };
