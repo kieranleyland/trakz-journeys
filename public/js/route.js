@@ -2034,7 +2034,7 @@ export function kindHeader(kind, extra = '', crs = null) {
   const c = String(c0).startsWith('@') ? encodeURIComponent(c0) : c0;
   const item = (k, href, text) => `<a role="menuitem" href="${href}" ${k === kind ? 'aria-current="true"' : ''}>${text}</a>`;
   return `<header class="db-head jp-dbhead"><div class="jp-kind"><button type="button" class="jp-kindbtn" data-kind aria-expanded="false" aria-haspopup="true">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-    <div class="jp-kindmenu" role="menu" hidden>${item('route', '#route', 'Journey planner')}${item('dep', `#board/${c}/dep`, 'Departures')}${item('arr', `#board/${c}/arr`, 'Arrivals')}</div></div>${modeBtn()}${extra}</header>`;
+    <div class="jp-kindmenu" role="menu" hidden>${item('route', '#route', 'Journey planner')}${item('dep', `#board/${c}/dep`, 'Departures')}${item('arr', `#board/${c}/arr`, 'Arrivals')}</div></div><span class="narrow-only">${modeBtn()}</span>${extra}</header>`;
 }
 // One listener for both pages: open / close the drop-down, close it after a choice or a tap elsewhere
 document.addEventListener('click', (e) => {
@@ -2049,7 +2049,7 @@ document.addEventListener('click', (e) => {
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 /** Light / dark switch, shown while the Daylight design is in use. */
-const modeBtn = () => (document.documentElement.dataset.design !== 'daylight' ? ''
+export const modeBtn = () => (document.documentElement.dataset.design !== 'daylight' ? ''
   : document.documentElement.dataset.theme === 'dark'
     ? `<button class="db-iconbtn" data-act="mode" data-to="light" aria-label="Switch to light mode">${SUN}</button>`
     : `<button class="db-iconbtn" data-act="mode" data-to="dark" aria-label="Switch to dark mode">${MOON}</button>`);

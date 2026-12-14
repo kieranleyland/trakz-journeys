@@ -1280,7 +1280,7 @@ html[data-theme="dark"] .cat-ld { --tc: #F0F3F5; --ti: #131821; }
 .bd-wrap { padding: 0 0 24px; }
 .bd-form { background: var(--card); padding: 12px 16px 4px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .bd-field { display: block; }
-.bd-field input { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 600 17px/22px var(--font); text-transform: uppercase; }
+.bd-field input { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 0; border-radius: 6px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: 600 17px/22px var(--font); }
 .bd-field input::placeholder { text-transform: none; font-weight: 500; }
 .bd-opt { display: grid; grid-template-columns: 26px auto minmax(0, 1fr) 22px; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 0; border: 0; border-bottom: 1px solid var(--md-outline-variant); background: none; color: var(--md-on-surface); font: 500 17px/22px var(--font); text-align: left; cursor: pointer; }
 .bd-opt:last-of-type { border-bottom: 0; }
@@ -1699,3 +1699,10 @@ html.wp-open, html.wp-open body { overflow: hidden; }
 html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .db-tightband { margin: 0 0 12px; }
 @media (min-width: 1000px) { .db-split.nomap { grid-template-columns: minmax(0, 1fr); max-width: 760px; } }
+/* Light / dark switch in the header, right of Live map (wide screens) */
+.wide-only { display: none !important; }
+@media (min-width: 1000px) {
+  .wide-only { display: inline-flex !important; }
+  .db-tabmode { align-items: center; margin-left: 4px; }
+  .db-tabmode .db-iconbtn { width: 40px; height: 40px; }
+}

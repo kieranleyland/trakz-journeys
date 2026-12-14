@@ -2,7 +2,7 @@
 import { isStop, ensurePlace } from './places.js';
 import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
-import { openRoute, setPage } from './route.js';
+import { openRoute, setPage, modeBtn } from './route.js';
 import { openBoard, closeBoard } from './board.js';
 import { applyDesign, currentDesign, openDesigns, setMode } from './designs.js';
 
@@ -71,3 +71,8 @@ async function start() {
 start();
 // Notifications for saved journeys need a service worker on phones (it caches nothing)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// Light / dark switch in the header (wide screens), right of Live map
+const tabMode = () => { const el = document.getElementById('tabmode'); if (el) el.innerHTML = modeBtn(); };
+tabMode();
+window.addEventListener('themechange', tabMode);
