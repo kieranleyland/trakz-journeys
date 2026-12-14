@@ -208,7 +208,7 @@ async function tflTrains(st) {
   if (!near?.length) return [];
   const list = await fetch(`/api/tfl/arrivals?stop=${encodeURIComponent(near[0].id)}`).then((r) => (r.ok ? r.json() : []));
   const now = wallNow();
-  return (list || []).filter((a) => a.dest || a.towards).map((a) => {
+  return (list || []).filter((a) => a.dest || (a.towards && !/check front/i.test(a.towards))).map((a) => {
     const w = Math.round((now + a.t * 1000) / 60_000) * 60_000;
     return { w, rw: null, live: true, mode: a.line === 'dlr' ? 'METRO' : 'SUBWAY', route: lineName(a.line), head: (a.dest || a.towards || '').replace(/ (Underground|DLR) Station$/, ''), colour: LINE_COLOURS[a.line] || null, text: a.line === 'circle' || a.line === 'hammersmith-city' ? '#000' : '#fff', agency: 'TfL', track: (a.plat || '').replace(/^.*Platform\s*/i, ''), x: false, tfl: true };
   });
