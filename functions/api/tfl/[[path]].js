@@ -5,6 +5,8 @@
 //   /api/tfl/journey?from=lat,lon&to=lat,lon&at=YYYYMMDDHHMM   TfL's quickest route
 //   /api/tfl/arrivals?stop=940GZZLU...&line=victoria  next trains at a station
 //   /api/tfl/near?at=lat,lon                         Tube and DLR stations within 300 m (for stop boards)
+//   /api/tfl/station?at=lat,lon                      TfL lines at the station there and its own disruptions
+//                                                    (lifts, closures, step-free access) for the departures board
 const BASE = 'https://api.tfl.gov.uk';
 const MODES = 'tube,dlr,elizabeth-line,overground';
 const JOURNEY_MODES = new Set(['tube', 'dlr', 'elizabeth-line', 'overground', 'bus', 'tram', 'river-bus']);
@@ -68,6 +70,13 @@ export function compactArrivals(list, line) {
     .map((a) => ({ line: a.lineId, dir: (a.direction || '').toLowerCase() || null, plat: a.platformName || null, dest: a.destinationName || null, towards: a.towards || null, t: a.timeToStation, loc: a.currentLocation || null }));
 }
 
+/** TfL's disruptions at a station, simplified and without repeats: [{ type, text, from, to }] */
+export function compactStationDisruptions(list) {
+  const seen = new Set();
+  return (list || []).map((d) => ({ type: d.type || null, text: (d.description || '').replace(/\s+/g, ' ').trim(), from: d.fromDate || null, to: d.toDate || null }))
+    .filter((d) => d.text && !seen.has(d.text) && seen.add(d.text)).slice(0, 6);
+}
+
 const LATLON = /^-?\d{1,2}\.\d{2,6},-?\d{1,3}\.\d{2,6}$/;
 
 export async function onRequest({ request, env, params }) {
@@ -95,6 +104,19 @@ export async function onRequest({ request, env, params }) {
       const [lat, lon] = at.split(',');
       const got = await tfl(env, `/StopPoint?lat=${lat}&lon=${lon}&stopTypes=NaptanMetroStation&radius=300&modes=tube,dlr`, 86400);
       return json((got.stopPoints || []).map((x) => ({ id: x.naptanId, name: x.commonName, m: Math.round(x.distance || 0) })).sort((a, b) => a.m - b.m), 200, 86400);
+    }
+    if (path === 'station') {
+      const at = q.get('at') || '';
+      if (!LATLON.test(at)) return json({ error: 'bad query' }, 400, 0);
+      const [lat, lon] = at.split(',');
+      const got = await tfl(env, `/StopPoint?lat=${lat}&lon=${lon}&stopTypes=NaptanMetroStation,NaptanRailStation&radius=250&modes=${MODES}`, 86400);
+      const pts = (got.stopPoints || []).filter((x) => (x.distance ?? 0) <= 250).slice(0, 3);
+      if (!pts.length) return json({ lines: [], disruptions: [] }, 200, 3600);
+      const want = new Set(MODES.split(','));
+      const lines = [...new Map(pts.flatMap((x) => (x.lineModeGroups || []).filter((g) => want.has(g.modeName)).flatMap((g) => g.lineIdentifier || []))
+        .map((id) => [id, id])).keys()];
+      const dis = await tfl(env, `/StopPoint/${pts.map((x) => x.naptanId).join(',')}/Disruption?getFamily=true&flattenResponse=true`, 120).catch(() => []);
+      return json({ name: pts[0].commonName || null, lines, disruptions: compactStationDisruptions(dis) }, 200, 120);
     }
     if (path === 'arrivals') {
       const stop = q.get('stop') || '';

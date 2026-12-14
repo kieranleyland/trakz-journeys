@@ -1718,10 +1718,23 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 
 /* Journey planner: the left panel is the same width and place as Departures / Arrivals beside the map,
    with the connections where the map would be */
-@media (min-width: 1100px) {
-  .jp-site .page-body:has(.db-search:not(.bd-stack)) { max-width: none; }
+@media (min-width: 1000px) {
+  .jp-site .page-body:has(.db-search) { max-width: none; }
   .db-search:not(.bd-stack) { grid-template-columns: min(760px, calc(54vw - 48px)) minmax(0, 1fr); }
+  .db-search.bd-stack { max-width: min(760px, calc(54vw - 48px)); margin-left: 0; margin-right: 0; }
 }
 @media (min-width: 1000px) {
   .site-foot { max-width: 1200px; margin: 24px 0 40px; padding: 0 24px; }
 }
+
+/* Station notices above the departures list */
+.bd-msg.bad { background: var(--md-error-container, #FDECEA); color: var(--md-on-error-container, #5C1210); }
+.bd-msg.info { background: var(--md-primary-container, #DCE8FB); color: var(--md-on-primary-container, #0A3A85); }
+.bd-msg b { font-weight: 700; }
+.bd-more { margin: 0 16px 12px; }
+.bd-more > summary { cursor: pointer; padding: 6px 2px; font: 600 14px/20px var(--font); color: var(--accent); list-style: none; }
+.bd-more > summary::-webkit-details-marker { display: none; }
+.bd-more > summary::before { content: "▸ "; }
+.bd-more[open] > summary::before { content: "▾ "; }
+.bd-more .bd-msg { margin-left: 0; margin-right: 0; }
+@media (min-width: 1000px) { .bd-more { margin: 0 0 12px; } }

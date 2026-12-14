@@ -4,7 +4,7 @@
 import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
-import { LINE_COLOURS } from './tfl.js';
+import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { stationCalls, stationOthers, ttIndex } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
@@ -15,7 +15,7 @@ const H = 3_600_000;
 const EVERY = 30_000;
 const b = {
   el: null, crs: null, mode: storage.get('trakz.boardMode', 'dep'), at: null, span: 2, early: 0,
-  calls: [], ldb: {}, trust: {}, msgs: [], panel: null, filter: { via: null, op: null, dir: 'after' }, viaAt: null, others: [],
+  calls: [], ldb: {}, trust: {}, msgs: [], tflInfo: null, panel: null, filter: { via: null, op: null, dir: 'after' }, viaAt: null, others: [],
   show: { pax: true, bus: true, pass: false, freight: false, ecs: false, ...storage.get('trakz.boardShow', {}) },
   train: null, pushed: false, scroll: 0, live: storage.get('trakz.boardLive', true), timer: null, tick: null, updated: 0, loading: false, error: null, seq: 0,
 };
@@ -132,7 +132,7 @@ export async function openBoard(el, crs, mode, train) {
   const saved = storage.get('trakz.boardCrs', null);
   const known = (c) => c && (state.stationByCrs.has(c) || (isStop(c) && ensurePlace(c)));
   const code = known(crs) ? crs : known(saved) ? saved : null;
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.filter = { via: null, op: null, dir: b.filter?.dir || 'after' }; b.viaAt = null; b.panel = null; b.others = []; }
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.tflInfo = null; b.filter = { via: null, op: null, dir: b.filter?.dir || 'after' }; b.viaAt = null; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
@@ -221,8 +221,8 @@ async function load() {
   if (seq === b.seq) render();
 }
 
-// "Now": the last few trains that have already gone are kept at the top of the list
-const PAST_SHOWN = 3;
+// "Now": the last train that has already gone is kept at the top of the list
+const PAST_SHOWN = 1;
 const nowMode = () => b.at === null && !b.early;
 /** Has this train already left (departures) or arrived (arrivals)? */
 function isPast(x) {
@@ -365,6 +365,11 @@ async function refresh() {
       }
     }).catch(() => {}));
   }
+  // Arrivals: Darwin's messages for the station come with its departures
+  if (b.mode === 'arr' && Math.abs(c - now) < 3 * H) {
+    jobs.push(ldbDepartures(crs, now, now + 30 * 60_000).then((got) => { if (got && crs === b.crs) b.msgs = got.msgs; }).catch(() => {}));
+  }
+  jobs.push(loadTflInfo(crs));
   const near = calls.filter((x) => Math.abs(timeOf(x) - now) < 3 * H).map((x) => x.key);
   if (near.length) {
     jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
@@ -378,6 +383,50 @@ async function refresh() {
   }
   await Promise.all(jobs);
   if (crs === b.crs) b.updated = Date.now();
+}
+
+// ---- Information about the station: banners above the list ----
+const inLondon = (st) => st && st.la > 51.2 && st.la < 51.8 && st.lo > -0.7 && st.lo < 0.4;
+/** TfL: lines at the station and the station's own disruptions (lifts, closures), London only. */
+async function loadTflInfo(crs) {
+  const st = state.stationByCrs.get(crs);
+  if (!inLondon(st)) return;
+  try {
+    const [info, status] = await Promise.all([
+      fetch(`/api/tfl/station?at=${st.la.toFixed(5)},${st.lo.toFixed(5)}`).then((r) => (r.ok ? r.json() : null)),
+      tflStatus().catch(() => new Map()),
+    ]);
+    if (crs !== b.crs || !info) return;
+    b.tflInfo = { ...info, status: (info.lines || []).map((id) => status.get(id)).filter((l) => l && l.sev < 10) };
+  } catch { /* offline */ }
+}
+// TfL's reasons start with the line's name ("Victoria Line: Minor delays due to..."): drop it
+const reasonText = (l) => { const r = l.reason || ''; const k = r.indexOf(':'); return k > 0 && k < 40 && r.slice(0, k).toLowerCase().startsWith(l.name.toLowerCase()) ? r.slice(k + 1).trim() : r; };
+const INFO_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="fill"/><path d="M12 11v6M12 7.5v.5" class="ink"/></svg>';
+const banner = (text, kind = 'warn', ic = ICON.alert) => `<div class="bd-msg ${kind}"><span class="db-ic">${ic}</span><span>${text}</span></div>`;
+/** Banners for the station: Darwin's station messages, what's happening on the board now, TfL in London. */
+function bannersHtml(rows) {
+  const out = [];
+  // Darwin: messages National Rail attaches to this station (engineering work, strikes, station closures)
+  b.msgs.forEach((m) => out.push(banner(esc(m))));
+  // From the live data on the board: cancellations, big delays and rail replacement buses in the time shown
+  if (b.updated && b.at === null) {
+    const ahead = rows.filter((x) => !(nowMode() && isPast(x)) && kindOf(x) !== 'freight' && kindOf(x) !== 'ecs');
+    const sts = ahead.map(status);
+    const xs = sts.filter((t) => t?.x).length;
+    const late = sts.filter((t) => !t?.x && t?.late >= 15).length;
+    if (xs || late) out.push(banner(`In the next ${b.span} hours: ${[xs ? `${xs} cancelled` : '', late ? `${late} delayed by 15 minutes or more` : ''].filter(Boolean).join(', ')}.`, xs ? 'bad' : 'warn'));
+    const buses = ahead.filter((x) => x.flags.includes('B'));
+    if (buses.length) out.push(banner(`Rail replacement buses ${b.mode === 'dep' ? 'leave' : 'arrive'} here: ${buses.length} in the next ${b.span} hours, the first at ${fmtWall(timeOf(buses[0]))}.`, 'info', INFO_IC));
+  }
+  // TfL (London): the station's own disruptions, and lines here that aren't running a good service
+  const t = b.tflInfo;
+  if (t) {
+    t.disruptions.forEach((d) => out.push(banner(esc(d.text), 'warn')));
+    t.status.forEach((l) => out.push(banner(`<b>${esc(l.name)}: ${esc(l.desc)}.</b> ${esc(reasonText(l))}`, l.sev <= 6 ? 'bad' : 'warn')));
+  }
+  if (out.length <= 2) return out.join('');
+  return `${out.slice(0, 2).join('')}<details class="bd-more"><summary>${out.length - 2} more ${out.length - 2 === 1 ? 'notice' : 'notices'} for this station</summary>${out.slice(2).join('')}</details>`;
 }
 
 /** What to show under the scheduled time: {text, cls, late, x}. */
@@ -553,7 +602,7 @@ function render() {
           : stop ? `<ul class="bd-rows">${rows.map(stopRowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'} found at this stop in this time range.</li>`}</ul>
             <p class="bd-src">Bus, tram and metro times from <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a>, live where the operator shares them${rows.some((x) => x.tfl) ? '; Tube and DLR from TfL' : ''}.</p>
             <button class="jp-more" data-act="later">Later</button>`
-          : `${b.msgs.length ? `<div class="bd-msg"><span class="db-ic">${ICON.alert}</span><span>${esc(b.msgs[0])}</span></div>` : ''}
+          : `${bannersHtml(rows)}
             <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'}${b.filter.via || b.filter.op ? ' match the filter' : modesText() !== 'All' ? ' for the means of transport chosen' : ''} in this time range.</li>`}</ul>
             <button class="jp-more" data-act="later">Later</button>`}
       </div></div>
