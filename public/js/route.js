@@ -129,7 +129,7 @@ export function openRoute(el, { from, to } = {}) {
  * From or to a metro, tram or bus stop: the whole journey comes from Transitous (all UK buses, trams,
  * metros and trains), shown as one link of walks and rides.
  */
-async function anywhere(seq, c) {
+async function anywhere(seq, c, noTrains = false) {
   const a = state.stationByCrs.get(route.from);
   const b = state.stationByCrs.get(route.to);
   const utc = (w) => w - ukOffsetMs(w);
@@ -159,6 +159,8 @@ async function anywhere(seq, c) {
       }
     }
     if (seq !== route.seq) return;
+    // Trains switched off: nothing with a train in it (Transitous files Thameslink and the like under several modes)
+    if (noTrains) rows = rows.filter((it) => !(it.legs || []).some((x) => /RAIL|SUBURBAN|LONG_DISTANCE|NIGHT_RAIL|HIGHSPEED/i.test(x.mode || '') || /thameslink|elizabeth|overground|great northern|greater anglia|avanti|lner|c2c|southern|southeastern|chiltern|crosscountry|northern|transpennine|east midlands|west midlands|great western|south western|scotrail|transport for wales|merseyrail|gatwick express|heathrow express|grand central|hull trains|lumo|caledonian sleeper/i.test(`${x.route || ''} ${x.agency || ''}`)));
     const seen = new Set();
     route.rows = rows.map(asJourney).filter((j) => { const k = tripKey(j) + j.arrW; if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((p, q) => p.depW - q.depW || p.arrW - q.arrW);
@@ -203,7 +205,7 @@ async function search(fit = false) {
   if (isStop(from) || isStop(to) || noTrains) {
     // Transitous is shared and run by volunteers: only ask once someone actually searches
     if (!route.showResults) { route.loading = false; render(); return; }
-    await anywhere(seq, c);
+    await anywhere(seq, c, noTrains);
     return;
   }
   // Departure search: trains leaving from the chosen time. Arrival search: journeys arriving by it.
