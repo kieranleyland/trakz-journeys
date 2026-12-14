@@ -128,7 +128,8 @@ export function patternChange(s, hereCrs, ttCalls) {
   if (!s || s.x) return null;
   const pc = (s.pc || []).filter((r) => r[0]);
   const cp = (s.cp || []).filter((r) => r[0]);
-  let tt = (ttCalls || []).filter((c) => !c.isPass && c.crs);
+  const pub = (ttCalls || []).filter((c) => !c.isPass);
+  let tt = pub.filter((c) => c.crs);
   const at = tt.findIndex((c) => c.crs === hereCrs);
   if (at < 0 || !cp.length) return null;
   // Departure boards only give the stops after this one: compare from here on unless earlier ones are given
@@ -141,7 +142,16 @@ export function patternChange(s, hereCrs, ttCalls) {
   const live = new Set([hereCrs, ...rows.map((r) => r[0])]);
   const cancelled = rows.filter((r) => r[5] && !tail.has(r[0])).map((r) => r[1]);
   const missing = tt.filter((c) => !live.has(c.crs)).map((c) => c.name);
-  const added = rows.filter((r) => !r[5] && !ttSet.has(r[0])).map((r) => r[1]);
+  // A timetabled stop we couldn't name a station for (a platform group) between the same neighbours
+  // may be this stop: not counted as extra
+  const unnamedBetween = (i) => {
+    const before = rows.slice(0, i).findLast((r) => ttSet.has(r[0]))?.[0];
+    const after = rows.slice(i + 1).find((r) => ttSet.has(r[0]))?.[0];
+    const a = before ? pub.findIndex((c) => c.crs === before) : 0;
+    const z = after ? pub.findIndex((c, n) => n > a && c.crs === after) : pub.length;
+    return pub.slice(Math.max(0, a), z < 0 ? pub.length : z).some((c) => !c.crs);
+  };
+  const added = rows.filter((r, i) => !r[5] && !ttSet.has(r[0]) && !unnamedBetween(i)).map((r) => r[1]);
   if (cancelled.length || missing.length) return { x: true, cancelled, missing, added };
   if (added.length) return { x: false, cancelled, missing, added };
   return null;
