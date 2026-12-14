@@ -1824,3 +1824,5 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .db-msg.db-pat.info { color: var(--md-on-surface-variant); }
 .db-msg.db-pat .db-ic svg { width: 20px; height: 20px; }
 .db-leg .db-msg.db-pat { margin: 6px 0 0; }
+/* Beta: worked out by comparing Darwin with the timetable */
+.bd-beta { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; border-radius: 999px; font: 600 11px/16px var(--font); letter-spacing: .02em; opacity: .8; vertical-align: 1px; }

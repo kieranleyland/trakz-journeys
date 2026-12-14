@@ -500,7 +500,7 @@ function rowHtml(x, i) {
         <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
-        ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn ${pc.x ? 'bad' : 'info'}" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>${patternLabel(pc)}</span>` : ''; })()}
+        ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn ${pc.x ? 'bad' : 'info'}" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>${patternLabel(pc)}<small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span>` : ''; })()}
         ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>Stop cancelled</span>`
           : st?.reason ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason)}</span>` : ''}
       </span>
