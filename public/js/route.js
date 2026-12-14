@@ -160,7 +160,8 @@ async function anywhere(seq, c, noTrains = false) {
     }
     if (seq !== route.seq) return;
     // Trains switched off: nothing with a train in it (Transitous files Thameslink and the like under several modes)
-    if (noTrains) rows = rows.filter((it) => !(it.legs || []).some((x) => /RAIL|SUBURBAN|LONG_DISTANCE|NIGHT_RAIL|HIGHSPEED/i.test(x.mode || '') || /thameslink|elizabeth|overground|great northern|greater anglia|avanti|lner|c2c|southern|southeastern|chiltern|crosscountry|northern|transpennine|east midlands|west midlands|great western|south western|scotrail|transport for wales|merseyrail|gatwick express|heathrow express|grand central|hull trains|lumo|caledonian sleeper/i.test(`${x.route || ''} ${x.agency || ''}`)));
+    if (noTrains) rows = rows.filter((it) => !(it.legs || []).some((x) => /RAIL|SUBURBAN|LONG_DISTANCE|NIGHT_RAIL|HIGHSPEED/i.test(x.mode || '') || /thameslink/i.test(x.route || '')
+      || /thameslink|great northern|greater anglia|avanti|^lner|c2c|^southern|southeastern|chiltern|crosscountry|^northern( trains)?$|transpennine|east midlands railway|west midlands (trains|railway)|london northwestern|great western|south western|scotrail|transport for wales|merseyrail|gatwick express|heathrow express|grand central|hull trains|lumo|caledonian sleeper|eurostar/i.test(x.agency || '')));
     const seen = new Set();
     route.rows = rows.map(asJourney).filter((j) => { const k = tripKey(j) + j.arrW; if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((p, q) => p.depW - q.depW || p.arrW - q.arrW);
