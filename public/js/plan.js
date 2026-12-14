@@ -7,13 +7,24 @@ export const MIN_CHANGE_MS = 5 * 60_000; // time to change trains at the same st
 export const MAX_WAIT_MS = 90 * 60_000; // longest wait at the change station worth offering
 
 // Each station's standard minimum connection time (National Rail, from the timetable's station file), in ms
+// and the times for changes between particular train companies ("STP|TL|TL"), which replace the station's
 const MCT = new Map();
+const TSI = new Map();
 export function setChangeTimes(byCrs) {
   MCT.clear();
+  TSI.clear();
   for (const [crs, m] of Object.entries(byCrs || {})) if (Number.isFinite(m)) MCT.set(crs, m * 60_000);
+  for (const [k, m] of Object.entries(byCrs?._tsi || {})) if (Number.isFinite(m)) TSI.set(k, m * 60_000);
 }
-/** Time to allow for changing trains at a station: its minimum connection time, or `floor` (chosen in Options) if longer. */
-export const changeTime = (crs, floor = 0) => Math.max(MCT.has(crs) ? MCT.get(crs) : MIN_CHANGE_MS, floor);
+/**
+ * Time to allow for changing trains at a station: the time for these two train companies if there is one,
+ * else the station's minimum connection time; or `floor` (chosen in Options) if longer.
+ */
+export function changeTime(crs, floor = 0, fromToc = null, toToc = null) {
+  const k = `${crs}|${fromToc}|${toToc}`;
+  const t = fromToc && toToc && TSI.has(k) ? TSI.get(k) : MCT.has(crs) ? MCT.get(crs) : MIN_CHANGE_MS;
+  return Math.max(t, floor);
+}
 
 const runs = (c) => !c.flags?.includes('C');
 
@@ -43,7 +54,6 @@ export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { m
   const out = [];
   for (const [x, calls] of via) {
     if (x === fromCrs || x === toCrs) continue;
-    const gap = changeTime(x, minChange);
     // Second legs: trains leaving x that reach the destination, by departure time
     const onward = calls
       .filter((c) => c.depW !== null && runs(c) && inbound.has(c.key) && inbound.get(c.key).arrW > c.depW)
@@ -55,7 +65,7 @@ export function changeJourneys(fromCrs, toCrs, here, there, via, start, end, { m
       if (inbound.has(c.key)) continue; // this train goes all the way: that's a direct journey
       let best = null;
       for (const o of onward) {
-        if (o.depW < c.arrW + gap) continue;
+        if (o.depW < c.arrW + changeTime(x, minChange, c.atoc, o.atoc)) continue;
         if (o.depW > c.arrW + maxWait) break;
         if (o.key === c.key) continue;
         const arr = inbound.get(o.key);
@@ -163,9 +173,10 @@ export function extendJourneys(firsts, onwards, { minChange = 0, maxWait = MAX_W
   for (const j of firsts) {
     const last = j.legs.at(-1);
     const ready = j.arrW + (last.kind === 'tube' ? Math.max(0, minChange - MIN_CHANGE_MS) : changeTime(last.to, minChange));
+    const need = (o) => (last.kind === 'tube' ? ready : j.arrW + changeTime(last.to, minChange, last.dep?.atoc, o.legs[0].dep?.atoc));
     let best = null;
     for (const o of sorted) {
-      if (o.depW < ready) continue;
+      if (o.depW < need(o)) continue;
       if (o.depW > ready + maxWait) break;
       if (last.dep && o.legs[0].dep.key === last.dep.key) continue; // same train: not a change
       if (!best || o.arrW < best.arrW) best = o;
@@ -243,7 +254,8 @@ export function joinStops(firsts, onwards, stay, { minChange = 0, maxWait = MAX_
     for (const o of sorted) {
       const o0 = o.legs[0];
       const through = !stay && last.dep && o0.dep && o0.dep.key === last.dep.key && o0.dep.depW >= last.arr.arrW;
-      if (!through && (o.depW < ready || (last.dep && o0.dep && o0.dep.key === last.dep.key))) continue;
+      const need = last.kind === 'tube' ? ready : j.arrW + Math.max(stay, changeTime(last.to, minChange, last.dep?.atoc, o0.dep?.atoc));
+      if (!through && (o.depW < need || (last.dep && o0.dep && o0.dep.key === last.dep.key))) continue;
       if (o.depW > ready + maxWait) break;
       if (!best || o.arrW < best.o.arrW) best = { o, through };
     }

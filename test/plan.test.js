@@ -115,3 +115,13 @@ test('changes use each station\'s minimum connection time (Stevenage 4 minutes)'
   assert.equal(changeJourneys('RYS', 'YRK', here, there, via, 0, 10 * M, { minChange: 10 * M }).length, 0);
   setChangeTimes({});
 });
+
+test('a time for changing between two companies replaces the station time', async () => {
+  const { changeTime, setChangeTimes } = await import('../public/js/plan.js');
+  setChangeTimes({ STP: 15, _tsi: { 'STP|TL|TL': 5 } });
+  assert.equal(changeTime('STP', 0, 'TL', 'TL'), 5 * 60_000);
+  assert.equal(changeTime('STP', 0, 'TL', 'EM'), 15 * 60_000);
+  assert.equal(changeTime('STP', 10 * 60_000, 'TL', 'TL'), 10 * 60_000);
+  assert.equal(changeTime('XXX'), 5 * 60_000);
+  setChangeTimes({});
+});
