@@ -61,3 +61,22 @@ export async function tflOptions(a, b, w, modes) {
   const at = `${wallDate(w).replace(/-/g, '')}${fmtWall(w).replace(':', '')}`;
   return get(`/api/tfl/journey?from=${ll(a)}&to=${ll(b)}&at=${at}&modes=${modes.join(',')}`, 60_000);
 }
+
+/**
+ * TfL's station busyness (Tube stations): { d: { MON: [96 percentages, 15 minutes each from 00:00] }, live: { p, at } | null }.
+ * Percentages are of the station's own baseline, as TfL publishes them.
+ */
+export async function tflCrowding(stop) {
+  return get(`/api/tfl/crowding?stop=${encodeURIComponent(stop)}`, 60_000);
+}
+const DAY = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+/** Typical busyness at a wall time, and the busiest 15 minutes that day: { p, peak, peakAt } or null. */
+export function crowdAt(c, w) {
+  const day = c?.d?.[DAY[new Date(w).getUTCDay()]];
+  if (!day?.length) return null;
+  const i = Math.floor((new Date(w).getUTCHours() * 60 + new Date(w).getUTCMinutes()) / 15);
+  if (day[i] === undefined) return null;
+  const peak = Math.max(...day);
+  const k = day.indexOf(peak);
+  return { p: day[i], peak, peakAt: `${String(Math.floor(k / 4)).padStart(2, '0')}:${String((k % 4) * 15).padStart(2, '0')}`, next: day.slice(i, i + 12) };
+}

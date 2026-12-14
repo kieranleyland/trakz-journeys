@@ -4,7 +4,7 @@
 import { state } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
-import { LINE_COLOURS, tflStatus } from './tfl.js';
+import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt } from './tfl.js';
 import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
@@ -414,7 +414,9 @@ async function loadTflInfo(crs) {
       tflStatus().catch(() => new Map()),
     ]);
     if (crs !== b.crs || !info) return;
-    b.tflInfo = { ...info, status: (info.lines || []).map((id) => status.get(id)).filter((l) => l && l.sev < 10) };
+    const cw = info.crowd ? await tflCrowding(info.crowd).catch(() => null) : null;
+    if (crs !== b.crs) return;
+    b.tflInfo = { ...info, cw, status: (info.lines || []).map((id) => status.get(id)).filter((l) => l && l.sev < 10) };
   } catch { /* offline */ }
 }
 // TfL's reasons start with the line's name ("Victoria Line: Minor delays due to..."): drop it
@@ -441,6 +443,13 @@ function bannersHtml(rows) {
   if (t) {
     t.disruptions.forEach((d) => out.push(banner(esc(d.text), 'warn')));
     t.status.forEach((l) => out.push(banner(`<b>${esc(l.name)}: ${esc(l.desc)}.</b> ${esc(reasonText(l))}`, l.sev <= 6 ? 'bad' : 'warn')));
+    // TfL's busyness for the Underground station here: live now, or typical for the time shown
+    const w = b.at ?? wallNow();
+    const at = t.cw ? crowdAt(t.cw, w) : null;
+    if (at) {
+      const live = b.at === null && t.cw.live;
+      out.push(banner(`<b>Underground station busyness:</b> ${live ? 'now' : `usually at ${fmtWall(w)}`} ${live ? live.p : at.p}% as busy as its usual busiest. Busiest around ${at.peakAt}. <small>TfL</small>`, 'info', INFO_IC));
+    }
   }
   if (out.length <= 2) return out.join('');
   return `${out.slice(0, 2).join('')}<details class="bd-more"><summary>${out.length - 2} more ${out.length - 2 === 1 ? 'notice' : 'notices'} for this station</summary>${out.slice(2).join('')}</details>`;

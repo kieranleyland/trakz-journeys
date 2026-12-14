@@ -6,7 +6,7 @@ import { stationCalls, service, ttDates } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
-import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
+import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt } from './tfl.js';
 import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
@@ -80,7 +80,7 @@ function loadOpts() {
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: loadOpts(), showOpts: false, fPanel: null, optPage: null, kindMenu: false,
-  viaMins: 0, via2: null, via2Mins: 0, rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
+  viaMins: 0, via2: null, via2Mins: 0, rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), crowd: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
 const H = 3_600_000;
@@ -729,6 +729,9 @@ async function loadTfl(j) {
     const first = cur.j?.legs.find((x) => x.lineId && x.from?.id);
     if (first && first.dep - now < 45 * 60_000 && first.dep > now - 5 * 60_000) cur.next = await tflArrivals(first.from.id, first.lineId, first.dir).catch(() => null);
     route.tfl.set(k, cur);
+    // TfL's station busyness where you board each Tube line
+    await Promise.all((cur.j?.legs || []).filter((x) => x.lineId && /^940G/.test(x.from?.id || '') && !route.crowd.has(x.from.id))
+      .map((x) => tflCrowding(x.from.id).then((c) => route.crowd.set(x.from.id, c || {})).catch(() => {})));
   }));
   if (route.detail === tripKey(j)) render();
 }
@@ -1562,7 +1565,7 @@ function linkSegs(l) {
   if (tf?.j) {
     return { tf, segs: tf.j.legs.map((x) => (x.mode === 'walking'
       ? { walk: true, to: cleanStop(x.to?.name) || toN, mins: x.dur, m: x.m, depW: x.dep, arrW: x.arr }
-      : { mode: TFL_MODE[x.mode] || 'SUBWAY', label: shortLine(lineLabel(x) || ''), colour: x.colour, head: x.dirs?.[0] ? cleanStop(x.dirs[0]) : '', op: '', lineId: x.lineId,
+      : { mode: TFL_MODE[x.mode] || 'SUBWAY', label: shortLine(lineLabel(x) || ''), colour: x.colour, head: x.dirs?.[0] ? cleanStop(x.dirs[0]) : '', op: '', lineId: x.lineId, naptan: x.from?.id || null,
         from: cleanStop(x.from?.name), to: cleanStop(x.to?.name), depW: x.dep, arrW: x.arr, plat: x.from?.plat?.replace(/^Platform\s*/i, '') || '', stops: x.stops, via: (x.via || []).map((n) => [cleanStop(n), null]), notes: x.notes || [] })) };
   }
   // Typical times: the step times leave out getting to the platform and waiting, so split that time
@@ -1599,6 +1602,17 @@ function stopRows(list, colour) {
     </div>`).join('');
 }
 
+/** TfL's busyness at the Tube station you board at, at the time you board (and live when it's soon). */
+function crowdLine(s) {
+  const c = s.naptan ? route.crowd.get(s.naptan) : null;
+  const at = c && Number.isFinite(s.depW) ? crowdAt(c, s.depW) : null;
+  if (!at) return '';
+  const soon = c.live && Math.abs(s.depW - wallNow()) < 30 * 60_000;
+  const p = soon ? c.live.p : at.p;
+  return `<p class="db-small db-crowd">${CROWD_ICON}<span>${esc(s.from)}: ${soon ? 'now' : 'usually'} <b>${p}%</b> as busy as its usual busiest${soon ? '' : ` at ${fmtWall(s.depW)}`}. Busiest around ${at.peakAt}. TfL station busyness.</span></p>`;
+}
+const CROWD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" class="db-crowdic"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M10 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>';
+
 function rideHtml(s, key, last) {
   const open = route.stopsOpen.has(key);
   const c = s.colour || null;
@@ -1618,6 +1632,7 @@ function rideHtml(s, key, last) {
         ${s.op ? `<p class="db-op">${esc(s.op)}</p>` : ''}
         ${s.est ? `<p class="db-small">${s.loading ? 'Checking local buses and trams…' : 'About'} ${Math.round((s.arrW - s.depW) / 60_000)} min including waiting (estimate)</p>` : ''}
         ${msgs.map((m) => `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(m)}</span></p>`).join('')}
+        ${crowdLine(s)}
         ${n !== null && n !== undefined ? `<button class="db-stops" data-stops="${key}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n > 1 ? `${n - 1} stop${n === 2 ? '' : 's'}` : 'No stops in between'}</button>` : ''}
       </div>
     </div>

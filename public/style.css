@@ -1830,3 +1830,6 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .db-stopnote.info { color: var(--md-on-surface-variant); }
 .db-stopnote.info svg .fill { fill: var(--md-on-surface-variant); stroke: none; }
 .db-stopnote.info svg .ink { stroke: var(--card); fill: var(--card); stroke-width: 2.4; }
+/* TfL station busyness on Tube legs */
+.db-crowd { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; }
+.db-crowdic { width: 16px; height: 16px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.8; }

@@ -6,6 +6,7 @@
 //   /api/tfl/arrivals?stop=940GZZLU...&line=victoria  next trains at a station
 //   /api/tfl/near?at=lat,lon                         Tube and DLR stations within 300 m (for stop boards)
 //   /api/tfl/station?at=lat,lon                      TfL lines at the station there and its own disruptions
+//   /api/tfl/crowding?stop=940GZZLU...               TfL's station busyness: typical by day and 15 minutes, and live
 //                                                    (lifts, closures, step-free access) for the departures board
 const BASE = 'https://api.tfl.gov.uk';
 const MODES = 'tube,dlr,elizabeth-line,overground';
@@ -116,7 +117,20 @@ export async function onRequest({ request, env, params }) {
       const lines = [...new Map(pts.flatMap((x) => (x.lineModeGroups || []).filter((g) => want.has(g.modeName)).flatMap((g) => g.lineIdentifier || []))
         .map((id) => [id, id])).keys()];
       const dis = await tfl(env, `/StopPoint/${pts.map((x) => x.naptanId).join(',')}/Disruption?getFamily=true&flattenResponse=true`, 120).catch(() => []);
-      return json({ name: pts[0].commonName || null, lines, disruptions: compactStationDisruptions(dis) }, 200, 120);
+      return json({ name: pts[0].commonName || null, lines, disruptions: compactStationDisruptions(dis),
+        crowd: pts.find((x) => /^940G/.test(x.naptanId || ''))?.naptanId || null }, 200, 120);
+    }
+    if (path === 'crowding') {
+      const stop = q.get('stop') || '';
+      if (!/^[0-9A-Z]{6,16}$/.test(stop)) return json({ error: 'bad query' }, 400, 0);
+      // Percentages of the station's baseline (TfL): typical for each 15 minutes of each day, and live now
+      const [typ, live] = await Promise.all([
+        tfl(env, `/crowding/${stop}`, 86400).catch(() => null),
+        tfl(env, `/crowding/${stop}/Live`, 60).catch(() => null),
+      ]);
+      const d = {};
+      for (const x of typ?.daysOfWeek || []) d[x.dayOfWeek] = (x.timeBands || []).map((t) => Math.round((t.percentageOfBaseLine || 0) * 100));
+      return json({ d, live: live?.dataAvailable ? { p: Math.round(live.percentageOfBaseline * 100), at: live.timeLocal || null } : null }, 200, 60);
     }
     if (path === 'arrivals') {
       const stop = q.get('stop') || '';
