@@ -7,7 +7,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions } from './tfl.js';
-import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
@@ -1964,7 +1964,7 @@ function withLiveStops(calls, s, nearW) {
 /** Where the train now goes, by Darwin (differs from the timetable when it's diverted or cut short). */
 /** Darwin's change to the timetabled stopping pattern for a leg's train (see patternChange). */
 const legPattern = (l) => { const s = route.live[liveKey(l)]?.s; const svc = route.svc.get(l.dep.key); return s && svc ? patternChange(s, l.from, svc.calls) : null; };
-const patternHtml = (p) => (p ? `<p class="db-pattern ${p.x ? 'x' : ''}"><span class="db-pmark" aria-hidden="true">${p.x ? '✕' : '!'}</span><span><b>Stopping pattern altered</b> ${esc(patternWords(p))}</span></p>` : '');
+const patternHtml = (p) => (p ? `<p class="db-pattern ${p.x ? 'x' : 'info'}"><span class="db-pmark" aria-hidden="true">${p.x ? '✕' : '!'}</span><span><b>${patternLabel(p)}</b> ${esc(patternWords(p))}</span></p>` : '');
 const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && sv.d !== l.dep.dest ? sv.d : null; };
 
 function infoHtml(j, k) {

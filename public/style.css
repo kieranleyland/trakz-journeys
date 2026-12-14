@@ -1810,3 +1810,8 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .jp-qtog input:checked ~ .sw { background: var(--accent); }
 .jp-qtog input:checked ~ .sw::after { transform: translateX(16px); }
 .jp-qtog input:focus-visible ~ .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Stop(s) cancelled in red; Additional stop(s) in grey (general information) */
+.bd-warn.bad, .db-pattern.x b { color: var(--md-error); }
+.bd-warn.bad .bd-alert, .db-pattern.x .db-pmark { background: var(--md-error); color: var(--card); }
+.bd-warn.info, .db-pattern.info b { color: var(--md-on-surface-variant); }
+.bd-warn.info .bd-alert, .db-pattern.info .db-pmark { background: var(--md-on-surface-variant); color: var(--card); }

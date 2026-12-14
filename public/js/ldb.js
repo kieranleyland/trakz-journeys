@@ -157,6 +157,13 @@ export function patternChange(s, hereCrs, ttCalls) {
   return null;
 }
 
+/** The flag's words: "Stop(s) cancelled" (✕, red) or "Additional stop(s)" (!, grey). */
+export function patternLabel(p) {
+  if (!p) return '';
+  if (p.x) return p.cancelled.length + p.missing.length === 1 ? 'Stop cancelled' : 'Stops cancelled';
+  return p.added.length === 1 ? 'Additional stop' : 'Additional stops';
+}
+
 /** Plain words for a pattern change, e.g. "Not stopping at A and B. Extra stop at C." */
 export function patternWords(p) {
   if (!p) return '';
