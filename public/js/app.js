@@ -63,7 +63,7 @@ function show() {
   const page = kind === 'trips' ? 'trips' : kind === 'board' ? 'board' : 'search';
   // Departures and Arrivals are separate tabs: the board's mode picks which is lit
   const tab = page !== 'board' ? page : b === 'arr' || b === 'dep' ? b : storage.get('trakz.boardMode', 'dep');
-  document.querySelectorAll('.db-tabbar [data-page]').forEach((x) => x.classList.toggle('on', x.dataset.page === tab));
+  document.querySelectorAll('.db-tabbar [data-page]').forEach((x) => x.classList.toggle('on', x.dataset.page.split(' ').includes(tab)));
   if (page === 'board') {
     setPage('board');
     if (!opened) { openRoute(body, {}); opened = true; }
