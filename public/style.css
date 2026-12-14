@@ -1826,3 +1826,7 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 .db-leg .db-msg.db-pat { margin: 6px 0 0; }
 /* Beta: worked out by comparing Darwin with the timetable */
 .bd-beta { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid currentColor; border-radius: 999px; font: 600 11px/16px var(--font); letter-spacing: .02em; opacity: .8; vertical-align: 1px; }
+/* Additional stop in the stop list: grey !, as on the banner */
+.db-stopnote.info { color: var(--md-on-surface-variant); }
+.db-stopnote.info svg .fill { fill: var(--md-on-surface-variant); stroke: none; }
+.db-stopnote.info svg .ink { stroke: var(--card); fill: var(--card); stroke-width: 2.4; }
