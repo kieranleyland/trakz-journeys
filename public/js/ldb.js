@@ -129,7 +129,8 @@ export function patternChange(s, hereCrs, ttCalls) {
   const pc = (s.pc || []).filter((r) => r[0]);
   const cp = (s.cp || []).filter((r) => r[0]);
   const pub = (ttCalls || []).filter((c) => !c.isPass);
-  let tt = pub.filter((c) => c.crs);
+  // Pick up only / set down only stops: Darwin lists them on one side of the train's run only, so they're left out
+  let tt = pub.filter((c) => c.crs && (!c.act || c.crs === hereCrs));
   const at = tt.findIndex((c) => c.crs === hereCrs);
   if (at < 0 || !cp.length) return null;
   // Departure boards only give the stops after this one: compare from here on unless earlier ones are given

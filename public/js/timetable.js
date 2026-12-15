@@ -101,8 +101,8 @@ export async function service(uid, date) {
     ...s,
     uid,
     date,
-    calls: s.calls.map(([name, crs, arr, dep, plat, pass = null, stanox = null]) => ({
-      name, crs, arr, dep, plat, stanox,
+    calls: s.calls.map(([name, crs, arr, dep, plat, pass = null, stanox = null, act = '']) => ({
+      name, crs, arr, dep, plat, stanox, act,
       isPass: pass !== null,
       passW: pass === null ? null : base + pass * 60_000,
       arrW: arr === null ? null : base + arr * 60_000,

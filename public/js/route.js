@@ -1969,6 +1969,36 @@ async function throughJourneys(from, to, here, start, end, there) {
   }
   return out.map(markStays);
 }
+/**
+ * The other part of a train that divides or joins (train view): its stops after the divide, or before the join,
+ * by the timetable. Loaded on first view.
+ */
+function otherPartsHtml(svc, l) {
+  const date = String(l.dep.key).split('@')[1];
+  return (svc?.as || []).map(([k, o, crs, end]) => {
+    const key = `${o}@${date}`;
+    const other = route.svc.get(key);
+    if (!other) {
+      if (!route.svcWant?.has(key)) { (route.svcWant ??= new Set()).add(key); service(o, date).then((x) => { if (x) { route.svc.set(key, x); render(); } }).catch(() => {}); }
+      return '';
+    }
+    const stops = other.calls.filter((c) => !c.isPass && c.crs);
+    const at = stops.findIndex((c) => c.crs === crs);
+    if (at < 0) return '';
+    // D: the part that leaves from crs; d: the train it divided from, up to crs; J: the part that joins, up to crs; j: on from crs
+    const part = k === 'D' || k === 'j' ? stops.slice(at) : stops.slice(0, at + 1);
+    const title = k === 'D' ? `Part to ${end}, from ${name(crs)}` : k === 'd' ? `With the train from ${end}, until ${name(crs)}`
+      : k === 'J' ? `Part from ${end}, joining at ${name(crs)}` : `On to ${end}, from ${name(crs)}`;
+    const t = (w) => (w === null || w === undefined ? '<span></span>' : `<span>${fmtWall(w)}</span>`);
+    const li = part.map((c, i) => `<li class="${i === 0 || i === part.length - 1 ? 'end' : ''}">
+      <div class="db-times">${c.arrW !== null && i > 0 && c.act !== 'U' ? `<div>${t(c.arrW)}<span></span></div>` : ''}${c.depW !== null && i < part.length - 1 && c.act !== 'D' ? `<div>${t(c.depW)}<span></span></div>` : ''}</div>
+      <div class="db-dot" aria-hidden="true">${i === part.length - 1 ? ICON.pin : '<i></i>'}</div>
+      <div class="db-cname"><a href="#board/${esc(c.crs)}">${esc(c.name)}</a></div>
+      <span class="db-cpl">${c.plat ? `Pl. ${esc(c.plat)}` : ''}</span>
+    </li>`).join('');
+    return `<section class="db-otherpart"><h3>${esc(title)}</h3><p class="db-small">${esc(other.hc || '')} · timetable times</p><ol class="db-calls">${li}</ol></section>`;
+  }).join('');
+}
 /** Notes for a train that divides or joins (train view). */
 function assocHtml(svc) {
   const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || '';
@@ -2278,13 +2308,14 @@ function infoHtml(j, k) {
     const ends = i === 0 || i === calls.length - 1;
     const endHere = endsEarly && i === lastRun;
     const startHere = startsLate && i === firstRun;
-    const showArr = c.arrW !== null && i > 0;
+    const showArr = c.arrW !== null && i > 0 && c.act !== 'U';
     const exitOnly = !xs[i] && !c.added && (endHere || !!e?.dx);
     // Exit only: no departure time, as nobody can board here
-    const showDep = c.depW !== null && i < calls.length - 1 && !exitOnly;
+    const showDep = c.depW !== null && i < calls.length - 1 && !exitOnly && c.act !== 'D';
     const stopNote = xs[i] ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>`
       : c.added ? `<div class="db-stopnote info">${ICON.alert}<span>Additional stop</span></div>`
-      : exitOnly ? `<div class="db-stopnote">${ICON.okcircle}<span>Exit only, no entry allowed</span></div>`
+      : exitOnly || c.act === 'D' ? `<div class="db-stopnote">${ICON.okcircle}<span>Exit only, no entry allowed</span></div>`
+        : c.act === 'U' ? `<div class="db-stopnote">${ICON.okcircle}<span>Entry only, no exit allowed</span></div>`
         : startHere ? `<div class="db-stopnote">${ICON.okcircle}<span>Entry only, no exit allowed</span></div>` : '';
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
@@ -2296,6 +2327,7 @@ function infoHtml(j, k) {
   }).join('');
   const mainCol = `${top}
     <ol class="db-calls">${rows}</ol>
+    ${otherPartsHtml(svc, l)}
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
     <section class="db-infos"><h3>Information</h3>
       ${isShip(l.dep) ? `<p><span class="db-ic">${ICON.ferry}</span>Ferry crossing, listed in the rail timetable</p>` : `<p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>`}

@@ -1850,3 +1850,6 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 /* Trains that divide: where each unit goes, above its coaches */
 .db-unitto { display: block; padding-bottom: 4px; font: 600 12px/16px var(--font); color: var(--md-on-surface-variant); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .db-unitto::before { content: '→ '; }
+.db-otherpart { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--md-outline-variant); }
+.db-otherpart h3 { margin: 0 16px 2px; font: 600 16px/22px var(--font); }
+.db-otherpart > .db-small { margin: 0 16px 8px; }
