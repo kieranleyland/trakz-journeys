@@ -2134,8 +2134,17 @@ function coachesHtml(l, lv) {
   const wholeEnd = ends.at(-1)?.name || l.dep.dest;
   let partFor = null;
   if (dv) {
-    const other = route.consist.get(`${dv[1]}@${date}`);
-    const theirs = new Set((other?.segs || []).flatMap((g) => (g.u || []).map((u) => u[0])).filter(Boolean));
+    const otherKey = `${dv[1]}@${date}`;
+    if (!route.consist.has(otherKey)) loadConsists([otherKey]).then(() => render()).catch(() => {});
+    const other = route.consist.get(otherKey);
+    let theirs = new Set((other?.segs || []).flatMap((g) => (g.u || []).map((u) => u[0])).filter(Boolean));
+    // Or from this train's own allocation: the units it keeps after the next section start are the ones that stay
+    if (!theirs.size && seg && cs?.segs) {
+      const next = cs.segs[cs.segs.indexOf(seg) + 1];
+      const keeps = new Set((next?.u || []).map((u) => u[0]));
+      const mine = (seg.u || []).map((u) => u[0]);
+      if (keeps.size && mine.some((u) => !keeps.has(u)) && [...keeps].every((u) => mine.includes(u))) theirs = new Set(mine.filter((u) => !keeps.has(u)));
+    }
     const named = groups.filter((g) => g.no);
     const inOther = named.filter((g) => theirs.has(g.no));
     if (named.length === groups.length && inOther.length && inOther.length < named.length) partFor = (g) => (theirs.has(g.no) ? dv[3] : wholeEnd);
