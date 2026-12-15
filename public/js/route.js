@@ -2171,9 +2171,9 @@ function infoHtml(j, k) {
     return `<span>${fmtWall(sched)}</span>${exp !== null ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(exp)}</em>` : '<span></span>'}`;
   };
   // Part cancelled: the train starts later or ends earlier than timetabled
-  // Timetabled stops Darwin no longer lists (the train won't call): cancelled, as the banner says
+  // Timetabled stops Darwin no longer lists (the train won't call), before or after this station: cancelled, as the banner says
   const gone = new Set(legPattern(l)?.missingCrs || []);
-  const xs = calls.map((c, i) => !!estAt(c)?.x || (i > iFrom && gone.has(c.crs) && !estAt(c)));
+  const xs = calls.map((c, i) => !!estAt(c)?.x || (i !== iFrom && gone.has(c.crs) && !estAt(c)));
   const runs = xs.map((x) => !x);
   const firstRun = runs.indexOf(true);
   const lastRun = runs.lastIndexOf(true);
