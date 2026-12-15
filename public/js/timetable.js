@@ -173,3 +173,10 @@ export function callStates(svc, live, stationByCrs) {
   }
   return states;
 }
+
+const assocDays = new Map();
+/** Trains that divide or join on a date (dated timetables only): { uid: [[kind, otherUid, crs, otherEnd]] }. */
+export function dayAssoc(date) {
+  if (!assocDays.has(date)) assocDays.set(date, aheadIndex(date).then((i) => (i >= 0 ? {} : getJSON(`/tt/${date}/assoc.json`))).catch(() => ({})));
+  return assocDays.get(date);
+}

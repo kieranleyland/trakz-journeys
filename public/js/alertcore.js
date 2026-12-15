@@ -93,7 +93,7 @@ export function tripState(j, lives, now, minChangeMs) { // minChangeMs: ms, or c
   const missed = new Set();
   const risk = new Set();
   for (let k = 1; k < j.legs.length; k++) {
-    if (j.legs[k].kind === 'tube') continue;
+    if (j.legs[k].kind === 'tube' || j.legs[k].stay) continue; // stay on board where the train divides or joins
     let a = k - 1;
     let walk = 0;
     if (j.legs[a].kind === 'tube') { walk = j.legs[a].arrW - j.legs[a].depW; a -= 1; }

@@ -2,7 +2,7 @@
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
-import { stationCalls, service, ttDates } from './timetable.js';
+import { stationCalls, service, ttDates, dayAssoc } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
@@ -228,7 +228,7 @@ async function search(fit = false) {
   setTight(!route.opts.viable);
   const minChange = changeFloor();
   let wasted = () => false;
-  const keep = (list) => list.filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j) && !wasted(j)); // filter before bestJourneys prunes the alternatives
+  const keep = (list) => list.map(markStays).filter((j) => j.arrW >= arrLo && j.arrW <= arrHi && modesAllow(j) && !wasted(j)); // filter before bestJourneys prunes the alternatives
   try {
     const [here, there, viaCalls] = await Promise.all([stationCalls(from, dates), stationCalls(to, dates), via ? stationCalls(via, dates) : null]);
     const round = roundabout(here, there);
@@ -243,6 +243,10 @@ async function search(fit = false) {
     if (!viaCalls) wasted = (j) => round(j) || (j.legs.length > 1 && beat.some((k) => k.depW >= j.depW && k.arrW <= j.arrW));
     if (seq !== route.seq) return;
     let direct = directJourneys(from, to, here, there, start, end);
+    // Through on a train that divides or joins on the way (London Waterloo to Poole on the part that divides at Southampton)
+    await loadAssoc(dates);
+    if (seq !== route.seq) return;
+    if (!viaCalls) direct = [...direct, ...(await throughJourneys(from, to, here, start, end, there).catch(() => []))];
     const chain = !!viaCalls; // planned stop by stop, each part with as many changes as it needs
     if (chain) direct = []; // planned stop by stop below
     else if (viaCalls) {
@@ -676,7 +680,9 @@ async function refreshLive() {
       route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prevXs.length ? prevXs : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
   }));
-  await Promise.all([loadConsists(legs.map((l) => l.dep.key)), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {}), loadIslands()]);
+  // The other part of a train that divides or joins: its units say which coaches go where
+  const parts = legs.flatMap((l) => (route.svc.get(l.dep.key)?.as || []).map(([, o]) => `${o}@${String(l.dep.key).split('@')[1]}`));
+  await Promise.all([loadConsists([...legs.map((l) => l.dep.key), ...parts]), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {}), loadIslands()]);
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
   if (open) await loadTfl(open);
@@ -1917,6 +1923,65 @@ setTimeout(() => watchTrips(), 5_000);
 // A change the live times say you won't make: as a transfer, with a note and a way to find another route
 const MISSED_NOTE = `<p class="db-xnote db-missnote"><span class="db-ic">${ICON.alert}</span><span>Connecting train may not be caught</span></p>`;
 /** Arriving and leaving from the same platform (the live platform for the next train where there is one). */
+// Trains that divide or join on the way (timetable associations): "uid@date" -> [[kind, otherUid, crs, otherEnd]]
+//   D divides at crs (other = the part leaving from there), d = that part, J another train joins at crs, j = it joins another
+const assocOf = new Map();
+async function loadAssoc(dates) {
+  await Promise.all(dates.map(async (d) => { const a = await dayAssoc(d); for (const [uid, list] of Object.entries(a || {})) assocOf.set(`${uid}@${d}`, list); }));
+}
+/** 'divide' or 'join' when leg n is the same train as leg l carried on (no change), else null. */
+const stayKind = (l, n) => {
+  if (!l?.dep || !n?.dep || l.kind === 'tube' || n.kind === 'tube' || l.to !== n.from) return null;
+  const date = String(l.dep.key).split('@')[1];
+  if (n.dep.key !== `${n.dep.uid}@${date}`) return null;
+  const hit = (assocOf.get(l.dep.key) || []).find(([k, o, crs]) => (k === 'D' || k === 'j') && o === n.dep.uid && crs === l.to);
+  return hit ? (hit[0] === 'D' ? 'divide' : 'join') : null;
+};
+function markStays(j) {
+  if (!j.legs || j.legs.length < 2) return j;
+  let n = 0;
+  const legs = j.legs.map((x, k) => { const s = k ? stayKind(j.legs[k - 1], x) : null; if (s && !x.stay) { n++; return { ...x, stay: s }; } return x; });
+  return n ? { ...j, legs, changes: Math.max(0, (j.changes ?? j.legs.length - 1) - n) } : j;
+}
+/** On through a divide or join: the train out of `from`, then the part (or the train it joins) on to `to`. */
+async function throughJourneys(from, to, here, start, end, there) {
+  const arrivals = new Map(there.filter((c) => c.arrW !== null && !c.flags?.includes('C')).map((c) => [c.key, c]));
+  const want = [];
+  for (const dep of here) {
+    if (dep.depW === null || dep.depW < start || dep.depW > end || dep.flags?.includes('C')) continue;
+    for (const [k, o, crs] of assocOf.get(dep.key) || []) {
+      if ((k !== 'D' && k !== 'j') || crs === from || crs === to) continue;
+      const arr = arrivals.get(`${o}@${dep.date}`);
+      if (arr) want.push({ dep, arr, crs, stay: k === 'D' ? 'divide' : 'join' });
+    }
+  }
+  const atX = new Map();
+  for (const w of want) if (!atX.has(`${w.crs}|${w.dep.date}`)) atX.set(`${w.crs}|${w.dep.date}`, stationCalls(w.crs, [w.dep.date]).catch(() => []));
+  const out = [];
+  for (const { dep, arr, crs, stay } of want) {
+    const calls = await atX.get(`${crs}|${dep.date}`);
+    const a = calls.find((c) => c.key === dep.key);
+    const b = calls.find((c) => c.key === arr.key);
+    const aT = a && (a.arrW ?? a.depW);
+    const bT = b && (b.depW ?? b.arrW);
+    if (!aT || !bT || !(dep.depW < aT && aT <= bT && bT < arr.arrW)) continue;
+    out.push(journey([{ from, to: crs, dep, arr: { ...a, arrW: aT } }, { from: crs, to, dep: { ...b, depW: bT }, arr, stay }]));
+  }
+  return out.map(markStays);
+}
+/** Notes for a train that divides or joins (train view). */
+function assocHtml(svc) {
+  const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || '';
+  return (svc?.as || []).map(([k, , crs, other]) => {
+    const at = esc(name(crs));
+    const t = k === 'D' ? `Divides at <b>${at}</b> into trains to ${esc(end)} and ${esc(other)}. Make sure you're in the right part: see Coach sequence.`
+      : k === 'd' ? `Until <b>${at}</b> this is part of the train from ${esc(other)}.`
+        : k === 'J' ? `The train from ${esc(other)} joins this one at <b>${at}</b>.`
+          : `Joins the train to ${esc(other)} at <b>${at}</b>.`;
+    return `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>${t}</span></p>`;
+  }).join('');
+}
+
 // Island platforms (two numbers, one platform between the tracks), from OpenStreetMap platform tags
 let islands = null, islandsP = null;
 const loadIslands = () => (islandsP ??= fetch('/data/islands.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => { islands = x; }));
@@ -1959,7 +2024,9 @@ function detailHtml(j) {
     else if (lv.platChanged) alerts.push(`${l.dep.hc} departs ${name(l.from)} from platform ${lv.plat}.`);
     step(`${k}`, railHtml(j, k, lv, { onBoard: live && now >= ts.expDep(k) && now < ts.expArr(k) && !lv.x }));
     const next = j.legs[k + 1];
-    if (next && next.kind !== 'tube') {
+    if (next && next.kind !== 'tube' && next.stay) {
+      step(`w${k}`, `<div class="db-transfer db-stay"><div class="db-tc"></div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.train}</span>Stay on the train</p><p class="db-samepl">${next.stay === 'divide' ? `The train divides here: be in the part for ${esc(next.dep.dest)}` : `It joins the train to ${esc(next.dep.dest)} here`}</p></div></div>`);
+    } else if (next && next.kind !== 'tube') {
       const wait = next.dep.depW - l.arr.arrW;
       const waitNow = lv.x || lives[k + 1].x ? wait : ts.expDep(k + 1) - ts.expArr(k); // with live times
       const missed = ts.missed.has(k + 1);
@@ -2060,7 +2127,21 @@ function coachesHtml(l, lv) {
     at += len;
   }
   if (at < coaches.length) groups.push({ no: '', from: at, to: coaches.length });
-  const strip = groups.map((g) => `<div class="db-unit">
+  // A train that divides: each unit's part, from the units the other part is given (consist feed)
+  const svcC = route.svc.get(l.dep.key);
+  const dv = (svcC?.as || []).find(([k]) => k === 'D');
+  const ends = svcC?.calls?.filter((c) => !c.isPass) || [];
+  const wholeEnd = ends.at(-1)?.name || l.dep.dest;
+  let partFor = null;
+  if (dv) {
+    const other = route.consist.get(`${dv[1]}@${date}`);
+    const theirs = new Set((other?.segs || []).flatMap((g) => (g.u || []).map((u) => u[0])).filter(Boolean));
+    const named = groups.filter((g) => g.no);
+    const inOther = named.filter((g) => theirs.has(g.no));
+    if (named.length === groups.length && inOther.length && inOther.length < named.length) partFor = (g) => (theirs.has(g.no) ? dv[3] : wholeEnd);
+  }
+  const divideNote = dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>Divides at <b>${esc(name(dv[2]))}</b>: ${partFor ? `the coaches marked with each destination go there.` : `which coaches go to ${esc(wholeEnd)} and which to ${esc(dv[3])} isn't published for this train yet. Check the signs on the train.`}</span></p>` : '';
+  const strip = groups.map((g) => `<div class="db-unit">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : usePlan && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
     </div>`).join('');
@@ -2069,7 +2150,7 @@ function coachesHtml(l, lv) {
     const u = order.find((x) => x[0] === g.no);
     return `<section class="db-unitfeat">
       <h3>Unit ${esc(g.no)}</h3>
-      <p class="db-small">${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
+      <p class="db-small">${partFor ? `To ${esc(partFor(g))} · ` : ''}${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
     </section>`;
   }).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
@@ -2084,7 +2165,7 @@ function coachesHtml(l, lv) {
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).join('') : '';
-  return `${top}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${unitInfo}${list}`;
+  return `${top}${divideNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${unitInfo}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
@@ -2143,6 +2224,7 @@ function infoHtml(j, k) {
       <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${esc(liveDest(l) || l.dep.dest)}</b></p>
       ${lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : ''}
       ${lv.x ? '' : patternHtml(legPattern(l))}
+      ${assocHtml(svc)}
     </div>`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
