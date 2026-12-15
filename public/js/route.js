@@ -762,7 +762,7 @@ async function loadTfl(j) {
 async function loadStops(j) {
   const ls = j.legs.filter((l) => l.dep?.uid && !route.svc.has(l.dep.key));
   if (!ls.length) return;
-  await Promise.all(ls.map((l) => service(l.dep.uid, l.dep.date).then((svc) => svc && route.svc.set(l.dep.key, svc)).catch(() => {})));
+  await Promise.all(ls.map((l) => service(l.dep.uid, l.dep.date).then((svc) => svc && (route.svc.set(l.dep.key, svc), loadParts(svc, l.dep.date))).catch(() => {})));
   if (route.detail === tripKey(j) && route.info === null) render();
 }
 
@@ -1999,6 +1999,9 @@ function otherPartsHtml(svc, l) {
     return `<section class="db-otherpart"><h3>${esc(title)}</h3><p class="db-small">${esc(other.hc || '')} · timetable times</p><ol class="db-calls">${li}</ol></section>`;
   }).join('');
 }
+/** The other part(s) of a train that divides or joins: their timetables, alongside this one's. */
+const loadParts = (svc, date) => Promise.all((svc?.as || []).map(([, o]) => (route.svc.has(`${o}@${date}`) ? null
+  : service(o, date).then((x) => x && route.svc.set(`${o}@${date}`, x)).catch(() => {}))));
 /** Notes for a train that divides or joins (train view). */
 function assocHtml(svc) {
   const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || '';
@@ -2838,7 +2841,7 @@ function wireDetail(el, j) {
     const jobs = [loadTrust(l.dep.key), loadConsist(l.dep.key)];
     if (l.dep.atoc === 'LE') jobs.push(loadGa());
     jobs.push(loadOps(l.dep.atoc));
-    if (!route.svc.has(l.dep.key)) jobs.push(service(l.dep.uid, l.dep.date).then((svc) => svc && route.svc.set(l.dep.key, svc)).catch(() => {}));
+    if (!route.svc.has(l.dep.key)) jobs.push(service(l.dep.uid, l.dep.date).then((svc) => svc && (route.svc.set(l.dep.key, svc), loadParts(svc, l.dep.date))).catch(() => {}));
     await Promise.all(jobs);
     if (route.info === k) render();
   }));
@@ -2850,7 +2853,7 @@ function wireDetail(el, j) {
     const l = j.legs[Number(k)];
     if (!route.svc.has(l.dep.key)) {
       const svc = await service(l.dep.uid, l.dep.date).catch(() => null);
-      if (svc) route.svc.set(l.dep.key, svc);
+      if (svc) { route.svc.set(l.dep.key, svc); await loadParts(svc, l.dep.date); }
       render();
     }
   }));
@@ -2916,7 +2919,9 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
   const jobs = [loadTrust(x.key), loadConsist(x.key)];
   if (x.atoc === 'LE') jobs.push(loadGa());
   jobs.push(loadOps(x.atoc));
-  if (!route.svc.has(x.key)) jobs.push(service(x.uid, x.date).then((s) => s && route.svc.set(x.key, s)).catch(() => {}));
+  jobs.push((route.svc.has(x.key) ? Promise.resolve(route.svc.get(x.key)) : service(x.uid, x.date).then((s) => s && (route.svc.set(x.key, s), s)))
+    // The other part of a train that divides or joins: its timetable, and its units for the coach sequence
+    .then((s) => s && Promise.all([loadParts(s, x.date), loadConsists((s.as || []).map(([, o]) => `${o}@${x.date}`))])).catch(() => {}));
   await Promise.all(jobs);
   // Arrivals (or no match on the board): ask Darwin about the train's departure from where it starts
   if (!lv || mode !== 'dep') {
