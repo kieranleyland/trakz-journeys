@@ -2433,3 +2433,8 @@ html[data-design="lists"] .db-legs .jl .db-ipl { padding: 0; margin: 0; justify-
 /* Scheduled and live times the same size everywhere on the train page and journey legs */
 html[data-design="lists"] .db-calls .db-times em, html[data-design="lists"] .db-legs .jl .db-t em { font: 600 15px/22px var(--font); font-style: normal; }
 html[data-design="lists"] .db-calls .db-times span { font-size: 15px; line-height: 22px; }
+
+/* Departures on wide screens: the station search box and its options stay at the top under the tab bar while the list scrolls */
+@media (min-width: 1000px) {
+  html[data-design="lists"] .db-search.bd-stack > .db-search-form { position: sticky; top: 60px; z-index: 15; margin: 0; }
+}
