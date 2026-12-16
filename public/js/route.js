@@ -2675,14 +2675,15 @@ function infoHtml(j, k) {
     const iTo = calls.findIndex((x, n) => n > iFrom && x.crs === l.to);
     const ride = iFrom >= 0 && i >= iFrom && (iTo < 0 || i <= iTo);
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''} ${ride ? 'ride' : ''} ${i === iFrom ? 'on' : ''} ${i === iTo ? 'off' : ''}">
-      <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
+      <div class="db-times">${showArr ? `<div class="db-ta">${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : '<div class="db-ta"></div>'}${showDep ? `<div class="db-td ${e?.dx ? 'x' : ''}">${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : '<div class="db-td"></div>'}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${j.board ? '' : i === iFrom ? '<span class="tp-pill">Get on</span>' : c.crs === l.to && i > iFrom ? '<span class="tp-pill">Get off</span>' : ''}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
-      ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
+      ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `<span class="db-plw">Pl. </span>${esc(pl)}` : ''}</span>`; })()}
       ${stopNote}${partLinks(svc, c.crs, l)}${shortHere.get(c.crs) || ''}
     </li>`;
   }).join('');
   const mainCol = `${top}
+    <div class="db-calhead" aria-hidden="true"><span>Station</span><span>Arr</span><span>Dep</span><span>Pl.</span></div>
     <ol class="db-calls cat-${trainCat(l.dep)}">${rows}</ol>
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
     <section class="db-infos"><h3>Information</h3>
