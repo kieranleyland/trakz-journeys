@@ -165,6 +165,8 @@ async function draw(sp) {
   map.getSource('tm-lines').setData(fc(sp.lines.map((l) => ({ kind: l.kind, coords: l.points }))));
   for (const m of stopMarkers) m.remove();
   stopMarkers = sp.stops.map((s) => new gl.Marker({ element: stopEl(s), anchor: 'center' }).setLngLat(s.ll).addTo(map));
+  if (!map.__placeLabels) { map.__placeLabels = true; map.on('moveend', placeLabels); map.on('resize', placeLabels); }
+  requestAnimationFrame(placeLabels);
   const all = sp.lines.filter((l) => l.kind !== 'other' || !sp.lines.some((x) => x.kind === 'mine')).flatMap((l) => l.points);
   map.resize();
   if (all.length) {
@@ -175,6 +177,41 @@ async function draw(sp) {
   const tracked = await Promise.all(sp.lines.map(async (l) => ({ kind: l.kind, coords: l.kind === 'link' ? l.points : await alongTrack(l.points) })));
   if (spec !== sp || !map.getSource('tm-lines')) return;
   map.getSource('tm-lines').setData(fc(tracked));
+}
+
+/**
+ * Keep stop labels on the map and apart: a label that would run off the right edge goes on the left of its
+ * stop; one that still overlaps a label already placed moves above or below it.
+ */
+function placeLabels() {
+  if (!map || !wrap) return;
+  const box = wrap.querySelector('.tm-map').getBoundingClientRect();
+  const placed = [];
+  const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  // Your stations first, so they keep their natural place
+  const els = stopMarkers.map((m) => m.getElement()).sort((a, b) => (b.classList.contains('mine') - a.classList.contains('mine')));
+  for (const el of els) {
+    const span = el.querySelector('span');
+    if (!span) continue;
+    span.classList.remove('left');
+    span.style.transform = '';
+    let r = span.getBoundingClientRect();
+    if (r.right > box.right - 8 || placed.some((p) => hit(r, p))) {
+      span.classList.add('left');
+      const l = span.getBoundingClientRect();
+      if (l.left >= box.left + 8 && !placed.some((p) => hit(l, p))) r = l;
+      else span.classList.remove('left');
+    }
+    r = span.getBoundingClientRect();
+    for (let tries = 0; tries < 4 && placed.some((p) => hit(r, p)); tries++) {
+      const p = placed.find((q) => hit(r, q));
+      const dy = r.top + r.height / 2 < p.top + p.height / 2 ? p.top - r.bottom - 4 : p.bottom - r.top + 4;
+      const now = Number((span.style.transform.match(/-?\d+(\.\d+)?/) || [0])[0]);
+      span.style.transform = `translateY(${now + dy}px)`;
+      r = span.getBoundingClientRect();
+    }
+    placed.push(r);
+  }
 }
 
 async function updateTrain() {

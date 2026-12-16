@@ -2301,3 +2301,5 @@ html[data-design="lists"] .db-calls .db-dot { position: relative; z-index: 1; }
 /* Journey map labels with detail: the station, then a line each for times, platform, train and change */
 .tm-stop span.rows { display: flex; flex-direction: column; gap: 1px; padding: 5px 9px 6px; border-radius: 10px; }
 .tm-stop span.rows em { font: 500 11px/15px var(--font); font-style: normal; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+/* Stop labels on the left of the stop when there's no room on the right */
+.tm-stop span.left { left: auto; right: 20px; }
