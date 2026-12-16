@@ -2,6 +2,7 @@
 //   /data/tp-loads.json  TransPennine Express passenger counts: average people on board leaving each stop, by day
 //   /data/se-loads.json  Southeastern passenger counts (same layout as Greater Anglia's)
 //   /data/tp-plan.json   TransPennine Express planned formation and capacity, by where and when the train starts
+//   /data/emr-plan.json  East Midlands Railway planned formation and capacity at each stop
 //   /data/wmt-plan.json  West Midlands Trains / London Northwestern planned formation and capacity at each stop
 // Matched only on the exact headcode, station and departure time: nothing is inferred.
 
@@ -15,13 +16,27 @@ const dow = (w) => (new Date(w).getUTCDay() + 6) % 7;
 
 /** Load the table for this operator's trains (once). */
 export function loadOps(atoc) {
-  const k = { TP: 'tp', LM: 'wmt', SE: 'se' }[atoc];
+  const k = { TP: 'tp', LM: 'wmt', SE: 'se', EM: 'emr' }[atoc];
   if (!k) return Promise.resolve();
-  tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json' }[k]).then((d) => { opsData[k] = d; });
+  tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json', emr: '/data/emr-plan.json' }[k]).then((d) => { opsData[k] = d; });
   if (k === 'tp') tables.tpPlan ??= get('/data/tp-plan.json').then((d) => { opsData.tpPlan = d; });
   return k === 'tp' ? Promise.all([tables.tp, tables.tpPlan]) : tables[k];
 }
-export const opsData = { tp: null, tpPlan: null, wmt: null, se: null };
+export const opsData = { tp: null, tpPlan: null, wmt: null, se: null, emr: null };
+
+/**
+ * East Midlands Railway: { units: ['222/5', ...], first, std, standing, plan, file } planned leaving `crs` at `depW`
+ * on `date` (YYYY-MM-DD), or null. Only inside the timetable the file covers.
+ */
+export function emrPlan(hc, crs, depW, date) {
+  const d = opsData.emr;
+  const e = d?.l?.[`${hc}|${crs}|${hhmm(depW)}`];
+  if (!e || !Number.isFinite(depW) || !/^\d{4}-\d\d-\d\d$/.test(date || '') || date < d.from || date > d.to) return null;
+  const day = new Date(`${date}T12:00:00Z`).getUTCDay(); // 0 Sunday
+  const f = d.f[e[[4, 0, 1, 1, 1, 2, 3][day]]]; // Monday, Tuesday-Thursday, Friday, Saturday, Sunday
+  if (!f) return null;
+  return { units: String(f[0]).split('+'), std: f[1], first: f[2], standing: f[3], plan: d.plan, file: d.file };
+}
 
 /**
  * TransPennine Express planned formation for the train that starts at `crs` at "HH:MM" on `date` (YYYY-MM-DD):

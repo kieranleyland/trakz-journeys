@@ -14,7 +14,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
-import { loadOps, wmtPlan, tpPlan, loadUsual, usualLoad } from './ops.js';
+import { loadOps, wmtPlan, tpPlan, emrPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -2380,6 +2380,15 @@ function tpCapacityHtml(p, units) {
     </section>`;
 }
 
+/** Units, seats and standing room from East Midlands Railway's planned formation. */
+function emrCapacityHtml(p, live) {
+  const shape = p.units.map((c) => `class ${c}`).join(' + ');
+  return `<section class="db-capacity">
+      <h3>Capacity <small class="db-small">· planned by East Midlands Railway</small></h3>
+      <p class="db-small">${live ? '' : `${p.units.length > 1 ? `${p.units.length} units: ` : ''}${esc(shape)} · `}${p.first + p.std} seats (${p.first ? `${p.first} first class, ` : ''}${p.std} standard) · room for ${p.standing} standing · ${p.first + p.std + p.standing} in total</p>
+    </section>`;
+}
+
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
 function coachesHtml(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
@@ -2403,6 +2412,12 @@ function coachesHtml(l, lv) {
   const useTp = tpOk && !units.length;
   if (useTp) for (const [fleet, cars] of tpp.units) units.push(['', fleet, cars]);
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
+  // East Midlands Railway's planned units and capacity (their Long Term Plan): no coach count is published, so
+  // it's shown as words, and only when the live units (if any) are the same classes
+  const emr = l.dep.atoc === 'EM' ? emrPlan(l.dep.hc, l.from, l.dep.depW, date) : null;
+  const liveCls = (seg?.u || []).map((u) => String(u[1] || ''));
+  const emrOk = emr && (!liveCls.length || (liveCls.length === emr.units.length && liveCls.every((c, i) => c.startsWith(fleetClass(emr.units[i])))));
+  const emrNote = emrOk ? emrCapacityHtml(emr, liveCls.length > 0) : '';
   // West Midlands Trains' planned formation (their timetable plan): the live coach count wins where there is one
   const wmt = l.dep.atoc === 'LM' ? wmtPlan(l.dep.hc, l.from, l.dep.depW) : null;
   const liveN = fm.length || sv?.n || nUnits || 0;
@@ -2412,7 +2427,7 @@ function coachesHtml(l, lv) {
   const notes = '';
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
     <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
-  if (!n) return `${top}${notes}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
+  if (!n) return `${top}${notes}${emrNote}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
   const coaches = fm.length ? fm : planCars && planCars.length === n
     ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : 'None'])
     : Array.from({ length: n }, (_, i) => [String(i + 1), useTp ? '?' : 'S', null, null]);
@@ -2502,7 +2517,7 @@ function coachesHtml(l, lv) {
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).join('') : '';
-  const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : '';
+  const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
   return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${unitInfo}${list}`;
 }
 
