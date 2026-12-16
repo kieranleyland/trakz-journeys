@@ -483,8 +483,9 @@ function bannersHtml(rows) {
       out.push(`<div class="bd-msg info bd-crowd"><span class="db-ic">${INFO_IC}</span><span>Underground station</span>${occ(n)}<span>${OCC_NAME[n]}</span></div>`);
     }
   }
-  if (out.length <= 2) return out.join('');
-  return `${out.slice(0, 2).join('')}<details class="bd-more"><summary>${out.length - 2} more ${out.length - 2 === 1 ? 'notice' : 'notices'} for this station</summary>${out.slice(2).join('')}</details>`;
+  if (!out.length) return '';
+  // One folded card for the station's notices, so the trains come first
+  return `<details class="bd-notes"><summary><span class="bd-notes-ic">${WARN_I}</span><span>${out.length} ${out.length === 1 ? 'notice' : 'notices'} for this station</span><span class="bd-notes-chev" aria-hidden="true"></span></summary>${out.join('')}</details>`;
 }
 
 /** What to show under the scheduled time: {text, cls, late, x}. */

@@ -20,7 +20,7 @@ const OUT = process.env.OUT || 'shots';
     const shot = async (what) => { await p.screenshot({ path: `${OUT}/${name}-${what}.png` }); console.log(name, what); };
     try {
       // Home: greeting and Your day for two favourites
-      await p.goto(`${BASE}/#route`, { waitUntil: 'networkidle' });
+      await p.goto(`${BASE}/#home`, { waitUntil: 'networkidle' });
       await p.evaluate(() => localStorage.setItem('trakz.favRoutes', JSON.stringify([{ from: 'WAT', to: 'BMH' }, { from: 'LST', to: 'ELY' }])));
       await p.reload({ waitUntil: 'networkidle' });
       await p.waitForTimeout(5000);

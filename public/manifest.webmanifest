@@ -2,7 +2,7 @@
   "name": "Trakz Journeys",
   "short_name": "Journeys",
   "description": "UK journey planner with live train times",
-  "start_url": "/#route",
+  "start_url": "/#home",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
