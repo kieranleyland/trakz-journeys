@@ -2309,3 +2309,9 @@ html[data-design="lists"] .db-calls .db-dot { position: relative; z-index: 1; }
 .tm-stop span.left { left: auto; right: 20px; }
 .tm-stop span.wrap, .tm-stop span.wrap em { white-space: normal; }
 .tm-stop span.below { top: 16px; right: auto; }
+
+/* "Trip is not possible": a solid red banner everywhere (journey page, as on planner cards and departures) */
+.db-alert.db-notpossible, html[data-theme="dark"] .db-alert.db-notpossible { background: #B3261E; color: #fff; }
+.db-notpossible .ico-x circle { fill: #fff; }
+.db-notpossible .ico-x path { stroke: #B3261E; }
+html[data-theme="dark"] .lx-band.bad, html[data-theme="dark"] .bd-band.bad { background: #B3261E; color: #fff; }
