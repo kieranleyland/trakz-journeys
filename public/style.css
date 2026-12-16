@@ -2284,3 +2284,7 @@ html[data-design="lists"] .db-legs .db-transfer .db-linkhead { justify-content: 
 /* Equal gaps between stops (the mockup: 56px a stop on the train page), whatever times a stop shows */
 html[data-design="lists"] .db-calls li { min-height: 56px; box-sizing: border-box; padding: 6px 0 0; align-content: start; }
 html[data-design="lists"] .db-legs .jl .db-istop { min-height: 50px; box-sizing: border-box; }
+/* Ride between stops: compact, as the mockup */
+html[data-design="lists"] .db-legs .jl .db-ride { min-height: 0; }
+html[data-design="lists"] .db-legs .jl .db-ride .db-body { padding: 2px 0 10px; }
+html[data-design="lists"] .db-legs .jl .db-stop { padding-bottom: 0; }

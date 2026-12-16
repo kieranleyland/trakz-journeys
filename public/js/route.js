@@ -1824,7 +1824,7 @@ function rideHtml(s, key, last) {
     return `<section class="db-leg jl ride-link" style="${c ? `--tc:${esc(c)};--ti:${ink}` : ''}">
     <div class="jl-head">
       <span class="db-badge jl-badge">${esc(s.label)}</span>
-      <div class="jl-titles"><p class="jl-title">${esc(s.op || modeName(s.mode))}${s.head ? ` to ${esc(s.head)}` : ''}</p></div>
+      <div class="jl-titles"><p class="jl-title">${esc(s.lineId ? `${s.label} line` : s.op || modeName(s.mode))}${s.head ? ` to ${esc(s.head)}` : ''}</p></div>
     </div>
     ${msgs.map((m) => `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(m)}</span></p>`).join('')}
     ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
