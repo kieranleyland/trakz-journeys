@@ -589,10 +589,10 @@ const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width
 const FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
-/** "None", or "Calling after Peterborough" / "Calling before Hitchin", and the train company if one is chosen. */
+/** "None", or "Calling at Peterborough", the train company and means of transport if chosen. */
 function filterText() {
   const f = [];
-  for (const dir of ['before', 'after']) if (b.filter[dir]) f.push(`Calling ${dir} ${state.stationByCrs.get(b.filter[dir])?.n || b.filter[dir]}`);
+  for (const dir of ['before', 'after']) if (b.filter[dir]) f.push(`Calling at ${state.stationByCrs.get(b.filter[dir])?.n || b.filter[dir]}`);
   if (b.filter.op) f.push(operatorName(b.filter.op) || b.filter.op);
   if (modesText() !== 'All') f.push(modesText());
   const shown = SHOW.filter(([k]) => b.show[k]).map(([, n]) => n);
@@ -616,6 +616,8 @@ function openFilter() {
   const stop = isStop(b.crs);
   const f = { before: b.filter.before, after: b.filter.after, dep: ROWS.dep, arr: ROWS.arr, modes: { ...b.modes }, op: b.filter.op, show: { ...b.show } };
   const mkeys = stop ? STOP_KEYS : RAIL_KEYS;
+  const fdir = VIEW.v === 'arr' ? 'before' : 'after';
+  f[fdir] = b.filter.before || b.filter.after; f[fdir === 'after' ? 'before' : 'after'] = null;
   const back = document.createElement('div');
   back.className = asPage ? 'wp bf-page' : 'wd-back';
   if (asPage) { back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-labelledby', 'bf-title'); }
@@ -669,8 +671,10 @@ function openFilter() {
     <div class="op-list"><label class="op-row op-sel"><select data-bfop aria-label="Train company"><option value="">All train companies</option>${ops.map((o) => `<option value="${esc(o)}" ${o === f.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label></div>
     <h3 class="op-sec bf-sec">Also show</h3>
     <div class="op-list">${SHOW.map(([k, n]) => `<label for="bf-${k}" class="op-row op-tog"><span>${n}</span><input type="checkbox" role="switch" id="bf-${k}" data-bfshow="${k}" ${f.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</div>`}`;
-  const stations = () => stop ? '' : ['before', 'after'].map((dir) => `<p class="bd-flabel">Calling ${dir}</p>
-      <label class="bd-field bd-fstation"><input data-end="filter-${dir}" data-dir="${dir}" value="${esc(state.stationByCrs.get(f[dir])?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Calling ${dir}: station">${f[dir] ? `<button type="button" class="bd-x" data-bfclear="${dir}" aria-label="Clear station">${X}</button>` : ''}</label>`).join('');
+  // One "Filter station": on departures, trains calling there after this station; on arrivals, before it
+  const stations = () => stop ? '' : `<p class="bd-flabel">Filter station</p>
+      <label class="bd-field bd-fstation"><input data-end="filter-${fdir}" data-dir="${fdir}" value="${esc(state.stationByCrs.get(f[fdir])?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Filter station">${f[fdir] ? `<button type="button" class="bd-x" data-bfclear="${fdir}" aria-label="Clear station">${X}</button>` : ''}</label>
+      <p class="bd-fhelp">${VIEW.v === 'arr' ? 'Only trains that called there before arriving here' : 'Only trains that call there after leaving here'}</p>`;
   const fields = () => stations();
   const allModes = () => mkeys.every((k) => f.modes[k]);
   const anySet = () => f.before || f.after || f.op || !allModes() || SHOW.some(([k]) => f.show[k]);
@@ -701,7 +705,7 @@ function openFilter() {
   };
   if (!asPage) back.onclick = (e) => { if (e.target === back) done(true); };
   draw();
-  if (!asPage) back.querySelector('input[data-dir="before"]')?.focus();
+  if (!asPage) back.querySelector('input[data-dir]')?.focus();
 }
 
 /** "All", a preset's name, or "3 of 5". */
@@ -840,6 +844,9 @@ function wire(el) {
     if (VIEW.v === x.dataset.view) return;
     VIEW.v = x.dataset.view;
     storage.set('trakz.boardView', VIEW.v);
+    // The filter station follows the view: calling after here for departures, before here for arrivals
+    const via = b.filter.before || b.filter.after;
+    if (via) { b.filter.before = VIEW.v === 'arr' ? via : null; b.filter.after = VIEW.v === 'arr' ? null : via; render(); loadVia().then(render); return; }
     render();
   }));
   el.querySelectorAll('[data-mode]').forEach((x) => (x.onclick = async () => {

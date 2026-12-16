@@ -2438,3 +2438,16 @@ html[data-design="lists"] .db-calls .db-times span { font-size: 15px; line-heigh
 @media (min-width: 1000px) {
   html[data-design="lists"] .db-search.bd-stack > .db-search-form { position: sticky; top: 60px; z-index: 15; margin: 0; }
 }
+
+/* Filter: the station box, its label and help line up with the section headings and rows (16px on the phone page, 28px in the dialog) */
+.bf-page .bd-flabel, .bf-page .bd-fstation, .bf-page .bd-fhelp { margin-left: 0 !important; margin-right: 0 !important; }
+.bf-page .bd-fstation { margin-bottom: 4px; }
+.bf-page .bd-fhelp { margin: 6px 0 4px !important; }
+.bd-fdlg .bd-flabel { margin: 0 28px 6px; }
+.bd-fdlg .bd-fstation { margin-bottom: 4px; }
+.bd-fdlg .bd-fhelp { margin: 6px 28px 8px !important; }
+.bd-fdlg .bf-sec { padding-left: 28px; padding-right: 28px; }
+.bd-fdlg .op-row { padding-left: 28px; padding-right: 28px; }
+.bd-fdlg .op-list { margin-bottom: 8px; }
+.bd-fdlg .bf-reset { margin: 4px 28px 0; }
+.bf-page .bf-reset { margin: 8px 16px 24px; }
