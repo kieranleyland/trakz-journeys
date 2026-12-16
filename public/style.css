@@ -2391,3 +2391,8 @@ html[data-design="lists"] .db-calls li:first-child::before { top: var(--mid); }
 html[data-design="lists"] .db-calls li:last-child::before { bottom: calc(100% - var(--mid)); }
 html[data-design="lists"] .db-calls li.ride.on::after { top: var(--mid); }
 html[data-design="lists"] .db-calls li.ride.off::after { bottom: calc(100% - var(--mid)); }
+/* Additional stop, exit only and entry only: grey boxes with a grey icon (stop cancelled stays red) */
+html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) { background: var(--md-surface-container-highest); color: var(--md-on-surface); }
+html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) .ico-ok circle, html[data-design="lists"] .db-calls li > .db-stopnote.info svg .fill { fill: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) .ico-ok path { stroke: var(--md-surface-container-highest); }
+html[data-design="lists"] .db-calls li > .db-stopnote.info svg .ink { stroke: var(--md-surface-container-highest); fill: var(--md-surface-container-highest); }
