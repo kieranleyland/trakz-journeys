@@ -2290,3 +2290,11 @@ html[data-design="lists"] .db-legs .jl .db-ride .db-body { padding: 2px 0 10px; 
 html[data-design="lists"] .db-legs .jl .db-stop { padding-bottom: 0; }
 /* Train page: the map is the button at the top (the mockup has no "Show on map" button under the stops) */
 html[data-design="lists"] .db-outline.wide[data-tab="map"] { display: none !important; }
+/* Train page line with no gaps: grey through every stop, your part drawn over it in the train's colour */
+html[data-design="lists"] .db-calls li::before, html[data-design="lists"] .db-calls li.ride::before, html[data-design="lists"] .db-calls li.off + li::before { top: 0; bottom: 0; background: var(--chip-bd, #D9D5CC); }
+html[data-design="lists"] .db-calls li:first-child::before { top: 14px; }
+html[data-design="lists"] .db-calls li:last-child::before { bottom: calc(100% - 14px); }
+html[data-design="lists"] .db-calls li.ride::after { content: ""; position: absolute; left: 119px; width: 4px; top: 0; bottom: 0; background: var(--tc, #0F6B63); }
+html[data-design="lists"] .db-calls li.ride.on::after { top: 14px; }
+html[data-design="lists"] .db-calls li.ride.off::after { bottom: calc(100% - 14px); }
+html[data-design="lists"] .db-calls .db-dot { position: relative; z-index: 1; }
