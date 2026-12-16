@@ -2039,15 +2039,14 @@ html[data-theme="dark"] .bd-why { background: #24282C; color: #DADDE1; }
 html[data-theme="dark"] .bd-why.bad, html[data-theme="dark"] .bd-band.bad2 { background: #3A1A17; color: #FFD9D4; }
 .bdc .bd-i { width: 40px; height: 40px; margin: -9px 0 -9px -6px; border: 0; vertical-align: top; font: 0/0 a; color: var(--md-on-surface); background: no-repeat center/20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231A1C1E' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E"); }
 html[data-theme="dark"] .bdc .bd-i { filter: invert(1); }
+/* Desktop, as the mockup: the same stacked cards, with the headcode after the operator; Departures | Arrivals beside the station */
 @media (min-width: 1000px) {
-  .bdc .bd-opn { display: none; }
-  .bdc .bd-hc { display: inline; font: 600 13px/18px var(--font); color: var(--sub2, var(--md-on-surface-variant)); }
-  .bdc .bd-mid { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
-  .bdc .bd-mid > * { flex-basis: 100%; }
-  .bdc .bd-mid > .bd-op { flex-basis: auto; }
-  .bdc .bd-mid > .bd-dest { flex: 1 1 0; min-width: 0; }
-  .bdc .bd-ends { display: inline; }
-  .bdc .bd-ends > span + span::before { content: " "; }
+  .bdc .bd-hc { display: inline; }
+  .bdc .bd-hc:not(:empty)::before { content: "· "; }
+  .bd-top2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
+  .bd-top2 > .bd-group, .bd-top2 > :not(.bd-titlebar):not(.bd-seg) { grid-column: 1 / -1; }
+  .bd-top2 > .bd-seg { gap: 2px; padding: 3px; }
+  .bd-top2 > .bd-seg button { flex: none; height: 32px; padding: 0 12px; font-size: 13px; }
 }
 html[data-design="lists"] .bd-dateline { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px 6px; font: 700 14px/20px var(--font); }
 html[data-design="lists"] .bd-dateline span { flex: 1; }
@@ -2101,7 +2100,7 @@ html[data-design="lists"] .jl .db-dot { padding-top: 9px; }
 html[data-design="lists"] .jl .db-dot i { width: 14px; height: 14px; border: 0; background: var(--tc, var(--md-on-surface)); box-shadow: none; }
 html[data-design="lists"] .jl .db-line { width: 3px; background: var(--tc, var(--md-on-surface)); }
 html[data-design="lists"] .jl .db-dur { padding: 0; }
-.db-stops.jl-stops { align-self: center; height: 36px; margin: 6px 0 6px -4px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--chip-bd, var(--md-outline-variant)); background: var(--card); color: var(--md-on-surface); font: 600 13px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; width: auto; }
+.db-stops.jl-stops { align-self: flex-start; height: 36px; margin: 6px 0 6px -4px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--chip-bd, var(--md-outline-variant)); background: var(--card); color: var(--md-on-surface); font: 600 13px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; width: auto; }
 .jl-caret { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); }
 .jl-caret.up { transform: rotate(-135deg) translate(-2px, -2px); }
 /* The change between trains: a grey card beside a dotted line */
@@ -2198,3 +2197,45 @@ html[data-design="lists"] .page-body:has(.hm) .jp-fab { display: grid; }
 .hm .jp-yday li.ok .jp-yday-dot { background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231B7A47' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.5l3 3 5-6'/%3E%3C/svg%3E"); }
 .hm .jp-yday li.warn .jp-yday-dot, .hm .jp-yday li.bad .jp-yday-dot { background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B3261E' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l10 18H2z'/%3E%3Cpath d='M12 10v5M12 18v.5'/%3E%3C/svg%3E"); }
 .hm .jp-yday li.warn .jp-yday-dot { filter: hue-rotate(30deg) saturate(1.2); }
+/* Train page notes (entry only, exit only, stop cancelled): one small line under the station, as the mockup */
+html[data-design="lists"] .db-calls .db-stopnote { grid-column: 3 / 5; margin: 2px 0 0; padding: 0; gap: 6px; border-radius: 0; background: none; font: 500 12px/16px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-calls .db-stopnote svg { width: 14px; height: 14px; }
+html[data-design="lists"] .db-calls .db-stopnote.bad { background: none; color: var(--late); }
+html[data-design="lists"] .db-calls li { row-gap: 0; }
+/* Top bar, as the mockup: the open page in a teal tint; on phones the tab's icon gets the tint */
+html[data-design="lists"] .db-tabbar a.on { color: var(--on-fg, #0F6B63); }
+html[data-design="lists"] .db-tabbar a.on svg { background: var(--on-bg, #EAF5F3); }
+@media (min-width: 1000px) {
+  html[data-design="lists"] .db-tabbar a.on { background: var(--on-bg, #EAF5F3); }
+  html[data-design="lists"] .db-tabbar a.on svg { background: none; }
+  html[data-design="lists"] .db-tabbar [data-act="mode"] { border: 1px solid var(--chip-bd, #D9D5CC); background: var(--card); }
+}
+@media (min-width: 1000px) {
+  html[data-design="lists"] .db-tabbar .db-brand { margin-right: 24px; }
+  html[data-design="lists"] .db-tabbar .db-tabmode { margin-left: auto; }
+  html[data-design="lists"] .db-tabmode .db-iconbtn { border: 1px solid var(--chip-bd, #D9D5CC); background: var(--card); }
+  /* Planner, as the mockup: search and connections on the left, the journey picked on the right; each column scrolls */
+  html[data-design="lists"] .jp-site .page-body:has(> .dk-plan), html[data-design="lists"] .jp-site .page-body:has(.dk-plan) { max-width: none; padding: 0; }
+  html[data-design="lists"] .jp-site .page:has(.dk-plan) { padding-bottom: 0; }
+  html[data-design="lists"] body:has(.dk-plan) .site-foot { display: none; }
+  .dk-plan { display: grid; grid-template-columns: 440px minmax(0, 1fr); height: calc(100dvh - 60px); }
+  .dk-left, .dk-right { overflow-y: auto; overscroll-behavior: contain; min-width: 0; }
+  .dk-left { background: var(--paper); border-right: 1px solid var(--line2, var(--md-outline-variant)); padding-bottom: 24px; }
+  .dk-right { background: var(--card); position: relative; }
+  .dk-left .db-search { display: block; }
+  .dk-left .db-search-form { position: static; }
+  .dk-left .jp-dbhead { position: static; background: none; padding: 18px 20px 6px; }
+  .dk-right .narrow-only { display: grid !important; }
+  .dk-right .db-head { position: sticky; top: 0; }
+  .dk-right .jd-foot { position: sticky; bottom: 0; }
+  .dk-right .db-mapslot.full { height: calc(100dvh - 60px - 92px); }
+  .dk-left .conn.sel { outline: 2px solid var(--on-bd, #0F6B63); outline-offset: -2px; }
+  .dk-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--md-on-surface-variant); font: 500 15px/22px var(--font); }
+  .dk-emptyic svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.6; opacity: .6; }
+}
+@media (min-width: 1000px) {
+  html[data-design="lists"] .dk-left .jp-dbhead { border-bottom: 0; box-shadow: none; background: none; }
+  html[data-design="lists"] .dk-left .db-search-form .jp-form { margin: 4px 12px 0 !important; border-radius: 18px; }
+}
+/* Planner title alone on the left, its buttons on the right (the mockup) */
+html[data-design="lists"] .jp-dbhead .jp-title { flex: 1; }

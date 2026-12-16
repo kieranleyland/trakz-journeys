@@ -1165,7 +1165,7 @@ function connCard(j, i, now) {
     : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
     : late ? `<div class="lx-band">${CLOCK}<span>Delay${reason ? `: ${esc(reason)}` : `: expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`}</span></div>` : '';
   return `
-    <li class="conn cx lx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
+    <li class="conn cx lx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" data-key="${esc(tripKey(j))}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
       <div class="lx-top">
         <span class="lx-t"><b class="${l0.x ? 'struck' : ''}">${fmtWall(j.depW)}</b>${depRt}</span><span class="lx-dash">–</span><span class="lx-t"><b class="${lN.x ? 'struck' : ''}">${fmtWall(j.arrW)}${plus}</b>${arrRt}</span>
         <span class="lx-meta">${durMid(j.arrW - j.depW)} · ${n === 0 ? 'Direct' : `${n} change${n === 1 ? '' : 's'}`}</span>
@@ -1199,7 +1199,7 @@ function formHtml() {
   const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? (route.mode === 'arr' ? 'Now' : 'Leave now') : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
   const optsText = optionsText();
   const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : panel === 'when' ? 'data-whendlg' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
-  if (route.showResults && a && b && route.from !== route.to && !wide()) {
+  if (route.showResults && a && b && route.from !== route.to && (!wide() || panelMode())) {
     // Phone, with connections: a compact card (From, stopovers, To, date) and a row of option chips, as DB Navigator
     const chip = (attr, label, on, badge = '') => `<button type="button" class="cxc-chip ${on ? 'on' : ''}" ${attr} aria-pressed="${on}">${on ? CHIP_TICK : ''}${label}${badge}</button>`;
     const n = optionsCount();
@@ -2301,7 +2301,7 @@ function detailHtml(j) {
     ${live && (ts.broken || ts.risk.size) ? '<div class="lt-altwrap"><button type="button" class="lt-alt" data-act="alts">Search for alternatives</button></div>' : ''}
     <p class="fineprint">Live train times: National Rail. Times are UK time. Check connections before you travel.</p>
     <div class="jd-foot"><button type="button" class="jd-save ${saved ? 'on' : ''}" data-act="save" aria-pressed="${saved}">${saved ? 'Saved' : 'Save journey'}</button><button type="button" class="jd-share" data-act="share">Share</button></div>`;
-  if (!wide() || !track) return html;
+  if (!splitMap() || !track) return html;
   const cut = html.indexOf('<div class="db-sub');
   return `${html.slice(0, cut)}<div class="db-split"><div class="db-main">${html.slice(cut)}</div><aside class="db-side"><div class="db-mapslot" data-map="journey"></div></aside></div>`;
 }
@@ -2520,7 +2520,7 @@ function infoHtml(j, k) {
   const svc = route.svc.get(l.dep.key);
   const lv = legLive(l);
   const live = route.trust.get(l.dep.key);
-  const tab = route.infoTab === 'map' && wide() ? 'journey' : route.infoTab;
+  const tab = route.infoTab === 'map' && splitMap() ? 'journey' : route.infoTab;
   const strip = coachStrip(l);
   const head = `<header class="db-head jd-head">
       <button class="db-iconbtn" data-act="info-back" aria-label="Back to connection details">${ICON.chevL}</button>
@@ -2530,13 +2530,11 @@ function infoHtml(j, k) {
     ${tab === 'coaches' ? '<div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="false">Stops</button><button role="tab" data-tab="coaches" aria-selected="true">Coach sequence</button></div>' : strip.html}`;
   if (tab === 'coaches') return `${head}<div class="db-coachpage">${coachesHtml(l, lv)}</div>`;
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
-  const top = `<div class="db-infotop">
-      <p>${dateLong(l.dep.depW)}</p>
-      ${lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : ''}
-      ${lv.x ? '' : patternHtml(legPattern(l))}
-      ${assocHtml(svc)}
-      ${lengthHtml(l, svc)}
-    </div>`;
+  // As the mockup: no date line for a train that runs today; another day says its date
+  const topIn = [dateLong(l.dep.depW) === dateLong(wallNow()) ? '' : `<p>${dateLong(l.dep.depW)}</p>`,
+    lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : '',
+    lv.x ? '' : patternHtml(legPattern(l)), assocHtml(svc), lengthHtml(l, svc)].join('').trim();
+  const top = topIn ? `<div class="db-infotop">${topIn}</div>` : '';
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
   const sLive = route.live[liveKey(l)]?.s;
@@ -2610,7 +2608,7 @@ function infoHtml(j, k) {
       ${facilities(svc).map(([k, t]) => `<p><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</p>`).join('')}
       <p><span class="db-ic">${ICON.map}</span><a href="${TRAKZ}/#service/${encodeURIComponent(l.dep.uid)}/${l.dep.date}" target="_blank" rel="noopener">Every train on the Trakz live map ↗</a></p>
     </section>`;
-  return wide() ? `${head}<div class="db-split"><div class="db-main">${mainCol}</div><aside class="db-side"><div class="db-mapslot" data-map="train"></div></aside></div>` : head + mainCol;
+  return splitMap() ? `${head}<div class="db-split"><div class="db-main">${mainCol}</div><aside class="db-side"><div class="db-mapslot" data-map="train"></div></aside></div>` : head + mainCol;
 }
 
 /**
@@ -2630,6 +2628,11 @@ export const modeBtn = () => (!['lists', 'daylight'].includes(document.documentE
     ? `<button class="db-iconbtn" data-act="mode" data-to="light" aria-label="Switch to day mode">${SUN}</button>`
     : `<button class="db-iconbtn" data-act="mode" data-to="dark" aria-label="Switch to night mode">${MOON}</button>`);
 const wide = () => window.matchMedia('(min-width: 1000px)').matches;
+/** Desktop planner as the mockup: search and connections on the left, the journey you pick on the right. */
+const panelMode = () => wide() && document.documentElement.dataset.design === 'lists' && route.page === 'search';
+let inPanel = false;
+/** A map beside the page (desktop), unless the page is itself in the right-hand column. */
+const splitMap = () => wide() && !inPanel;
 const ll = (crs) => { const s = state.stationByCrs.get(crs); return s && s.la != null ? [s.lo, s.la] : null; };
 
 /** Stops of a train that have a place on the map, split at the rider's boarding and alighting stations. */
@@ -2663,7 +2666,7 @@ function trainSpec(j, k) {
   return {
     key: `t|${l.dep.key}|${route.svc.has(l.dep.key)}`,
     lines: [{ kind: 'other', points: p.before }, { kind: 'other', points: p.after }, { kind: 'mine', points: p.mine }],
-    stops, train: trainOf(l), card: wide() ? '' : card,
+    stops, train: trainOf(l), card: splitMap() ? '' : card,
   };
 }
 
@@ -2683,7 +2686,7 @@ function journeySpec(j) {
   return {
     key: `j|${tripKey(j)}|${rail.map((l) => route.svc.has(l.dep.key)).join('')}`,
     lines, stops, train: cur ? trainOf(cur) : null,
-    card: wide() ? '' : `<p class="tm-t"><b>${esc(name(j.legs[0].from))} → ${esc(name(j.legs.at(-1).to))}</b></p><p class="tm-s">${fmtWall(legDep(j.legs[0]))} – ${fmtWall(legArr(j.legs.at(-1)))} · ${j.legs.length - 1 ? `${j.legs.length - 1} change${j.legs.length > 2 ? 's' : ''}` : 'Direct'}</p>`,
+    card: splitMap() ? '' : `<p class="tm-t"><b>${esc(name(j.legs[0].from))} → ${esc(name(j.legs.at(-1).to))}</b></p><p class="tm-s">${fmtWall(legDep(j.legs[0]))} – ${fmtWall(legArr(j.legs.at(-1)))} · ${j.legs.length - 1 ? `${j.legs.length - 1} change${j.legs.length > 2 ? 's' : ''}` : 'Direct'}</p>`,
   };
 }
 
@@ -2734,28 +2737,8 @@ function render() {
   if (!el || route.page === 'board') return;
   syncHistory();
   const j = route.detail && (route.rows.find((x) => tripKey(x) === route.detail) || savedTrips().find((t) => t.key === route.detail));
-  if (j) {
-    const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
-    if (route.info !== null && jj.legs[route.info]?.dep) {
-      el.innerHTML = infoHtml(jj, route.info);
-      el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; render(); window.scrollTo(0, 0); };
-      el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { route.infoTab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
-      mountMaps(el, jj);
-      return;
-    }
-    if (route.jmap && !wide()) {
-      el.innerHTML = `<header class="db-head"><button class="db-iconbtn" data-act="jmap-back" aria-label="Back to connection details">${ICON.back}</button>
-        <div class="db-titles"><h2>Journey map</h2><p>${esc(name(jj.legs[0].from))} to ${esc(name(jj.legs.at(-1).to))}</p></div></header>
-        <div class="db-mapslot full" data-map="journey"></div>`;
-      el.querySelector('[data-act="jmap-back"]').onclick = () => { route.jmap = false; render(); };
-      mountMaps(el, jj);
-      return;
-    }
-    el.innerHTML = detailHtml(jj);
-    wireDetail(el, j);
-    mountMaps(el, jj);
-    return;
-  }
+  if (panelMode() && !route.optPage) { renderPanel(el, j); return; }
+  if (j) { renderJourney(el, j); return; }
   parkMap();
   if (route.page === 'home') {
     el.innerHTML = homeHtml();
@@ -2786,6 +2769,35 @@ function render() {
     wireOptions(el);
     return;
   }
+  renderSearch(el);
+}
+
+/** A journey (or one of its trains, or its map) in `el`. */
+function renderJourney(el, j) {
+    const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
+    if (route.info !== null && jj.legs[route.info]?.dep) {
+      el.innerHTML = infoHtml(jj, route.info);
+      el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; render(); window.scrollTo(0, 0); };
+      el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { route.infoTab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
+      mountMaps(el, jj);
+      return;
+    }
+    if (route.jmap && (!wide() || inPanel)) {
+      el.innerHTML = `<header class="db-head"><button class="db-iconbtn" data-act="jmap-back" aria-label="Back to connection details">${ICON.back}</button>
+        <div class="db-titles"><h2>Journey map</h2><p>${esc(name(jj.legs[0].from))} to ${esc(name(jj.legs.at(-1).to))}</p></div></header>
+        <div class="db-mapslot full" data-map="journey"></div>`;
+      el.querySelector('[data-act="jmap-back"]').onclick = () => { route.jmap = false; render(); };
+      mountMaps(el, jj);
+      return;
+    }
+    el.innerHTML = detailHtml(jj);
+    wireDetail(el, j);
+    mountMaps(el, jj);
+    return;
+}
+
+/** The planner: the form, and the connections under it once searched. */
+function renderSearch(el) {
   const ready = route.showResults && route.from && route.to && route.from !== route.to;
   // One page as DB Navigator: the Single journey form, with the connections under it once searched
   const fav = ready && favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
@@ -2805,6 +2817,27 @@ function render() {
     storage.set('trakz.favRoutes', fav ? all.filter((r) => k(r) !== k(me)) : [me, ...all].slice(0, 12));
     render();
   });
+}
+
+/** Desktop (Live lists): the planner on the left and the journey picked on the right, each scrolling on its own. */
+function renderPanel(el, j) {
+  const old = el.querySelector(':scope > .dk-plan');
+  const keep = old ? { l: old.children[0].scrollTop, r: old.children[1].scrollTop, at: old.dataset.at } : null;
+  const at = `${route.detail || ''}|${route.info ?? ''}|${route.jmap ? 'm' : ''}`;
+  el.innerHTML = '<div class="dk-plan"><div class="dk-left"></div><div class="dk-right"></div></div>';
+  const plan = el.firstElementChild;
+  plan.dataset.at = at;
+  const [L, R] = plan.children;
+  renderSearch(L);
+  if (j) {
+    inPanel = true;
+    try { renderJourney(R, j); } finally { inPanel = false; }
+    L.querySelectorAll('.conn[data-key]').forEach((c) => c.classList.toggle('sel', c.dataset.key === route.detail));
+  } else {
+    parkMap();
+    R.innerHTML = `<div class="dk-empty"><span class="dk-emptyic" aria-hidden="true">${ICON.train}</span><p>${route.rows.length ? 'Pick a journey to see it here' : 'Your journey will show here'}</p></div>`;
+  }
+  if (keep) { L.scrollTop = keep.l; if (keep.at === at) R.scrollTop = keep.r; }
 }
 
 /** Greeting at the top of the planner, by the time of day on this device. */
