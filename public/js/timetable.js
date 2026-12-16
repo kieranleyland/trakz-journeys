@@ -112,6 +112,8 @@ export async function service(uid, date) {
 }
 
 const hcIndexes = new Map(); // date -> Promise({hc: [[uid, start, end]]})
+/** Trains with this headcode on a date: [[uid, start minutes, end minutes], ...] */
+export const trainsByHeadcode = async (hc, date) => (await hcIndex(date))[hc] || [];
 const hcIndex = (date) => {
   if (!hcIndexes.has(date)) hcIndexes.set(date, getJSON(`/tt/${date}/hc.json`).catch(() => ({})));
   return hcIndexes.get(date);

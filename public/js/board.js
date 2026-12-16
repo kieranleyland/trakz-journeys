@@ -6,7 +6,7 @@ import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOf
 import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
-import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
+import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
@@ -756,13 +756,63 @@ async function loadVia() {
   }));
 }
 
+// ---- Finding a train by headcode (2P71) or unit number (450012) in the station field ----
+const HC_RE = /^\d[A-Z]\d{2}$/i;
+const UNIT_RE = /^\d{5,6}$/;
+/** A suggestion for one train: opens it from where it starts. */
+async function trainItem(uid, date, label) {
+  const s = await service(uid, date).catch(() => null);
+  const calls = (s?.calls || []).filter((c) => !c.isPass);
+  const o = calls[0];
+  const d = calls.at(-1);
+  if (!o?.crs) return null;
+  const key = `${uid}@${date}`;
+  const day = date === wallDate(wallNow()) ? '' : ` · ${new Date(dateWallMs(date)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}`;
+  return {
+    train: true,
+    n: `${label}${s.hc && !label.includes(s.hc) ? ` · ${s.hc}` : ''} ${fmtWall(o.depW)} ${o.name} to ${d?.name || ''}`.replace(/\s+/g, ' ').trim(),
+    sub: `${operatorName(s.atoc) || s.atoc || ''}${day}`,
+    go: () => { location.hash = `#board/${crsHash(o.crs)}/dep/${encodeURIComponent(key)}`; },
+  };
+}
+async function findTrains(q) {
+  const now = wallNow();
+  const today = wallDate(now);
+  if (HC_RE.test(q)) {
+    const hc = q.toUpperCase();
+    const yday = wallDate(now - 86_400_000);
+    // Running now first, then the next to start, then the ones that have finished (latest first)
+    const cands = [];
+    for (const date of [yday, today]) {
+      const base = dateWallMs(date);
+      for (const [uid, start, end] of await trainsByHeadcode(hc, date)) {
+        const s = base + start * 60_000;
+        const e = base + end * 60_000;
+        if (date === yday && e < now) continue;
+        cands.push({ uid, date, rank: s <= now + 30 * 60_000 && e >= now - 10 * 60_000 ? 0 : s > now ? 1 : 2, s });
+      }
+    }
+    cands.sort((p, q2) => p.rank - q2.rank || (p.rank === 2 ? q2.s - p.s : p.s - q2.s));
+    return (await Promise.all(cands.slice(0, 6).map((c) => trainItem(c.uid, c.date, hc)))).filter(Boolean);
+  }
+  // A unit: the train it was last allocated to (the train consist feed)
+  try {
+    const r = await fetch(`/api/consist?keys=${encodeURIComponent(`unit:${q}`)}`);
+    const rec = r.ok ? (await r.json())[`unit:${q}`] : null;
+    const [uid, date] = String(rec?.key || '').split('@');
+    if (!uid || !date) return [];
+    const it = await trainItem(uid, date, `Unit ${q}`);
+    return it ? [it] : [];
+  } catch { return []; }
+}
+
 function wire(el) {
   const inp = el.querySelector('input[data-end="board"]');
   suggest(inp, (code) => {
     if (!code || !state.stationByCrs.has(code)) return;
     storage.set('trakz.boardCrs', code);
     location.hash = `#board/${crsHash(code)}`;
-  });
+  }, { trains: { test: (q) => HC_RE.test(q) || UNIT_RE.test(q), find: findTrains } });
 
   const liveSw = el.querySelector('[data-act="live"]'); // in the Date/Time panel, when open
   if (liveSw) liveSw.onchange = (e) => {

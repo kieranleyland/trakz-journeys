@@ -2351,3 +2351,4 @@ html[data-design="lists"] .wd-step { font-size: 24px; }
 html[data-design="lists"] .wp-quick button, html[data-design="lists"] .wd-now { font: 600 14px/20px var(--font); }
 html[data-design="lists"] .wd-accept { font: 700 15px/20px var(--font); }
 html[data-design="lists"] .wp-live span:first-child { font: 600 15px/20px var(--font); }
+.jp-sugg .sg-train .sg-n small { display: block; }

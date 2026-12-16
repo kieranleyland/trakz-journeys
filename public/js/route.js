@@ -2855,8 +2855,9 @@ function render() {
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
     const r = favRoutes()[Number(b.dataset.fav)];
     if (!r) return;
-    Object.assign(route, { from: r.from, to: r.to, via: r.via || null, showVia: !!r.via, showResults: true });
-    fresh();
+    Object.assign(route, { from: r.from, to: r.to, via: r.via || null, showVia: !!r.via, showResults: true, earlier: 0, later: 0 });
+    location.hash = '#route';
+    search(true);
   }));
   el.querySelectorAll('[data-trip]').forEach((b) => (b.onclick = () => {
       const t = savedTrips()[Number(b.dataset.trip)];
@@ -2966,7 +2967,7 @@ function suggBox() {
 }
 
 /** A field that suggests rail stations at once, and metro, tram and bus stops after a short pause. */
-export function suggest(inp, pick, { railOnly = false } = {}) {
+export function suggest(inp, pick, { railOnly = false, trains = null } = {}) {
   const box = suggBox();
   let items = [];
   let active = -1;
@@ -2981,11 +2982,12 @@ export function suggest(inp, pick, { railOnly = false } = {}) {
   const close = () => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; };
   const draw = (loading) => {
     if (!items.length && !loading) { close(); return; }
-    box.innerHTML = items.map((x, i) => `<li role="option" id="jp-sugg-${i}" data-i="${i}" class="${i === active ? 'on' : ''}" aria-selected="${i === active}">
+    box.innerHTML = items.map((x, i) => (x.train ? `<li role="option" id="jp-sugg-${i}" data-i="${i}" class="sg-train ${i === active ? 'on' : ''}" aria-selected="${i === active}">
+        <span class="sg-ic">${ICON.train}</span><span class="sg-n"><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></span></li>` : `<li role="option" id="jp-sugg-${i}" data-i="${i}" class="${i === active ? 'on' : ''}" aria-selected="${i === active}">
         <span class="sg-ic">${x.stop ? (STOP_MODE(x.modes) === 'Bus' || STOP_MODE(x.modes) === 'Coach' ? ICON.bus : ICON.tram) : ICON.train}</span>
         <span class="sg-n"><b>${esc(x.n)}</b>${x.stop ? `<small>${esc([STOP_MODE(x.modes), x.area].filter(Boolean).join(' · '))}</small>` : ''}</span>
         ${x.stop ? '' : `<span class="sg-c">${esc(x.c)}</span>`}
-      </li>`).join('') + (loading ? '<li class="sg-more" aria-hidden="true">Looking for metro, tram and bus stops…</li>' : '');
+      </li>`)).join('') + (loading ? '<li class="sg-more" aria-hidden="true">Looking for metro, tram and bus stops…</li>' : '');
     place();
     box.hidden = false;
     inp.setAttribute('aria-expanded', 'true');
@@ -2999,6 +3001,7 @@ export function suggest(inp, pick, { railOnly = false } = {}) {
     if (!x) return;
     typed = false;
     close();
+    if (x.train) { inp.value = inp.defaultValue || ''; inp.blur(); x.go(); return; }
     const code = x.stop ? stopCode(x) : x.c;
     if (x.stop) ensurePlace(code);
     inp.value = x.stop ? state.stationByCrs.get(code).n : x.n;
@@ -3010,6 +3013,19 @@ export function suggest(inp, pick, { railOnly = false } = {}) {
     clearTimeout(timer);
     items = matchStations(q, 6);
     active = items.length ? 0 : -1;
+    // A headcode or unit number: the trains it finds, first
+    if (trains && trains.test(q)) {
+      draw(true);
+      trains.find(q).then((found) => {
+        if (inp.value.trim() !== q || document.activeElement !== inp) return;
+        items = [...found, ...items];
+        active = items.length ? 0 : -1;
+        if (!items.length) box.innerHTML = '';
+        draw(false);
+        if (!found.length) { box.innerHTML = `<li class="sg-more">No train found for ${esc(q.toUpperCase())} today</li>`; box.hidden = false; }
+      });
+      return;
+    }
     if (q.length < 3 || railOnly) { draw(false); return; }
     draw(true);
     timer = setTimeout(async () => {
