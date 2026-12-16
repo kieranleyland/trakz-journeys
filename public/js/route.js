@@ -1985,7 +1985,7 @@ function partLinks(svc, crs, l) {
     const text = k === 'D' ? `Part to ${esc(end)}: train${hc}` : k === 'd' ? `Part of the train from ${esc(end)} until here${hc ? `:${hc}` : ''}`
       : k === 'J' ? `Joined here by the part from ${esc(end)}${hc ? `:${hc}` : ''}` : `Joins the train to ${esc(end)} here${hc ? `:${hc}` : ''}`;
     const mode = k === 'J' ? 'arr' : 'dep';
-    return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(`${o}@${date}`)}">${ICON.train}<span>${text}</span><b aria-hidden="true">›</b></a>`;
+    return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(`${o}@${date}`)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
   }).join('');
 }
 /** Notes for a train that divides or joins (train view). */

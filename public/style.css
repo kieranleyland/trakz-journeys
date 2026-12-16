@@ -1853,7 +1853,6 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 /* Two destinations (a train that divides): one per line, the second under the first */
 .bd-ends { display: inline-flex; flex-direction: column; vertical-align: top; }
 /* Link to the other part of a train that divides or joins, at that station */
-a.db-partlink { display: flex; align-items: center; gap: 8px; color: var(--md-primary); text-decoration: none; font-weight: 600; }
-a.db-partlink svg { width: 18px; height: 18px; flex: none; }
+a.db-partlink { color: var(--md-on-surface); text-decoration: none; font-weight: 600; }
 a.db-partlink b { margin-left: auto; font-size: 20px; }
 a.db-partlink:hover span { text-decoration: underline; }
