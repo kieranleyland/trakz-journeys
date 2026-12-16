@@ -2352,3 +2352,11 @@ html[data-design="lists"] .wp-quick button, html[data-design="lists"] .wd-now { 
 html[data-design="lists"] .wd-accept { font: 700 15px/20px var(--font); }
 html[data-design="lists"] .wp-live span:first-child { font: 600 15px/20px var(--font); }
 .jp-sugg .sg-train .sg-n small { display: block; }
+
+/* Train page stops: times stacked tight beside the name, and the same gap above and below a note box */
+html[data-design="lists"] .db-calls li { padding: 6px 0 0; row-gap: 0; }
+html[data-design="lists"] .db-calls li > .db-times { grid-row: 1 / span 4; min-height: 0; }
+html[data-design="lists"] .db-calls li > .db-times > div { line-height: 20px; }
+html[data-design="lists"] .db-calls li > .db-dot, html[data-design="lists"] .db-calls li > .db-cname, html[data-design="lists"] .db-calls li > .db-cpl { grid-row: 1; }
+html[data-design="lists"] .db-calls li > .db-stopnote { margin: 10px 0 4px; }
+html[data-design="lists"] .db-calls li > .db-stopnote + .db-stopnote { margin-top: 0; }
