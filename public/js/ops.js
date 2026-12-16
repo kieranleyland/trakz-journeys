@@ -1,6 +1,7 @@
 // Other operators' own data (Rail Data Marketplace), as tables built by Trakz:
 //   /data/tp-loads.json  TransPennine Express passenger counts: average people on board leaving each stop, by day
 //   /data/se-loads.json  Southeastern passenger counts (same layout as Greater Anglia's)
+//   /data/tp-plan.json   TransPennine Express planned formation and capacity, by where and when the train starts
 //   /data/wmt-plan.json  West Midlands Trains / London Northwestern planned formation and capacity at each stop
 // Matched only on the exact headcode, station and departure time: nothing is inferred.
 
@@ -17,9 +18,28 @@ export function loadOps(atoc) {
   const k = { TP: 'tp', LM: 'wmt', SE: 'se' }[atoc];
   if (!k) return Promise.resolve();
   tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json' }[k]).then((d) => { opsData[k] = d; });
-  return tables[k];
+  if (k === 'tp') tables.tpPlan ??= get('/data/tp-plan.json').then((d) => { opsData.tpPlan = d; });
+  return k === 'tp' ? Promise.all([tables.tp, tables.tpPlan]) : tables[k];
 }
-export const opsData = { tp: null, wmt: null, se: null };
+export const opsData = { tp: null, tpPlan: null, wmt: null, se: null };
+
+/**
+ * TransPennine Express planned formation for the train that starts at `crs` at "HH:MM" on `date` (YYYY-MM-DD):
+ * { units: [[class, coaches], ...], cars, first, std, standing, total, file }, or null.
+ * Only the exact headcode, start, day of the week and timetable dates: nothing is inferred.
+ */
+export function tpPlan(hc, crs, time, date) {
+  const d = opsData.tpPlan;
+  const rows = d?.l?.[`${hc}|${crs}|${time}`];
+  if (!rows || !/^\d{4}-\d\d-\d\d$/.test(date || '')) return null;
+  const bit = 1 << ((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7);
+  const hits = rows.filter(([bits, from, to]) => bits & bit && (!from || date >= from) && (!to || date <= to));
+  if (hits.length !== 1) return null;
+  const f = d.f[hits[0][3]];
+  if (!f) return null;
+  const [cls, veh, first, std, standing, total] = f;
+  return { units: cls.map((c, i) => [c, veh[i]]), cars: veh.reduce((a, v) => a + v, 0), first, std, standing, total, file: d.file };
+}
 
 /** TransPennine Express: { people, fleet, few, day } leaving `crs` at wall time `depW`, or null. */
 export function tpLoad(hc, crs, depW) {

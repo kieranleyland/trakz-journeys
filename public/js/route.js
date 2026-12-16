@@ -14,7 +14,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
-import { loadOps, wmtPlan, loadUsual, usualLoad } from './ops.js';
+import { loadOps, wmtPlan, tpPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -2364,6 +2364,22 @@ function coachStrip(l) {
     </button>` };
 }
 
+/** TransPennine Express's plan for a leg's train, looked up by where and when the whole train starts. */
+function tpPlanFor(l) {
+  const svc = route.svc.get(l.dep.key);
+  const o = svc?.calls?.find((c) => !c.isPass && c.depW !== null);
+  const date = svc?.date || String(l.dep.key || '').split('@')[1];
+  return o ? tpPlan(l.dep.hc, o.crs, new Date(o.depW).toISOString().slice(11, 16), date) : null;
+}
+/** Seats and standing room from TransPennine Express's planned formation. */
+function tpCapacityHtml(p, units) {
+  const shape = p.units.map(([c, n]) => `${n}-coach class ${fleetClass(c) || c}`).join(' + ');
+  return `<section class="db-capacity">
+      <h3>Capacity <small class="db-small">· planned by TransPennine Express</small></h3>
+      <p class="db-small">${units ? `${esc(shape)} · ` : ''}${p.first + p.std} seats (${p.first} first class, ${p.std} standard) · room for ${p.standing} standing · ${p.total} in total</p>
+    </section>`;
+}
+
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
 function coachesHtml(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
@@ -2380,6 +2396,12 @@ function coachesHtml(l, lv) {
   const gaCars = ga ? ga.units.reduce((a, [, cars]) => a + cars.length, 0) : 0;
   const usePlan = ga && !units.length && (!(fm.length || sv?.n) || (fm.length || sv?.n) === gaCars);
   if (usePlan) for (const [fleet, cars] of ga.units) units.push(['', fleet, cars.length, cars.reduce((a, c) => a + c[4], 0)]);
+  // TransPennine Express's planned formation (by where and when the train starts): the live allocation wins
+  const tpp = l.dep.atoc === 'TP' ? tpPlanFor(l) : null;
+  const liveTp = units.reduce((a, u) => a + (u[2] || 0), 0) || fm.length || sv?.n || 0;
+  const tpOk = tpp && (!liveTp || liveTp === tpp.cars);
+  const useTp = tpOk && !units.length;
+  if (useTp) for (const [fleet, cars] of tpp.units) units.push(['', fleet, cars]);
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
   // West Midlands Trains' planned formation (their timetable plan): the live coach count wins where there is one
   const wmt = l.dep.atoc === 'LM' ? wmtPlan(l.dep.hc, l.from, l.dep.depW) : null;
@@ -2393,9 +2415,9 @@ function coachesHtml(l, lv) {
   if (!n) return `${top}${notes}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
   const coaches = fm.length ? fm : planCars && planCars.length === n
     ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : 'None'])
-    : Array.from({ length: n }, (_, i) => [String(i + 1), 'S', null, null]);
+    : Array.from({ length: n }, (_, i) => [String(i + 1), useTp ? '?' : 'S', null, null]);
   const clsName = (c) => (c === 'F' ? 'First class' : c === 'M' ? 'First and Standard' : 'Standard class');
-  const clsShort = (c) => (c === 'F' ? '1st' : c === 'M' ? '1st/Std' : 'Std');
+  const clsShort = (c) => (c === 'F' ? '1st' : c === 'M' ? '1st/Std' : c === '?' ? '' : 'Std');
   const loadText = (v) => (v === null || v === undefined ? '' : v >= 80 ? 'Very busy' : v >= 50 ? 'Busy' : v >= 25 ? 'Some seats taken' : 'Quiet');
   const loadCls = (v) => (v >= 80 ? 'late' : v >= 50 ? 'warn' : 'ok');
   // Wheelchair spaces sit by the accessible toilet (Darwin, per coach); bikes and wheelchairs from the
@@ -2458,7 +2480,7 @@ function coachesHtml(l, lv) {
   const divideNote = dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>Divides at <b>${esc(name(dv[2]))}</b>: ${partFor ? `the coaches marked with each destination go there.` : `which coaches go to ${esc(wholeEnd)} and which to ${esc(dv[3])} isn't published for this train yet. Check the signs on the train.`}</span></p>` : '';
   const strip = groups.map((g) => `<div class="db-unit">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
-      ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : usePlan && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
+      ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
     </div>`).join('');
   // Per unit: what this type of train has on board (typical for the class)
   const unitInfo = groups.filter((g) => g.no).map((g) => {
@@ -2480,7 +2502,8 @@ function coachesHtml(l, lv) {
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).join('') : '';
-  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${unitInfo}${list}`;
+  const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : '';
+  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${unitInfo}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
