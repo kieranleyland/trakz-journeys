@@ -1,31 +1,51 @@
 // In-site map of a train's route: the line it runs along (following the track where Trakz has it),
-// its stops, and where the train is now. MapLibre GL with OpenFreeMap tiles (free, no key).
+// its stops, and where the train is now. Mapbox (Trakz's token), or MapLibre GL with OpenFreeMap tiles when there's no token.
 // One map element is kept for the whole visit and moved into each page that shows a map, so
 // re-drawing the page every few seconds doesn't rebuild the map.
 import { route as railRoute } from './rail.js';
 import { esc } from './util.js';
 
-const LIB = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl';
-const STYLES = {
+// Mapbox, as Trakz uses, with Trakz's public token (from /data/map.json); MapLibre with OpenFreeMap when there is none
+const LIBS = {
+  mapbox: { url: 'https://unpkg.com/mapbox-gl@3.33.0/dist/mapbox-gl', global: 'mapboxgl' },
+  maplibre: { url: 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl', global: 'maplibregl' },
+};
+let STYLES = {
   light: 'https://tiles.openfreemap.org/styles/liberty',
   dark: 'https://tiles.openfreemap.org/styles/dark',
   fallback: 'https://tiles.openfreemap.org/styles/positron',
 };
+const MB_STYLES = { light: 'mapbox://styles/mapbox/streets-v12', dark: 'mapbox://styles/mapbox/dark-v11', fallback: 'mapbox://styles/mapbox/light-v11' };
 const GB = [[-8.2, 49.8], [1.9, 58.8]];
+let MB = false; // the map is Mapbox (else MapLibre)
 
 let lib = null;
 function loadLib() {
-  lib ??= new Promise((resolve, reject) => {
-    const css = document.createElement('link');
-    css.rel = 'stylesheet';
-    css.href = `${LIB}.css`;
-    document.head.append(css);
-    const s = document.createElement('script');
-    s.src = `${LIB}.js`;
-    s.onload = () => (window.maplibregl ? resolve(window.maplibregl) : reject(new Error('no maplibre')));
-    s.onerror = () => { lib = null; reject(new Error('map library did not load')); };
-    document.head.append(s);
-  });
+  lib ??= (async () => {
+    const token = await fetch('/data/map.json').then((r) => (r.ok ? r.json() : {})).then((c) => c.mapboxToken || '').catch(() => '');
+    const pick = (name) => new Promise((resolve, reject) => {
+      const { url, global } = LIBS[name];
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = `${url}.css`;
+      document.head.append(css);
+      const s = document.createElement('script');
+      s.src = `${url}.js`;
+      s.onload = () => (window[global] ? resolve(window[global]) : reject(new Error(`no ${name}`)));
+      s.onerror = () => reject(new Error('map library did not load'));
+      document.head.append(s);
+    });
+    if (token) {
+      try {
+        const gl = await pick('mapbox');
+        gl.accessToken = token;
+        MB = true;
+        STYLES = MB_STYLES;
+        return gl;
+      } catch { /* MapLibre below */ }
+    }
+    return pick('maplibre');
+  })().catch((e) => { lib = null; throw e; });
   return lib;
 }
 
@@ -90,10 +110,11 @@ async function ensureMap() {
     container: wrap.querySelector('.tm-map'),
     style: STYLES[want],
     bounds: GB,
-    attributionControl: { compact: true, customAttribution: 'Route: <a href="https://trakz.pages.dev/" target="_blank" rel="noopener">Trakz</a>, track © OpenStreetMap' },
+    attributionControl: false,
     dragRotate: false,
     pitchWithRotate: false,
   });
+  map.addControl(new gl.AttributionControl({ compact: true, customAttribution: 'Route: <a href="https://trakz.pages.dev/" target="_blank" rel="noopener">Trakz</a>, track © OpenStreetMap' }));
   map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
   map.touchZoomRotate.disableRotation();
   let fellBack = false;
@@ -106,8 +127,8 @@ async function ensureMap() {
   });
   ready = new Promise((res) => map.once('load', () => {
     // Credits start folded (the i button opens them) so they don't cover the train card
-    const at = wrap.querySelector('.maplibregl-ctrl-attrib');
-    at?.classList.remove('maplibregl-compact-show');
+    const at = wrap.querySelector('.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib');
+    at?.classList.remove('maplibregl-compact-show', 'mapboxgl-compact-show');
     at?.removeAttribute('open');
     res();
   }));

@@ -2683,18 +2683,25 @@ const trainOf = (l) => ({ uid: l.dep.uid, date: l.dep.date, hc: l.dep.hc, near: 
 function trainSpec(j, k) {
   const l = j.legs[k];
   const p = trainPoints(l);
+  const lv = legLive(l);
+  // Labels as the journey map: where you get on and off (times, the live time when it differs, platform), where the train starts and ends
+  const when = (w, late, known) => (known && late >= 1 ? `${fmtWall(w)}, now ${fmtWall(w + late * 60_000)}` : fmtWall(w));
+  const onRow = () => (lv.x ? ['Get on · cancelled'] : [`Get on · leave ${when(l.dep.depW, lv.dep, lv.known)}${lv.plat || l.dep.plat ? ` · Pl. ${lv.plat || l.dep.plat}` : ''}`]);
+  const offRow = () => [`Get off · arrive ${when(l.arr.arrW, lv.arr, lv.arr !== null && lv.arr !== undefined)}${l.arr.plat ? ` · Pl. ${l.arr.plat}` : ''}`];
   const stops = p.calls.filter((c) => !c.isPass).map((c, i, all) => {
     const mine = c.crs === l.from || c.crs === l.to;
     const end = i === 0 || i === all.length - 1;
+    const rows = c.crs === l.from ? onRow() : c.crs === l.to ? offRow()
+      : i === 0 ? [`Train starts · ${c.depW != null ? fmtWall(c.depW) : ''}${c.plat ? ` · Pl. ${c.plat}` : ''}`]
+      : i === all.length - 1 ? [`Train ends · ${c.arrW != null ? fmtWall(c.arrW) : ''}${c.plat ? ` · Pl. ${c.plat}` : ''}`] : [];
     const t = c.crs === l.to ? c.arrW : c.depW ?? c.arrW;
-    return { name: c.name, ll: ll(c.crs), role: mine ? 'mine' : end ? 'end' : 'stop', label: mine || end, sub: t != null ? fmtWall(t) : '' };
+    return { name: c.name, ll: ll(c.crs), role: mine ? 'mine' : end ? 'end' : 'stop', label: mine || end, sub: rows.length ? '' : t != null ? fmtWall(t) : '', rows };
   });
-  if (!stops.length) for (const c of [l.from, l.to]) if (ll(c)) stops.push({ name: name(c), ll: ll(c), role: 'mine', label: true, sub: '' });
-  const lv = legLive(l);
+  if (!stops.length) for (const c of [l.from, l.to]) if (ll(c)) stops.push({ name: name(c), ll: ll(c), role: 'mine', label: true, sub: '', rows: c === l.from ? onRow() : offRow() });
   const card = `<p class="tm-t"><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to ${esc(l.dep.dest)}</p>
     <p class="tm-s">${esc(name(l.from))} ${fmtWall(l.dep.depW)}${lv.dep ? ` <em class="late">+${lv.dep}</em>` : ''} → ${esc(name(l.to))} ${fmtWall(l.arr.arrW)}${lv.arr ? ` <em class="late">+${lv.arr}</em>` : ''}</p>`;
   return {
-    key: `t|${l.dep.key}|${route.svc.has(l.dep.key)}`,
+    key: `t|${l.dep.key}|${route.svc.has(l.dep.key)}|${stops.map((x) => (x.rows || []).join(';')).join('|')}`,
     lines: [{ kind: 'other', points: p.before }, { kind: 'other', points: p.after }, { kind: 'mine', points: p.mine }],
     stops, train: trainOf(l), card: splitMap() ? '' : card,
   };

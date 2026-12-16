@@ -1100,7 +1100,7 @@ html[data-design="daylight"][data-theme="dark"] body.jp-site {
 .db-head + .db-mapslot.full { height: calc(100dvh - 64px - 72px - env(safe-area-inset-bottom)); }
 .tm { position: absolute; inset: 0; }
 .tm .tm-map { position: absolute !important; inset: 0; width: 100%; height: 100%; }
-.tm .maplibregl-ctrl-attrib { font: 500 11px/16px var(--font); }
+.tm .maplibregl-ctrl-attrib, .tm .mapboxgl-ctrl-attrib { font: 500 11px/16px var(--font); }
 .tm-card { position: absolute; left: 12px; right: 12px; bottom: 40px; z-index: 2; padding: 12px 14px; border-radius: var(--radius); background: var(--card); color: var(--md-on-surface); box-shadow: 0 4px 18px rgba(0,0,0,.18); font-family: var(--font); }
 .tm-card p { margin: 0; }
 .tm-t { font: 600 15px/20px var(--font); }
