@@ -129,8 +129,8 @@ function addLayers() {
 function stopEl(s) {
   const el = document.createElement('div');
   el.className = `tm-stop ${s.role}`;
-  el.innerHTML = `<i></i>${s.label ? `<span>${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</span>` : ''}`;
-  el.title = s.sub ? `${s.name} ${s.sub}` : s.name;
+  el.innerHTML = `<i></i>${s.label ? `<span class="${s.rows?.length ? 'rows' : ''}">${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}${(s.rows || []).map((r) => `<em>${esc(r)}</em>`).join('')}</span>` : ''}`;
+  el.title = [s.name, s.sub, ...(s.rows || [])].filter(Boolean).join('\n');
   return el;
 }
 

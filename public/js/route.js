@@ -2707,14 +2707,26 @@ function journeySpec(j) {
   j.legs.forEach((l, k) => {
     if (l.dep) lines.push({ kind: 'mine', points: trainPoints(l).mine });
     else if (ll(l.from) && ll(l.to)) lines.push({ kind: 'link', points: [ll(l.from), ll(l.to)] });
-    const add = (crs, role, t) => { if (ll(crs) && !stops.some((s) => s.name === name(crs))) stops.push({ name: name(crs), ll: ll(crs), role, label: true, sub: t != null ? fmtWall(t) : '' }); };
-    add(l.from, k === 0 ? 'mine' : 'change', legDep(l));
-    if (k === j.legs.length - 1) add(l.to, 'mine', legArr(l));
+  });
+  // Labels with what you need at each station: times (and the live time when it differs), platform, which train, the change
+  const lives = j.legs.map((l) => (l.dep ? legLive(l) : null));
+  const when = (w, late, known) => (known && late >= 1 ? `${fmtWall(w)}, now ${fmtWall(w + late * 60_000)}` : fmtWall(w));
+  const what = (l) => (l.dep ? `${svcName(l.dep)} to ${l.dep.dest}` : (() => { try { const r = linkSegs(l).segs.filter((x) => !x.walk); return r.length ? r.map((x) => `${x.label}${x.lineId ? ' line' : ''}`).join(', ') : 'Walk'; } catch { return ''; } })());
+  const depRow = (k) => { const l = j.legs[k]; const lv = lives[k]; if (!l.dep) return `Leave ${fmtWall(l.depW)} · ${what(l)}`; if (lv.x) return `${what(l)}: cancelled`; return `Leave ${when(l.dep.depW, lv.dep, lv.known)}${lv.plat ? ` · Pl. ${lv.plat}` : ''} · ${what(l)}`; };
+  const arrRow = (k) => { const l = j.legs[k]; const lv = lives[k]; if (!l.dep) return `Arrive ${fmtWall(l.arrW)}`; return `Arrive ${when(l.arr.arrW, lv.arr, lv.arr !== null && lv.arr !== undefined)}${l.arr.plat ? ` · Pl. ${l.arr.plat}` : ''}`; };
+  const add = (crs, role, rows) => { if (ll(crs) && !stops.some((s) => s.name === name(crs))) stops.push({ name: name(crs), ll: ll(crs), role, label: true, sub: '', rows }); };
+  j.legs.forEach((l, k) => {
+    if (k === 0) add(l.from, 'mine', [depRow(0)]);
+    else {
+      const wait = Math.round(((l.dep ? l.dep.depW : l.depW) - (j.legs[k - 1].dep ? j.legs[k - 1].arr.arrW : j.legs[k - 1].arrW)) / 60_000);
+      add(l.from, 'change', [arrRow(k - 1), `Change · ${wait} min`, depRow(k)]);
+    }
+    if (k === j.legs.length - 1) add(l.to, 'mine', [arrRow(k)]);
   });
   const rail = j.legs.filter((l) => l.dep?.uid);
   const cur = rail.find((l) => now < legArr(l)) || rail.at(-1);
   return {
-    key: `j|${tripKey(j)}|${rail.map((l) => route.svc.has(l.dep.key)).join('')}`,
+    key: `j|${tripKey(j)}|${rail.map((l) => route.svc.has(l.dep.key)).join('')}|${stops.map((x) => (x.rows || []).join(';')).join('|')}`,
     lines, stops, train: cur ? trainOf(cur) : null,
     card: splitMap() ? '' : `<p class="tm-t"><b>${esc(name(j.legs[0].from))} → ${esc(name(j.legs.at(-1).to))}</b></p><p class="tm-s">${fmtWall(legDep(j.legs[0]))} – ${fmtWall(legArr(j.legs.at(-1)))} · ${j.legs.length - 1 ? `${j.legs.length - 1} change${j.legs.length > 2 ? 's' : ''}` : 'Direct'}</p>`,
   };
