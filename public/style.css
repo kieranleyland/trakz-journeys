@@ -2325,3 +2325,29 @@ html[data-theme="dark"] .lx-band.bad, html[data-theme="dark"] .bd-band.bad { bac
 .jd-band .bd-beta { margin-left: 4px; }
 html[data-theme="dark"] .jd-band.info { background: #2A2E32; color: #DADDE1; }
 html[data-theme="dark"] .jd-band.warn { background: #3D2E12; color: #F5D9A0; }
+
+/* Filter on phones: a page like Date / time */
+.bf-page .bf-body { background: var(--card); padding: 8px 16px 20px; border-top: 1px solid var(--md-outline-variant); border-bottom: 1px solid var(--md-outline-variant); }
+.bf-page .bd-flabel { margin: 14px 0 6px; }
+.bf-page .bd-fstation { display: flex; }
+.bf-reset { margin-top: 18px; border: 0; background: none; padding: 8px 0; color: var(--on-bd, var(--md-primary)); font: 600 15px/20px var(--font); cursor: pointer; }
+body:has(.bf-page) .jp-sugg { z-index: 95; }
+
+/* Date / time (page on phones, dialog on wide screens) and Filter: the same type sizes as the rest of the UI */
+html[data-design="lists"] .wp-head h2, html[data-design="lists"] .wd-head h2 { font: 700 20px/26px var(--font-head, var(--font)); }
+html[data-design="lists"] .wp-sel p { font: 600 13px/18px var(--font); color: var(--sub2, var(--md-on-surface-variant)); margin-bottom: 6px; }
+html[data-design="lists"] .wp-big { min-height: 40px; }
+html[data-design="lists"] .wp-big b { font: 700 18px/24px var(--font); color: var(--md-on-surface); }
+html[data-design="lists"] .wp-big input { font: 500 16px/22px var(--font); }
+html[data-design="lists"] .wp-mname, html[data-design="lists"] .wd-month b { font: 700 15px/20px var(--font); }
+html[data-design="lists"] .wd-month button { font: 500 14px/20px var(--font); }
+html[data-design="lists"] .wp-dow, html[data-design="lists"] .wd-dow { font-size: 12px; font-weight: 600; color: var(--sub2, var(--md-on-surface-variant)); }
+html[data-design="lists"] .wp-day, html[data-design="lists"] .wd-day { font-size: 15px; }
+html[data-design="lists"] .wp-mlist button { font-size: 14px; }
+html[data-design="lists"] .wp-tabs button, html[data-design="lists"] .wd-seg button { font: 700 14px/20px var(--font); }
+html[data-design="lists"] .wp-time { font: 700 18px/24px var(--font); }
+html[data-design="lists"] .wd-time input { font: 700 22px/1 var(--font); }
+html[data-design="lists"] .wd-step { font-size: 24px; }
+html[data-design="lists"] .wp-quick button, html[data-design="lists"] .wd-now { font: 600 14px/20px var(--font); }
+html[data-design="lists"] .wd-accept { font: 700 15px/20px var(--font); }
+html[data-design="lists"] .wp-live span:first-child { font: 600 15px/20px var(--font); }

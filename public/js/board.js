@@ -599,16 +599,30 @@ function filterText() {
 }
 
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-/** Filter, over the page like Date/Time: trains calling at a station before or after this one. */
+/**
+ * Filter: trains calling at a station before or after this one. Like Date/Time: on phones a page of its own
+ * (back leaves without changes, the tick applies them), on wide screens a dialog over the page.
+ */
+const BF_BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>';
+const BF_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let filterPageClose = null;
+window.addEventListener('popstate', (e) => { if (filterPageClose) { e.stopImmediatePropagation(); filterPageClose(); } });
 function openFilter() {
   document.querySelector('.wd-back')?.remove();
+  if (filterPageClose) return;
+  const asPage = !whenDialog();
   const f = { before: b.filter.before, after: b.filter.after, dep: ROWS.dep, arr: ROWS.arr };
   const back = document.createElement('div');
-  back.className = 'wd-back';
+  back.className = asPage ? 'wp bf-page' : 'wd-back';
+  if (asPage) { back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-labelledby', 'bf-title'); }
   document.body.append(back);
-  const done = async (apply) => {
+  const scrollY = window.scrollY;
+  if (asPage) document.documentElement.classList.add('wp-open');
+  const finish = async (apply) => {
     back.remove();
+    document.getElementById('jp-sugg')?.setAttribute('hidden', '');
     document.removeEventListener('keydown', key);
+    if (asPage) { document.documentElement.classList.remove('wp-open'); window.scrollTo(0, scrollY); }
     if (apply && (f.dep !== ROWS.dep || f.arr !== ROWS.arr)) {
       ROWS.dep = f.dep; ROWS.arr = f.arr;
       storage.set('trakz.boardRows', { dep: ROWS.dep, arr: ROWS.arr });
@@ -621,25 +635,38 @@ function openFilter() {
     await loadVia();
     render();
   };
-  const key = (e) => { if (e.key === 'Escape') done(true); };
+  // The page has its own history entry, so the phone's back button closes it without changes
+  let result = false;
+  if (asPage) {
+    history.pushState(history.state, '', location.href);
+    filterPageClose = () => { filterPageClose = null; finish(result); };
+  }
+  const done = (apply) => { if (asPage) { result = apply; history.back(); } else finish(apply); };
+  const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(!asPage); } };
   document.addEventListener('keydown', key);
+  const fields = () => ['before', 'after'].map((dir) => `<p class="bd-flabel">Calling ${dir}</p>
+      <label class="bd-field bd-fstation"><input data-end="filter-${dir}" data-dir="${dir}" value="${esc(state.stationByCrs.get(f[dir])?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Calling ${dir}: station">${f[dir] ? `<button type="button" class="bd-x" data-bfclear="${dir}" aria-label="Clear station">${X}</button>` : ''}</label>`).join('');
   const draw = () => {
-    back.innerHTML = `<div class="wd bd-fdlg" role="dialog" aria-modal="true" aria-labelledby="bf-title">
+    back.innerHTML = asPage
+      ? `<header class="wp-head">
+          <button type="button" class="wp-icon" data-bf="back" aria-label="Back without changes">${BF_BACK}</button>
+          <h2 id="bf-title">Filter</h2>
+          <button type="button" class="wp-icon wp-ok" data-bf="accept" aria-label="Apply">${BF_TICK}</button>
+        </header>
+        <div class="bf-body">${fields()}${f.before || f.after ? '<button type="button" class="bf-reset" data-bf="reset">Clear filter</button>' : ''}</div>`
+      : `<div class="wd bd-fdlg" role="dialog" aria-modal="true" aria-labelledby="bf-title">
       <div class="wd-head"><h2 id="bf-title">Filter</h2><button type="button" class="wd-x" data-bf="close" aria-label="Close (keeps changes)" title="Close">${X}</button></div>
-      ${['before', 'after'].map((dir) => `<p class="bd-flabel">Calling ${dir}</p>
-      <label class="bd-field bd-fstation"><input data-end="filter-${dir}" data-dir="${dir}" value="${esc(state.stationByCrs.get(f[dir])?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Calling ${dir}: station">${f[dir] ? `<button type="button" class="bd-x" data-bfclear="${dir}" aria-label="Clear station">${X}</button>` : ''}</label>`).join('')}
+      ${fields()}
       <button type="button" class="wd-accept" data-bf="accept">Accept</button>
     </div>`;
-    back.querySelector('[data-bf="close"]').onclick = () => done(true);
+    back.querySelector('[data-bf="close"]')?.addEventListener('click', () => done(true));
+    back.querySelector('[data-bf="back"]')?.addEventListener('click', () => done(false));
     back.querySelector('[data-bf="accept"]').onclick = () => done(true);
+    back.querySelector('[data-bf="reset"]')?.addEventListener('click', () => { f.before = null; f.after = null; draw(); });
     back.querySelectorAll('[data-bfclear]').forEach((x) => (x.onclick = () => { const dir = x.dataset.bfclear; f[dir] = null; draw(); back.querySelector(`input[data-dir="${dir}"]`).focus(); }));
-    back.querySelectorAll('[data-bfshow]').forEach((x) => (x.onchange = () => {
-      f[x.dataset.bfshow] = x.checked;
-      if (!f.dep && !f.arr) { f[x.dataset.bfshow === 'dep' ? 'arr' : 'dep'] = true; draw(); } // never both off
-    }));
     back.querySelectorAll('input[data-dir]').forEach((inp) => suggest(inp, (code) => { if (code && state.stationByCrs.has(code) && !isStop(code)) { f[inp.dataset.dir] = code; draw(); } }, { railOnly: true }));
   };
-  back.onclick = (e) => { if (e.target === back) done(true); };
+  if (!asPage) back.onclick = (e) => { if (e.target === back) done(true); };
   draw();
   back.querySelector('input[data-dir="before"]').focus();
 }
