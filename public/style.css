@@ -2463,13 +2463,21 @@ html[data-design="lists"] .db-calls li.fork.fend > .db-cname, html[data-design="
 html[data-design="lists"] .db-calls li.fork > .db-times span:first-child { color: var(--md-on-surface-variant); }
 html[data-design="lists"] .db-calls li.fork.through::after { content: ""; position: absolute; left: 120px; width: 4px; top: 0; bottom: 0; background: var(--tc, #0F6B63); }
 html[data-design="lists"] .db-fline { position: absolute; left: 151px; width: 4px; top: 0; bottom: 0; background: var(--chip-bd, #D9D5CC); }
-/* The curve between the lines: above the first stop after a divide, below the last before a join */
-html[data-design="lists"] .db-calls li.fork-d.ffirst { padding-top: 26px; --mid: 37px; }
-html[data-design="lists"] .db-calls li.fork-j.flast { padding-bottom: 26px; }
-html[data-design="lists"] li.fork-d.ffirst .db-fline, html[data-design="lists"] li.fork-j.ffirst .db-fline { top: var(--mid); }
-html[data-design="lists"] li.fork-d.flast .db-fline, html[data-design="lists"] li.fork-j.flast .db-fline { bottom: calc(100% - var(--mid)); }
-html[data-design="lists"] li.fork.fend .db-dot i { width: 16px; height: 16px; border: 0; background: var(--chip-bd, #D9D5CC); }
+/* The curve between the lines: above the fork button after a divide, below it before a join */
+html[data-design="lists"] .db-calls li.fork-d { padding: 26px 0 8px; --mid: 48px; }
+html[data-design="lists"] .db-calls li.fork-j { padding: 8px 0 26px; --mid: 30px; }
+html[data-design="lists"] li.fork .db-fline { top: var(--mid); bottom: calc(100% - var(--mid)); }
+html[data-design="lists"] .db-calls li.fork .db-dot i { width: 14px; height: 14px; border: 0; background: var(--chip-bd, #D9D5CC); }
+html[data-design="lists"] .db-forkbtn { grid-column: 4 / 6; grid-row: 1; display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 8px 14px; border-radius: 8px; background: var(--md-surface-container-highest); color: var(--md-on-surface); text-decoration: none; font: 600 15px/20px var(--font); }
+html[data-design="lists"] .db-forkbtn span { flex: 1; min-width: 0; }
+html[data-design="lists"] .db-forkbtn small { display: block; font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-forkbtn b { font-size: 20px; }
+html[data-design="lists"] .db-forkbtn:hover span { text-decoration: underline; }
 html[data-design="lists"] .db-fcurve { position: absolute; left: 120px; width: 35px; z-index: 0; overflow: visible; pointer-events: none; }
 html[data-design="lists"] .db-fcurve path { fill: none; stroke: var(--chip-bd, #D9D5CC); stroke-width: 4; }
 html[data-design="lists"] .db-fcurve-d { top: 0; height: var(--mid); }
 html[data-design="lists"] .db-fcurve-j { top: var(--mid); bottom: 0; }
+/* The fork's dot level with the top of its button (which can wrap to more lines), where the curve ends */
+html[data-design="lists"] .db-calls li.fork { align-items: start; }
+html[data-design="lists"] .db-calls li.fork > .db-dot { align-self: start; margin-top: 15px; }
+html[data-design="lists"] .db-calls li.fork > .db-forkbtn { align-self: start; }
