@@ -1869,7 +1869,7 @@ html[data-design="lists"] body.jp-site {
   --ok: #1B7A47; --late: #B3261E; --warn: #8A5300; --plat: #1A1C1E; --plat-ink: #fff; --accent: #0F6B63; --accent-ink: #fff;
   --badge-bg: #1A1C1E; --badge-ink: #fff; --alert-bg: #B3261E; --alert-ink: #fff; --line: #9A958B;
   --amber-bg: #FBEFD5; --amber-ink: #6B4A0B;
-  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --font-head: "Space Grotesk", Inter, system-ui, sans-serif;
+  --font: Figtree, system-ui, -apple-system, "Segoe UI", sans-serif; --font-head: "Space Grotesk", Figtree, system-ui, sans-serif;
   --radius: 16px; --pill: 6px;
 }
 html[data-design="lists"][data-theme="dark"] body.jp-site {

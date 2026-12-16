@@ -586,7 +586,6 @@ const CLOCK_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy=
 const INFO_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg>';
 
 const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-const SLIDERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
 const FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
@@ -595,6 +594,9 @@ function filterText() {
   const f = [];
   for (const dir of ['before', 'after']) if (b.filter[dir]) f.push(`Calling ${dir} ${state.stationByCrs.get(b.filter[dir])?.n || b.filter[dir]}`);
   if (b.filter.op) f.push(operatorName(b.filter.op) || b.filter.op);
+  if (modesText() !== 'All') f.push(modesText());
+  const shown = SHOW.filter(([k]) => b.show[k]).map(([, n]) => n);
+  if (shown.length) f.push(`+ ${shown.join(', ').toLowerCase()}`);
   return f.length ? f.join(' · ') : 'None';
 }
 
@@ -611,7 +613,9 @@ function openFilter() {
   document.querySelector('.wd-back')?.remove();
   if (filterPageClose) return;
   const asPage = !whenDialog();
-  const f = { before: b.filter.before, after: b.filter.after, dep: ROWS.dep, arr: ROWS.arr };
+  const stop = isStop(b.crs);
+  const f = { before: b.filter.before, after: b.filter.after, dep: ROWS.dep, arr: ROWS.arr, modes: { ...b.modes }, op: b.filter.op, show: { ...b.show } };
+  const mkeys = stop ? STOP_KEYS : RAIL_KEYS;
   const back = document.createElement('div');
   back.className = asPage ? 'wp bf-page' : 'wd-back';
   if (asPage) { back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-labelledby', 'bf-title'); }
@@ -628,7 +632,22 @@ function openFilter() {
       storage.set('trakz.boardRows', { dep: ROWS.dep, arr: ROWS.arr });
       render();
     }
-    if (!apply || (f.before === b.filter.before && f.after === b.filter.after)) return;
+    if (!apply) return;
+    const modesChanged = JSON.stringify(f.modes) !== JSON.stringify(b.modes);
+    const showChanged = JSON.stringify(f.show) !== JSON.stringify(b.show);
+    if (modesChanged || showChanged || f.op !== b.filter.op) {
+      b.modes = f.modes; storage.set('trakz.boardModes', b.modes);
+      b.show = f.show; storage.set('trakz.boardShow', b.show);
+      b.filter.op = f.op;
+      if (showChanged && wantOthers() && !b.others.length && b.calls.length) {
+        const c = center();
+        const { dates = [] } = await ttIndex();
+        b.others = await stationOthers(b.crs, [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => dates.includes(d))).catch(() => []);
+      }
+      render();
+      if (modesChanged) refresh().then(render);
+    }
+    if (f.before === b.filter.before && f.after === b.filter.after) return;
     b.filter.before = f.before;
     b.filter.after = f.after;
     render();
@@ -644,8 +663,17 @@ function openFilter() {
   const done = (apply) => { if (asPage) { result = apply; history.back(); } else finish(apply); };
   const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(!asPage); } };
   document.addEventListener('keydown', key);
-  const fields = () => ['before', 'after'].map((dir) => `<p class="bd-flabel">Calling ${dir}</p>
+  const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
+  const more = () => `<h3 class="op-sec bf-sec">Means of transport</h3>${modesPageHtml(f.modes, { keys: mkeys, presets: !stop, head: false })}${stop ? '' : `
+    <h3 class="op-sec bf-sec">Train company</h3>
+    <div class="op-list"><label class="op-row op-sel"><select data-bfop aria-label="Train company"><option value="">All train companies</option>${ops.map((o) => `<option value="${esc(o)}" ${o === f.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label></div>
+    <h3 class="op-sec bf-sec">Also show</h3>
+    <div class="op-list">${SHOW.map(([k, n]) => `<label for="bf-${k}" class="op-row op-tog"><span>${n}</span><input type="checkbox" role="switch" id="bf-${k}" data-bfshow="${k}" ${f.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</div>`}`;
+  const stations = () => stop ? '' : ['before', 'after'].map((dir) => `<p class="bd-flabel">Calling ${dir}</p>
       <label class="bd-field bd-fstation"><input data-end="filter-${dir}" data-dir="${dir}" value="${esc(state.stationByCrs.get(f[dir])?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Calling ${dir}: station">${f[dir] ? `<button type="button" class="bd-x" data-bfclear="${dir}" aria-label="Clear station">${X}</button>` : ''}</label>`).join('');
+  const fields = () => stations();
+  const allModes = () => mkeys.every((k) => f.modes[k]);
+  const anySet = () => f.before || f.after || f.op || !allModes() || SHOW.some(([k]) => f.show[k]);
   const draw = () => {
     back.innerHTML = asPage
       ? `<header class="wp-head">
@@ -653,22 +681,27 @@ function openFilter() {
           <h2 id="bf-title">Filter</h2>
           <button type="button" class="wp-icon wp-ok" data-bf="accept" aria-label="Apply">${BF_TICK}</button>
         </header>
-        <div class="bf-body">${fields()}${f.before || f.after ? '<button type="button" class="bf-reset" data-bf="reset">Clear filter</button>' : ''}</div>`
+        ${stop ? '' : `<div class="bf-body">${fields()}</div>`}<div class="bf-more">${more()}</div>${anySet() ? '<button type="button" class="bf-reset" data-bf="reset">Clear filter</button>' : ''}`
       : `<div class="wd bd-fdlg" role="dialog" aria-modal="true" aria-labelledby="bf-title">
       <div class="wd-head"><h2 id="bf-title">Filter</h2><button type="button" class="wd-x" data-bf="close" aria-label="Close (keeps changes)" title="Close">${X}</button></div>
       ${fields()}
+      <div class="bf-more">${more()}</div>
+      ${anySet() ? '<button type="button" class="bf-reset" data-bf="reset">Clear filter</button>' : ''}
       <button type="button" class="wd-accept" data-bf="accept">Accept</button>
     </div>`;
     back.querySelector('[data-bf="close"]')?.addEventListener('click', () => done(true));
     back.querySelector('[data-bf="back"]')?.addEventListener('click', () => done(false));
     back.querySelector('[data-bf="accept"]').onclick = () => done(true);
-    back.querySelector('[data-bf="reset"]')?.addEventListener('click', () => { f.before = null; f.after = null; draw(); });
+    back.querySelector('[data-bf="reset"]')?.addEventListener('click', () => { f.before = null; f.after = null; f.op = null; f.modes = { ...f.modes, ...Object.fromEntries(mkeys.map((k) => [k, true])) }; f.show = { ...f.show, ...Object.fromEntries(SHOW.map(([k]) => [k, false])) }; draw(); });
+    wireModesPage(back, f.modes, mkeys, { set: (on) => { const y = back.scrollTop; f.modes = on; draw(); back.scrollTop = y; }, back: () => {} });
+    back.querySelector('[data-bfop]')?.addEventListener('change', (e) => { f.op = e.target.value || null; });
+    back.querySelectorAll('[data-bfshow]').forEach((t) => (t.onchange = () => { f.show = { ...f.show, [t.dataset.bfshow]: t.checked }; }));
     back.querySelectorAll('[data-bfclear]').forEach((x) => (x.onclick = () => { const dir = x.dataset.bfclear; f[dir] = null; draw(); back.querySelector(`input[data-dir="${dir}"]`).focus(); }));
     back.querySelectorAll('input[data-dir]').forEach((inp) => suggest(inp, (code) => { if (code && state.stationByCrs.has(code) && !isStop(code)) { f[inp.dataset.dir] = code; draw(); } }, { railOnly: true }));
   };
   if (!asPage) back.onclick = (e) => { if (e.target === back) done(true); };
   draw();
-  back.querySelector('input[data-dir="before"]').focus();
+  if (!asPage) back.querySelector('input[data-dir="before"]')?.focus();
 }
 
 /** "All", a preset's name, or "3 of 5". */
@@ -681,26 +714,9 @@ function modesText() {
   return on.length === 1 ? MODE_NAMES[on[0]] : `${on.length} of ${keys.length}`;
 }
 
-/** Means of transport, as its own page; train company and other movements under it at stations. */
-function modesPage() {
-  const stop = isStop(b.crs);
-  const ops = [...new Set(b.calls.map((x) => x.atoc).filter(Boolean))].sort((p, q) => (operatorName(p) || p).localeCompare(operatorName(q) || q));
-  const extra = stop ? '' : `
-    <h3 class="op-sec">Train company</h3>
-    <div class="op-list"><label class="op-row op-sel"><select data-act="op" aria-label="Train company"><option value="">All train companies</option>${ops.map((o) => `<option value="${esc(o)}" ${o === b.filter.op ? 'selected' : ''}>${esc(operatorName(o) || o)}</option>`).join('')}</select></label></div>
-    <h3 class="op-sec">Also show</h3>
-    <div class="op-list">${SHOW.map(([k, n]) => `<label for="bs-${k}" class="op-row op-tog"><span>${n}</span><input type="checkbox" role="switch" id="bs-${k}" data-show="${k}" ${b.show[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}</div>`;
-  return modesPageHtml(b.modes, { keys: stop ? STOP_KEYS : RAIL_KEYS, presets: !stop, extra });
-}
-
 function render() {
   const el = b.el;
   if (!el || b.train) return;
-  if (b.panel === 'modes') {
-    el.innerHTML = `<div class="op-page">${modesPage()}</div>`;
-    wireModes(el);
-    return;
-  }
   const st = state.stationByCrs.get(b.crs);
   const c = center();
   const stop = isStop(b.crs);
@@ -717,8 +733,7 @@ function render() {
         ${stop ? '' : `<div class="bd-seg" role="tablist" aria-label="Departures or arrivals"><button type="button" role="tab" data-view="dep" aria-selected="${VIEW.v === 'dep'}">Departures</button><button type="button" role="tab" data-view="arr" aria-selected="${VIEW.v === 'arr'}">Arrivals</button></div>`}
         <div class="bd-group">
           <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
-          ${stop ? '' : `<button type="button" class="bd-opt" data-filterdlg aria-haspopup="dialog"><span class="bd-oi">${FUNNEL}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev">${CHEV}</span></button>`}
-          <button type="button" class="bd-opt" data-panel="modes"><span class="bd-oi">${SLIDERS}</span><span>Means of transport</span><b>${esc(modesText())}</b><span class="bd-chev">${CHEV}</span></button>
+          <button type="button" class="bd-opt" data-filterdlg aria-haspopup="dialog"><span class="bd-oi">${FUNNEL}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev">${CHEV}</span></button>
         </div>
       </div></div>
       <div class="db-search-results"><div class="jp-results bd-list">
@@ -867,26 +882,6 @@ function wire(el) {
   }));
 }
 
-function wireModes(el) {
-  const keys = isStop(b.crs) ? STOP_KEYS : RAIL_KEYS;
-  const back = () => { b.panel = null; render(); window.scrollTo(0, 0); refresh().then(render); };
-  wireModesPage(el, b.modes, keys, {
-    set: (on) => { b.modes = on; storage.set('trakz.boardModes', b.modes); render(); },
-    back,
-  });
-  const op = el.querySelector('[data-act="op"]');
-  if (op) op.onchange = () => { b.filter.op = op.value || null; render(); };
-  el.querySelectorAll('[data-show]').forEach((t) => (t.onchange = async () => {
-    b.show[t.dataset.show] = t.checked;
-    storage.set('trakz.boardShow', b.show);
-    if (wantOthers() && !b.others.length && b.calls.length) {
-      const c = center();
-      const { dates = [] } = await ttIndex();
-      b.others = await stationOthers(b.crs, [wallDate(c - 86_400_000), wallDate(c), wallDate(c + 86_400_000)].filter((d) => dates.includes(d))).catch(() => []);
-    }
-    render();
-  }));
-}
 
 // (i) beside a dividing train's destination: say why, without opening the train
 const splitInfo = (e) => {

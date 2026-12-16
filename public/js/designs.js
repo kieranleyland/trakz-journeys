@@ -2,8 +2,8 @@
 import { storage } from './util.js';
 
 export const DESIGNS = [
-  { id: 'lists', name: 'Live lists', note: 'Warm and calm, day or night', theme: 'light', font: 'Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700',
-    bg: '#F3F1EC', ink: '#1A1C1E', rt: '#1B7A47', plat: '#1A1C1E', platInk: '#fff', badge: '#0F6B63', badgeInk: '#fff', accent: '#0F6B63', accentInk: '#fff', r: 6, face: 'Inter' },
+  { id: 'lists', name: 'Live lists', note: 'Warm and calm, day or night', theme: 'light', font: 'Figtree:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700',
+    bg: '#F3F1EC', ink: '#1A1C1E', rt: '#1B7A47', plat: '#1A1C1E', platInk: '#fff', badge: '#0F6B63', badgeInk: '#fff', accent: '#0F6B63', accentInk: '#fff', r: 6, face: 'Figtree' },
   { id: 'midnight', name: 'Midnight', note: 'Dark navy', theme: 'dark', font: 'Figtree:wght@400;500;600;700;800',
     bg: '#262B34', ink: '#F1F3F6', rt: '#86D36F', plat: '#1C46B8', platInk: '#fff', badge: '#F4F5F7', badgeInk: '#13161C', accent: '#A996FF', accentInk: '#13161C', r: 4, face: 'Figtree' },
   { id: 'daylight', name: 'Daylight', note: 'Light and crisp', theme: 'light', font: 'Figtree:wght@400;500;600;700;800',

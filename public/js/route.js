@@ -1302,10 +1302,10 @@ const OPT_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4
  * The Means of transport page for other pages (Departures): presets, then a switch per means of transport.
  * `on` is { key: bool }; `keys` the means that apply there; `extra` more rows under them. Wire with wireModesPage.
  */
-export function modesPageHtml(on, { keys = MODES.map(([k]) => k), presets = true, extra = '' } = {}) {
+export function modesPageHtml(on, { keys = MODES.map(([k]) => k), presets = true, extra = '', head = true } = {}) {
   const list = MODES.filter(([k]) => keys.includes(k));
   const is = (f) => list.every(([k]) => !!on[k] === f(k));
-  return `<header class="db-head op-head"><button class="db-iconbtn" data-mpback aria-label="Back">${OPT_BACK}</button><div class="db-titles"><h2>Means of transport</h2></div></header>
+  return `${head ? `<header class="db-head op-head"><button class="db-iconbtn" data-mpback aria-label="Back">${OPT_BACK}</button><div class="db-titles"><h2>Means of transport</h2></div></header>` : ''}
     <div class="op-list">
       ${presets ? `${MODE_PRESETS.map(([k, n, f]) => `<button type="button" class="op-row op-preset" data-mppreset="${k}" aria-pressed="${is(f)}"><span>${n}</span>${is(f) ? `<span class="op-tick">${OPT_TICK}</span>` : ''}</button>`).join('')}<div class="op-gap" aria-hidden="true"></div>` : ''}
       ${list.map(([k, n]) => `<label for="mp-${k}" class="op-row op-tog op-mode" style="--mc:${MODE_LOOK[k][0]}">${modeTile(k)}<span>${n}</span><input type="checkbox" role="switch" id="mp-${k}" data-mpkey="${k}" ${on[k] ? 'checked' : ''}><span class="sw" aria-hidden="true"></span></label>`).join('')}
