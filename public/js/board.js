@@ -148,6 +148,11 @@ export async function openBoard(el, crs, mode, train) {
   if (key) {
     // A train's journey information, opened from a row (or a shared link)
     if (![...b.calls, ...b.others].some((x) => x.key === key) && b.crs) await load();
+    // A link to a train later (or earlier) than the board shows, such as the part of a train that divides: move the board to it
+    if (![...b.calls, ...b.others].some((x) => x.key === key) && b.crs && !isStop(b.crs)) {
+      const r = (await stationCalls(b.crs, [key.split('@')[1]]).catch(() => [])).find((x) => x.key === key);
+      if (r) { b.at = r.depW ?? r.arrW; await load(); }
+    }
     schedule();
     if (b.train === key) await showTrain(false);
     return;
@@ -533,6 +538,23 @@ const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] &
 /** Whole train cancelled (timetable, or Darwin: every listed stop cancelled): "Trip is not possible"; only this stop: "Stop cancelled". */
 const xWords = (x, s) => (x.flags.includes('C') || (s && !stopOnlyX(s)) ? 'Trip is not possible' : s ? 'Stop cancelled' : 'Cancelled');
 
+/**
+ * A train that divides or joins names two places ("Weymouth and Poole"): one per line, the second under the first.
+ * Station names with "and" in them (Pontypool and New Inn) stay whole.
+ */
+function endsHtml(text) {
+  const names = endsHtml.names ??= new Set([...state.stationByCrs.values()].map((s) => s.n));
+  const bits = String(text || '').split(' and ');
+  const parts = [];
+  for (const bit of bits) {
+    const prev = parts.at(-1);
+    if (prev !== undefined && [...names].some((n) => n.startsWith(`${prev} and ${bit}`))) parts[parts.length - 1] = `${prev} and ${bit}`;
+    else parts.push(bit);
+  }
+  if (parts.length < 2) return esc(text);
+  return `<span class="bd-ends"><span>${esc(parts[0])}</span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
+}
+
 function rowHtml(x, i) {
   const st = status(x);
   const rm = rowMode(x);
@@ -551,7 +573,7 @@ function rowHtml(x, i) {
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x))}</span>
-        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${esc(other)}`}</span>
+        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${endsHtml(other)}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
         ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn ${pc.x ? 'bad' : 'info'}" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>${patternLabel(pc)}<small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span>` : ''; })()}

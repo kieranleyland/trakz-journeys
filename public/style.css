@@ -1850,6 +1850,10 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 /* Trains that divide: where each unit goes, above its coaches */
 .db-unitto { display: block; padding-bottom: 4px; font: 600 12px/16px var(--font); color: var(--md-on-surface-variant); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .db-unitto::before { content: '→ '; }
-.db-otherpart { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--md-outline-variant); }
-.db-otherpart h3 { margin: 0 16px 2px; font: 600 16px/22px var(--font); }
-.db-otherpart > .db-small { margin: 0 16px 8px; }
+/* Two destinations (a train that divides): one per line, the second under the first */
+.bd-ends { display: inline-flex; flex-direction: column; vertical-align: top; }
+/* Link to the other part of a train that divides or joins, at that station */
+a.db-partlink { display: flex; align-items: center; gap: 8px; color: var(--md-primary); text-decoration: none; font-weight: 600; }
+a.db-partlink svg { width: 18px; height: 18px; flex: none; }
+a.db-partlink b { margin-left: auto; font-size: 20px; }
+a.db-partlink:hover span { text-decoration: underline; }

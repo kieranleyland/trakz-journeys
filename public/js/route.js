@@ -1969,39 +1969,25 @@ async function throughJourneys(from, to, here, start, end, there) {
   }
   return out.map(markStays);
 }
-/**
- * The other part of a train that divides or joins (train view): its stops after the divide, or before the join,
- * by the timetable. Loaded on first view.
- */
-function otherPartsHtml(svc, l) {
-  const date = String(l.dep.key).split('@')[1];
-  return (svc?.as || []).map(([k, o, crs, end]) => {
-    const key = `${o}@${date}`;
-    const other = route.svc.get(key);
-    if (!other) {
-      if (!route.svcWant?.has(key)) { (route.svcWant ??= new Set()).add(key); service(o, date).then((x) => { if (x) { route.svc.set(key, x); render(); } }).catch(() => {}); }
-      return '';
-    }
-    const stops = other.calls.filter((c) => !c.isPass && c.crs);
-    const at = stops.findIndex((c) => c.crs === crs);
-    if (at < 0) return '';
-    // D: the part that leaves from crs; d: the train it divided from, up to crs; J: the part that joins, up to crs; j: on from crs
-    const part = k === 'D' || k === 'j' ? stops.slice(at) : stops.slice(0, at + 1);
-    const title = k === 'D' ? `Part to ${end}, from ${name(crs)}` : k === 'd' ? `With the train from ${end}, until ${name(crs)}`
-      : k === 'J' ? `Part from ${end}, joining at ${name(crs)}` : `On to ${end}, from ${name(crs)}`;
-    const t = (w) => (w === null || w === undefined ? '<span></span>' : `<span>${fmtWall(w)}</span>`);
-    const li = part.map((c, i) => `<li class="${i === 0 || i === part.length - 1 ? 'end' : ''}">
-      <div class="db-times">${c.arrW !== null && i > 0 && c.act !== 'U' ? `<div>${t(c.arrW)}<span></span></div>` : ''}${c.depW !== null && i < part.length - 1 && c.act !== 'D' ? `<div>${t(c.depW)}<span></span></div>` : ''}</div>
-      <div class="db-dot" aria-hidden="true">${i === part.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname"><a href="#board/${esc(c.crs)}">${esc(c.name)}</a></div>
-      <span class="db-cpl">${c.plat ? `Pl. ${esc(c.plat)}` : ''}</span>
-    </li>`).join('');
-    return `<section class="db-otherpart"><h3>${esc(title)}</h3><p class="db-small">${esc(other.hc || '')} · timetable times</p><ol class="db-calls">${li}</ol></section>`;
-  }).join('');
-}
 /** The other part(s) of a train that divides or joins: their timetables, alongside this one's. */
 const loadParts = (svc, date) => Promise.all((svc?.as || []).map(([, o]) => (route.svc.has(`${o}@${date}`) ? null
   : service(o, date).then((x) => x && route.svc.set(`${o}@${date}`, x)).catch(() => {}))));
+/**
+ * At the station where a train divides or joins: a link to the other part's journey information
+ * (opens on that station's board, as that train).
+ */
+function partLinks(svc, crs, l) {
+  if (!crs) return '';
+  const date = String(l.dep.key).split('@')[1];
+  return (svc?.as || []).filter(([, , at]) => at === crs).map(([k, o, , end]) => {
+    const other = route.svc.get(`${o}@${date}`);
+    const hc = other?.hc ? ` ${esc(other.hc)}` : '';
+    const text = k === 'D' ? `Part to ${esc(end)}: train${hc}` : k === 'd' ? `Part of the train from ${esc(end)} until here${hc ? `:${hc}` : ''}`
+      : k === 'J' ? `Joined here by the part from ${esc(end)}${hc ? `:${hc}` : ''}` : `Joins the train to ${esc(end)} here${hc ? `:${hc}` : ''}`;
+    const mode = k === 'J' ? 'arr' : 'dep';
+    return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(`${o}@${date}`)}">${ICON.train}<span>${text}</span><b aria-hidden="true">›</b></a>`;
+  }).join('');
+}
 /** Notes for a train that divides or joins (train view). */
 function assocHtml(svc) {
   const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || '';
@@ -2325,12 +2311,11 @@ function infoHtml(j, k) {
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
-      ${stopNote}
+      ${stopNote}${partLinks(svc, c.crs, l)}
     </li>`;
   }).join('');
   const mainCol = `${top}
     <ol class="db-calls">${rows}</ol>
-    ${otherPartsHtml(svc, l)}
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
     <section class="db-infos"><h3>Information</h3>
       ${isShip(l.dep) ? `<p><span class="db-ic">${ICON.ferry}</span>Ferry crossing, listed in the rail timetable</p>` : `<p><span class="db-ic">${ICON.train}</span>Operator: ${esc(operatorName(l.dep.atoc))}</p>`}
