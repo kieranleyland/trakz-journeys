@@ -2451,3 +2451,25 @@ html[data-design="lists"] .db-calls .db-times span { font-size: 15px; line-heigh
 .bd-fdlg .op-list { margin-bottom: 8px; }
 .bd-fdlg .bf-reset { margin: 4px 28px 0; }
 .bf-page .bf-reset { margin: 8px 16px 24px; }
+
+/* A train that divides (or is joined): the other part's stops on a line forking off the main line at that station
+   (merging into it for a join). Main line at 120px, the branch at 151px (its circles centred at 153px). */
+html[data-design="lists"] .db-calls li.fork { grid-template-columns: 104px 24px 26px minmax(0, 1fr) auto; }
+html[data-design="lists"] .db-calls li.fork > .db-dot { grid-column: 3; }
+html[data-design="lists"] .db-calls li.fork > .db-cname { grid-column: 4; }
+html[data-design="lists"] .db-calls li.fork > .db-cpl { grid-column: 5; }
+html[data-design="lists"] .db-calls li.fork > .db-cname, html[data-design="lists"] .db-calls li.fork > .db-cname a { color: var(--md-on-surface-variant); font-weight: 500; }
+html[data-design="lists"] .db-calls li.fork.fend > .db-cname, html[data-design="lists"] .db-calls li.fork.fend > .db-cname a { color: var(--md-on-surface); font-weight: 700; }
+html[data-design="lists"] .db-calls li.fork > .db-times span:first-child { color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-calls li.fork.through::after { content: ""; position: absolute; left: 120px; width: 4px; top: 0; bottom: 0; background: var(--tc, #0F6B63); }
+html[data-design="lists"] .db-fline { position: absolute; left: 151px; width: 4px; top: 0; bottom: 0; background: var(--chip-bd, #D9D5CC); }
+/* The curve between the lines: above the first stop after a divide, below the last before a join */
+html[data-design="lists"] .db-calls li.fork-d.ffirst { padding-top: 26px; --mid: 37px; }
+html[data-design="lists"] .db-calls li.fork-j.flast { padding-bottom: 26px; }
+html[data-design="lists"] li.fork-d.ffirst .db-fline, html[data-design="lists"] li.fork-j.ffirst .db-fline { top: var(--mid); }
+html[data-design="lists"] li.fork-d.flast .db-fline, html[data-design="lists"] li.fork-j.flast .db-fline { bottom: calc(100% - var(--mid)); }
+html[data-design="lists"] li.fork.fend .db-dot i { width: 16px; height: 16px; border: 0; background: var(--chip-bd, #D9D5CC); }
+html[data-design="lists"] .db-fcurve { position: absolute; left: 120px; width: 35px; z-index: 0; overflow: visible; pointer-events: none; }
+html[data-design="lists"] .db-fcurve path { fill: none; stroke: var(--chip-bd, #D9D5CC); stroke-width: 4; }
+html[data-design="lists"] .db-fcurve-d { top: 0; height: var(--mid); }
+html[data-design="lists"] .db-fcurve-j { top: var(--mid); bottom: 0; }

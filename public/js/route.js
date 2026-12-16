@@ -2658,7 +2658,45 @@ function infoHtml(j, k) {
   const endsEarly = firstRun >= 0 && lastRun < calls.length - 1 && xs.slice(lastRun + 1).every(Boolean);
   const startsLate = firstRun > 0 && xs.slice(0, firstRun).every(Boolean);
   const shortHere = new Map(lengthChanges(l, svc).map((x) => [x.crs, `<div class="db-stopnote">${ICON.train.replace('<svg', '<svg class="db-stopic"')}<span>${x.after < x.before ? `Train shortens here: ${x.after} coaches go on` : `Train lengthens here: ${x.after} coaches from here`}</span></div>`]));
+  // Where the train divides or another joins: the other part's stops on a line that forks off (or merges in)
+  const tDate = String(l.dep.key).split('@')[1];
+  const forks = new Map();
+  for (const row of svc.as || []) {
+    const [k, , at] = row;
+    if ((k !== 'D' && k !== 'J') || forks.has(at)) continue;
+    const other = route.svc.get(partKey(row, tDate));
+    const ost = (other?.calls || []).filter((x) => !x.isPass);
+    const n = ost.findIndex((x) => x.crs === at);
+    if (n < 0) continue;
+    const branch = k === 'D' ? ost.slice(n + 1) : ost.slice(0, n);
+    if (branch.length) forks.set(at, { k, branch });
+  }
+  const iToAll = calls.findIndex((x, n) => n > iFrom && x.crs === l.to);
+  const rideAt = (n) => iFrom >= 0 && n >= iFrom && (iToAll < 0 || n <= iToAll);
+  const plainT = (w) => `<div><span>${fmtWall(w)}</span><span></span></div>`;
+  const forkRows = (f, through) => f.branch.map((c, n) => {
+    const first = n === 0;
+    const last = n === f.branch.length - 1;
+    const end = f.k === 'D' ? last : first;
+    const showArr = c.arrW !== null && !(f.k === 'J' && first) && c.act !== 'U';
+    const showDep = c.depW !== null && !(f.k === 'D' && last) && c.act !== 'D';
+    return `<li class="fork fork-${f.k === 'D' ? 'd' : 'j'} ${first ? 'ffirst' : ''} ${last ? 'flast' : ''} ${end ? 'fend' : ''} ${through ? 'through' : ''}">
+      <div class="db-times">${showArr ? plainT(c.arrW) : ''}${showDep ? plainT(c.depW) : ''}</div>
+      <span class="db-fgap" aria-hidden="true"></span>
+      <div class="db-dot" aria-hidden="true"><i></i></div>
+      <div class="db-cname">${c.crs ? `<a href="#board/${esc(c.crs)}">${esc(c.name)}</a>` : esc(c.name)}</div>
+      <span class="db-cpl">${c.plat ? `Pl. ${esc(c.plat)}` : ''}</span>
+      <span class="db-fline" aria-hidden="true"></span>${(f.k === 'D' && first) || (f.k === 'J' && last) ? forkCurve(f.k) : ''}
+    </li>`;
+  }).join('');
+  const forkCurve = (k) => `<svg class="db-fcurve db-fcurve-${k === 'D' ? 'd' : 'j'}" viewBox="0 0 35 100" preserveAspectRatio="none" aria-hidden="true"><path d="${k === 'D' ? 'M2 0 C2 55 33 45 33 100' : 'M33 0 C33 55 2 45 2 100'}" vector-effect="non-scaling-stroke"/></svg>`;
   const rows = calls.map((c, i) => {
+    const fk = i > 0 && i < calls.length - 1 ? forks.get(c.crs) : null;
+    const html = stopRow(c, i, fk);
+    if (!fk) return html;
+    return fk.k === 'D' ? html + forkRows(fk, rideAt(i) && rideAt(i + 1) && i !== iToAll) : forkRows(fk, rideAt(i - 1) && rideAt(i) && i - 1 !== iToAll) + html;
+  }).join('');
+  function stopRow(c, i, fk) {
     const seen = seenAt(c);
     const e = estAt(c) || (xs[i] ? { x: true } : null);
     const passed = i <= lastSeen;
@@ -2677,14 +2715,14 @@ function infoHtml(j, k) {
         : startHere ? `<div class="db-stopnote">${ICON.okcircle}<span>Entry only, no exit allowed</span></div>` : '';
     const iTo = calls.findIndex((x, n) => n > iFrom && x.crs === l.to);
     const ride = iFrom >= 0 && i >= iFrom && (iTo < 0 || i <= iTo);
-    return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''} ${ride ? 'ride' : ''} ${i === iFrom ? 'on' : ''} ${i === iTo ? 'off' : ''}">
+    return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''} ${ride ? 'ride' : ''} ${i === iFrom ? 'on' : ''} ${i === iTo ? 'off' : ''} ${fk ? `fork-at fork-at-${fk.k === 'D' ? 'd' : 'j'}` : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${j.board ? '' : i === iFrom ? '<span class="tp-pill">Get on</span>' : c.crs === l.to && i > iFrom ? '<span class="tp-pill">Get off</span>' : ''}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
       ${stopNote}${partLinks(svc, c.crs, l)}${shortHere.get(c.crs) || ''}
     </li>`;
-  }).join('');
+  }
   const mainCol = `${top}
     <ol class="db-calls cat-${trainCat(l.dep)}">${rows}</ol>
     <button class="db-outline wide narrow-only" data-tab="map">${ICON.map}Show on map</button>
