@@ -562,7 +562,7 @@ function rowHtml(x, i) {
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x))}</span>
-        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${endsHtml(other)}`}</span>
+        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${endsHtml(other, rm !== 'dep')}`}</span>
         ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
         ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
         ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn ${pc.x ? 'bad' : 'info'}" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>${patternLabel(pc)}<small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span>` : ''; })()}

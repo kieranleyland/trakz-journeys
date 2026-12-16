@@ -1493,12 +1493,16 @@ async function dayStatus(from, to) {
     else continue;
     if (e.reason) why.add(e.reason);
   }
-  const v = { n: mine.length, xs, late, why: [...why][0] || null, msg: got.msgs[0] || null };
+  // Only a station notice that names where you are going (a notice about another line is no news for this journey)
+  const dest = name(to).split(/ \(| International| Central| Parkway/)[0].toLowerCase();
+  const msg = got.msgs.find((m) => plainText(m).toLowerCase().includes(dest)) || null;
+  const v = { n: mine.length, xs, late, why: [...why][0] || null, msg };
   dayCache.set(k, { at: Date.now(), v });
   return v;
 }
 
-const plainText = (h) => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return d.textContent.replace(/\s+/g, ' ').trim(); };
+/** Text of a notice that may hold HTML (parsed in an inert document: nothing in it loads or runs). */
+const plainText = (h) => (new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
 function fillDay(el) {
   el.querySelectorAll('[data-dayroute]').forEach(async (li) => {
     const [from, to] = li.dataset.dayroute.split('|');
@@ -1509,7 +1513,7 @@ function fillDay(el) {
     const bits = [];
     if (v.xs) bits.push(`${v.xs} cancelled`);
     if (v.late) bits.push(`${v.late} delayed by 15 min or more`);
-    if (!v.n) { small.textContent = 'No direct trains in the next 2 hours'; li.className = 'na'; }
+    if (!v.n) { small.textContent = 'No direct trains on the departure board in the next 2 hours'; li.className = 'na'; }
     else if (bits.length) { small.textContent = `${bits.join(', ')}${v.why ? `: ${v.why}` : ''}`; li.className = v.xs ? 'bad' : 'warn'; }
     else { small.textContent = `Good service: ${v.n} ${v.n === 1 ? 'train' : 'trains'} running on time`; li.className = 'ok'; }
     if (v.msg) { const m = document.createElement('span'); m.className = 'jp-day-msg'; m.textContent = `At ${name(from)}: ${plainText(v.msg)}`; li.querySelector('.jp-day-t').append(m); if (li.className === 'ok') li.className = 'warn'; }
@@ -2385,7 +2389,8 @@ const patternHtml = (p, tag = 'p') => (p ? `<${tag} class="db-msg static db-pat 
  * A train that divides or joins names two places ("Weymouth and Poole"): one per line, the second under the first.
  * Station names with "and" in them (Pontypool and New Inn) stay whole.
  */
-export function endsHtml(text) {
+/** Two or more ends of a train ("Weymouth and Poole"), one per line, with an (i): it divides on the way, or for arrivals (joins) its parts join on the way. */
+export function endsHtml(text, joins = false) {
   const names = endsHtml.names ??= new Set([...state.stationByCrs.values()].map((s) => s.n));
   const bits = String(text || '').split(' and ');
   const parts = [];
@@ -2395,8 +2400,10 @@ export function endsHtml(text) {
     else parts.push(bit);
   }
   if (parts.length < 2) return esc(text);
-  const why = `This train divides on the way: one part goes to ${parts.slice(0, -1).join(', ')} and the other to ${parts.at(-1)}. Check the coach sequence in Journey information for which part to sit in.`;
-  return `<span class="bd-ends"><span>${esc(parts[0])}<span class="bd-i" role="button" tabindex="0" data-split="${esc(why)}" aria-label="Why two destinations" title="${esc(why)}">i</span></span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
+  const why = joins
+    ? `This train comes in two parts that join on the way: one from ${parts.slice(0, -1).join(', ')} and the other from ${parts.at(-1)}.`
+    : `This train divides on the way: one part goes to ${parts.slice(0, -1).join(', ')} and the other to ${parts.at(-1)}. Check the coach sequence in Journey information for which part to sit in.`;
+  return `<span class="bd-ends"><span>${esc(parts[0])}<span class="bd-i" role="button" tabindex="0" data-split="${esc(why)}" aria-label="${joins ? 'Why two starting points' : 'Why two destinations'}" title="${esc(why)}">i</span></span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
 }
 
 /** Where the train goes, for the header: the timetable's places (both, for a train that divides) unless Darwin says otherwise. */
