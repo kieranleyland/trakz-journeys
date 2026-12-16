@@ -2398,3 +2398,35 @@ html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) .ico-ok path { s
 html[data-design="lists"] .db-calls li > .db-stopnote.info svg .ink { stroke: var(--md-surface-container-highest); fill: var(--md-surface-container-highest); }
 /* Stop circles centred on the line: the dot column's centre is 104 + 6 + 12 = 122px, so the 4px line starts at 120px */
 html[data-design="lists"] .db-calls li::before, html[data-design="lists"] .db-calls li.ride::after { left: 120px; }
+
+/* Journey legs laid out like the train page: scheduled and expected side by side in a 104px time column,
+   the line and circles centred at 122px, the stop's name level with its times, notes boxed under it */
+html[data-design="lists"] .jl .db-stop, html[data-design="lists"] .jl .db-ride, html[data-design="lists"] .db-legs .db-transfer, html[data-design="lists"] .db-legs .jl .db-istop { grid-template-columns: 104px 24px minmax(0, 1fr) auto; column-gap: 6px; }
+html[data-design="lists"] .db-legs .jl .db-stop::before, html[data-design="lists"] .db-legs .jl .db-ride::before, html[data-design="lists"] .db-legs .jl .db-istop::before { left: 120px; width: 4px; }
+html[data-design="lists"] .db-legs .jl .db-stop:not(.db-ride ~ .db-stop)::before { top: 19px; }
+html[data-design="lists"] .db-legs .jl .db-ride ~ .db-stop::before { height: 19px; }
+html[data-design="lists"] .db-legs .jl .db-stop { padding: 0; align-items: start; }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-tc { padding: 8px 0; }
+html[data-design="lists"] .db-legs .jl .db-t { display: grid; grid-template-columns: 46px 46px; gap: 6px; line-height: 22px; }
+html[data-design="lists"] .db-legs .jl .db-t b { font: 800 15px/22px var(--font); color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
+html[data-design="lists"] .db-legs .jl .db-t em { font: 400 15px/22px var(--font); font-style: normal; font-variant-numeric: tabular-nums; }
+html[data-design="lists"] .db-legs .jl .db-t em.ok { color: var(--ok); }
+html[data-design="lists"] .db-legs .jl .db-t em.late, html[data-design="lists"] .db-legs .jl .db-t em.bad { color: var(--late); }
+html[data-design="lists"] .db-legs .jl .db-t em.bad { grid-column: 2; white-space: nowrap; font-size: 13px; }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-dot { padding-top: 11px; display: flex; justify-content: center; }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-dot i { width: 16px; height: 16px; border: 4px solid var(--tc, var(--md-on-surface)); background: var(--card); box-sizing: border-box; border-radius: 50%; }
+html[data-design="lists"] .db-legs .jl .db-stop.last > .db-dot i { display: none; }
+html[data-design="lists"] .db-legs .jl .db-stop.last > .db-dot::after { width: 16px; height: 16px; }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-name { padding: 8px 0; font: 700 16px/22px var(--font); }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-pl { padding: 8px 0 0; font: 500 15px/22px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-pl.changed { color: var(--late); }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-stopnote { grid-column: 3 / 5; display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 10px 14px; border-radius: 8px; background: var(--md-error-container); color: var(--late); font: 500 15px/20px var(--font); }
+html[data-design="lists"] .db-legs .jl .db-stop > .db-stopnote svg { width: 20px; height: 20px; flex: none; }
+/* Stops opened between: the train page's rows (grey times, ring on the line, name, platform) */
+html[data-design="lists"] .db-legs .jl .db-istop { padding: 8px 0; align-items: center; }
+html[data-design="lists"] .db-legs .jl .db-istop .db-tc { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 0; font: 400 15px/22px var(--font); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+html[data-design="lists"] .db-legs .jl .db-iline i { width: 12px; height: 12px; border: 3px solid var(--tc, var(--md-on-surface)); box-sizing: border-box; }
+html[data-design="lists"] .db-legs .jl .db-iname { font: 500 16px/22px var(--font); }
+html[data-design="lists"] .db-legs .jl .db-ipl { font: 500 15px/22px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-legs .db-transfer .db-dots { justify-self: center; }
+html[data-design="lists"] .db-legs .jl .db-ipl { padding: 0; margin: 0; justify-self: end; text-align: right; }
