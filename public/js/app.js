@@ -22,7 +22,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="https://trakz.pages.dev"]');
   if (!a) return;
   const u = new URL(a.href);
-  u.searchParams.set('mode', document.documentElement.dataset.design === 'daylight' ? currentMode() : document.documentElement.dataset.theme);
+  u.searchParams.set('mode', ['lists', 'daylight'].includes(document.documentElement.dataset.design) ? currentMode() : document.documentElement.dataset.theme);
   a.href = u.toString();
 }, true);
 document.addEventListener('click', (e) => {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-design="daylight">
+<html lang="en" data-theme="light" data-design="lists">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,15 +14,16 @@
   <script>
     // Apply the chosen design before the page draws (see js/designs.js)
     try {
-      var d = JSON.parse(localStorage.getItem('trakz.design') || '"daylight"');
+      var d = JSON.parse(localStorage.getItem('trakz.design') || '"lists"');
+      if (!localStorage.getItem('trakz.d3') && d === 'daylight') d = 'lists';
       var m = JSON.parse(localStorage.getItem('trakz.mode') || '"auto"');
       var t = { paper: 'light', midnight: 'dark', signal: 'dark', platform: 'dark' }[d];
       if (!t) t = m === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m;
       document.documentElement.dataset.design = d;
       document.documentElement.dataset.theme = t;
-    } catch (e) { document.documentElement.dataset.design = 'daylight'; document.documentElement.dataset.theme = 'light'; }
+    } catch (e) { document.documentElement.dataset.design = 'lists'; document.documentElement.dataset.theme = 'light'; }
   </script>
-  <link id="design-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+  <link id="design-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="jp-site">

@@ -1857,3 +1857,40 @@ a.db-partlink { color: var(--md-on-surface); text-decoration: none; font-weight:
 a.db-partlink b { margin-left: auto; font-size: 20px; }
 a.db-partlink:hover span { text-decoration: underline; }
 .db-stopnote svg.db-stopic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ===== Live lists (default): warm paper, white cards, teal, Space Grotesk headings; day and night ===== */
+html[data-design="lists"] body.jp-site {
+  --md-surface: #F3F1EC; --band: #FFFFFF; --card: #FFFFFF; --md-on-surface: #1A1C1E; --md-on-surface-variant: #5C6066;
+  --md-surface-container-highest: #EEEBE4; --md-outline-variant: #E2DED5; --md-outline: #9A958B;
+  --ok: #1B7A47; --late: #B3261E; --warn: #8A5300; --plat: #1A1C1E; --plat-ink: #fff; --accent: #0F6B63; --accent-ink: #fff;
+  --badge-bg: #1A1C1E; --badge-ink: #fff; --alert-bg: #B3261E; --alert-ink: #fff; --line: #9A958B;
+  --amber-bg: #FBEFD5; --amber-ink: #6B4A0B;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --font-head: "Space Grotesk", Inter, system-ui, sans-serif;
+  --radius: 16px; --pill: 6px;
+}
+html[data-design="lists"][data-theme="dark"] body.jp-site {
+  --md-surface: #121416; --band: #1E2124; --card: #1E2124; --md-on-surface: #EDEBE6; --md-on-surface-variant: #A3A7AD;
+  --md-surface-container-highest: #2A2E32; --md-outline-variant: #2E3236; --md-outline: #6E737A;
+  --ok: #5BC28A; --late: #FF7A70; --warn: #F0B357; --plat: #EDEBE6; --plat-ink: #121416; --accent: #7FD3C8; --accent-ink: #0B2A27;
+  --badge-bg: #EDEBE6; --badge-ink: #121416; --alert-bg: #8E2019; --alert-ink: #fff; --line: #6E737A;
+  --amber-bg: #3D2E12; --amber-ink: #F5D9A0;
+}
+/* Train colours: regional in teal, long distance in ink */
+html[data-design="lists"] .cat-reg { --tc: #0F6B63; --ti: #fff; }
+html[data-design="lists"] .cat-ld { --tc: #1A1C1E; --ti: #fff; }
+html[data-design="lists"][data-theme="dark"] .cat-reg { --tc: #2E9C90; --ti: #fff; }
+html[data-design="lists"][data-theme="dark"] .cat-ld { --tc: #EDEBE6; --ti: #121416; }
+/* Headline times in the heading face */
+html[data-design="lists"] .jp-site .conn-top .jt b, html[data-design="lists"] .cx-t b { letter-spacing: -.02em; }
+html[data-design="lists"] .jp-title { font-family: var(--font-head); }
+html[data-design="lists"] body.jp-site { --md-surface-container-high: var(--card); }
+/* Round option chips and buttons, a light outline */
+html[data-design="lists"] .cxc-chip, html[data-design="lists"] .cx-chip, html[data-design="lists"] .cx-btn, html[data-design="lists"] .bd-btn { border-radius: 999px; border-color: var(--md-outline-variant); }
+html[data-design="lists"] .cx-btn.on { border-color: var(--md-on-surface); }
+html[data-design="lists"] .jp-dbswap { box-shadow: none; border: 1px solid var(--md-outline-variant); }
+html[data-design="lists"] .cxc-chip { background: var(--card); }
+html[data-design="lists"] .cxc-chip.on { border-color: var(--md-on-surface); }
+/* Greeting above the planner form (before a search) */
+.jp-hello { margin: 16px 16px 4px; font: 700 34px/1.1 var(--font-head); letter-spacing: -.02em; }
+html:not([data-design="lists"]) .jp-hello { display: none; }
+@media (min-width: 1000px) { .jp-hello { margin: 24px 0 8px; font-size: 40px; } }

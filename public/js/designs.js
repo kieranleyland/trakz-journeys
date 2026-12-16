@@ -1,7 +1,9 @@
-// Five designs for the same layout: palette, typeface and corner style. Stored per device.
+// Designs for the same layout: palette, typeface and corner style. Stored per device.
 import { storage } from './util.js';
 
 export const DESIGNS = [
+  { id: 'lists', name: 'Live lists', note: 'Warm and calm, day or night', theme: 'light', font: 'Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700',
+    bg: '#F3F1EC', ink: '#1A1C1E', rt: '#1B7A47', plat: '#1A1C1E', platInk: '#fff', badge: '#0F6B63', badgeInk: '#fff', accent: '#0F6B63', accentInk: '#fff', r: 6, face: 'Inter' },
   { id: 'midnight', name: 'Midnight', note: 'Dark navy', theme: 'dark', font: 'Figtree:wght@400;500;600;700;800',
     bg: '#262B34', ink: '#F1F3F6', rt: '#86D36F', plat: '#1C46B8', platInk: '#fff', badge: '#F4F5F7', badgeInk: '#13161C', accent: '#A996FF', accentInk: '#13161C', r: 4, face: 'Figtree' },
   { id: 'daylight', name: 'Daylight', note: 'Light and crisp', theme: 'light', font: 'Figtree:wght@400;500;600;700;800',
@@ -14,15 +16,22 @@ export const DESIGNS = [
     bg: '#FFFDF8', ink: '#2A251F', rt: '#2E7D32', plat: '#2A251F', platInk: '#FFFDF8', badge: '#2A251F', badgeInk: '#FFFDF8', accent: '#8A4B2A', accentInk: '#FFFDF8', r: 3, face: 'Figtree' },
 ];
 
-export const DEFAULT_DESIGN = 'daylight';
-export const currentDesign = () => DESIGNS.find((d) => d.id === storage.get('trakz.design', DEFAULT_DESIGN)) || DESIGNS[1];
+export const DEFAULT_DESIGN = 'lists';
+// Live lists became the default in December 2026: move people still on the old default across once
+if (!storage.get('trakz.d3', false)) {
+  if (storage.get('trakz.design', 'daylight') === 'daylight') storage.set('trakz.design', 'lists');
+  storage.set('trakz.d3', true);
+}
+export const currentDesign = () => DESIGNS.find((d) => d.id === storage.get('trakz.design', DEFAULT_DESIGN)) || DESIGNS[0];
+/** Designs that follow the device's light / dark setting, or the one chosen with the switch. */
+export const followsMode = (id) => id === 'lists' || id === 'daylight';
 
-// Light / dark: Daylight follows the device setting unless chosen here. The other designs keep their own.
+// Light / dark: Live lists and Daylight follow the device setting unless chosen here. The other designs keep their own.
 export const MODES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 export const currentMode = () => storage.get('trakz.mode', 'auto');
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 function themeFor(d) {
-  if (d.id !== 'daylight') return d.theme;
+  if (!followsMode(d.id)) return d.theme;
   const m = currentMode();
   return m === 'auto' ? (dark.matches ? 'dark' : 'light') : m;
 }
@@ -30,7 +39,7 @@ dark.addEventListener('change', () => applyDesign(currentDesign().id));
 export function setMode(m) { storage.set('trakz.mode', m); applyDesign(currentDesign().id); }
 
 export function applyDesign(id) {
-  const d = DESIGNS.find((x) => x.id === id) || DESIGNS[1];
+  const d = DESIGNS.find((x) => x.id === id) || DESIGNS[0];
   storage.set('trakz.design', d.id);
   const html = document.documentElement;
   html.dataset.design = d.id;
@@ -57,7 +66,7 @@ export function openDesigns() {
   sheet.innerHTML = `<div class="db-sheet-body" role="dialog" aria-modal="true" aria-label="Choose a design">
     <h2>Choose a design</h2>
     <p>Same layout, different look. Saved on this device.</p>
-    <div class="db-modes" role="group" aria-label="Light or dark (Daylight)"><span>Daylight appearance</span>${MODES.map(([m, label]) => `<button data-mode-pick="${m}" aria-pressed="${currentMode() === m}">${label}</button>`).join('')}</div>
+    <div class="db-modes" role="group" aria-label="Light or dark (Live lists and Daylight)"><span>Day or night (Live lists, Daylight)</span>${MODES.map(([m, label]) => `<button data-mode-pick="${m}" aria-pressed="${currentMode() === m}">${label}</button>`).join('')}</div>
     <div class="db-designs">${DESIGNS.map((d) => `
       <button class="db-design" data-design="${d.id}" aria-pressed="${d.id === cur}">${preview(d)}<span class="nm">${d.name}<small>${d.note}</small></span></button>`).join('')}
     </div>
@@ -65,7 +74,7 @@ export function openDesigns() {
   sheet.hidden = false;
   sheet.onclick = (e) => {
     const m = e.target.closest('[data-mode-pick]');
-    if (m) { applyDesign('daylight'); setMode(m.dataset.modePick); openDesigns(); return; }
+    if (m) { if (!followsMode(currentDesign().id)) applyDesign('lists'); setMode(m.dataset.modePick); openDesigns(); return; }
     const b = e.target.closest('[data-design]');
     if (b) { applyDesign(b.dataset.design); openDesigns(); return; }
     if (e.target === sheet) sheet.hidden = true;

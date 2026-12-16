@@ -2454,11 +2454,11 @@ export function kindHeader(kind, extra = '') {
 
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
-/** Light / dark switch, shown while the Daylight design is in use. */
-export const modeBtn = () => (document.documentElement.dataset.design !== 'daylight' ? ''
+/** Day / night switch, shown while a design that follows it is in use (Live lists, Daylight). */
+export const modeBtn = () => (!['lists', 'daylight'].includes(document.documentElement.dataset.design) ? ''
   : document.documentElement.dataset.theme === 'dark'
-    ? `<button class="db-iconbtn" data-act="mode" data-to="light" aria-label="Switch to light mode">${SUN}</button>`
-    : `<button class="db-iconbtn" data-act="mode" data-to="dark" aria-label="Switch to dark mode">${MOON}</button>`);
+    ? `<button class="db-iconbtn" data-act="mode" data-to="light" aria-label="Switch to day mode">${SUN}</button>`
+    : `<button class="db-iconbtn" data-act="mode" data-to="dark" aria-label="Switch to night mode">${MOON}</button>`);
 const wide = () => window.matchMedia('(min-width: 1000px)').matches;
 const ll = (crs) => { const s = state.stationByCrs.get(crs); return s && s.la != null ? [s.lo, s.la] : null; };
 
@@ -2617,6 +2617,7 @@ function render() {
   const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
   el.innerHTML = `
     ${kindHeader('route', ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : '')}
+    ${ready ? '' : `<h2 class="jp-hello">${greeting()}</h2>`}
     <div class="db-search ${ready ? 'cx-results' : ''}"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results">${ready && route.alt && route.alt.from === route.from && route.alt.to === route.to ? `<div class="lt-orig"><div><b>Alternative connections</b><span>From ${esc(name(route.from))}</span><small>Original connection: ${esc(route.alt.orig)}</small></div><button type="button" class="db-iconbtn" data-act="alt-x" aria-label="Close alternatives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
@@ -2629,6 +2630,11 @@ function render() {
     storage.set('trakz.favRoutes', fav ? all.filter((r) => k(r) !== k(me)) : [me, ...all].slice(0, 12));
     render();
   });
+}
+
+/** Greeting at the top of the planner, by the time of day on this device. */
+export function greeting(h = new Date().getHours()) {
+  return h >= 5 && h < 12 ? 'Good morning!' : h >= 12 && h < 18 ? 'Good afternoon!' : h >= 18 && h < 22 ? 'Good evening!' : 'Good night!';
 }
 
 // ---------- Station and stop search: a dropdown under the From / To / Via fields ----------
