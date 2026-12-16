@@ -2239,3 +2239,18 @@ html[data-design="lists"] .db-tabbar a.on svg { background: var(--on-bg, #EAF5F3
 }
 /* Planner title alone on the left, its buttons on the right (the mockup) */
 html[data-design="lists"] .jp-dbhead .jp-title { flex: 1; }
+/* Departures, exactly as the mockup: no day/night button or date line above the cards, late is always red */
+html[data-design="lists"] .bd-titlebar [data-act="mode"] { display: none; }
+html[data-design="lists"] .bd-list > .bd-dateline { display: none; }
+html[data-design="lists"] .bd-list { margin-top: 0; padding-top: 12px; }
+html[data-design="lists"] .bdc .bd-t em.warn { color: var(--late); }
+html[data-design="lists"] .bd-list > .bd-notes { margin: 0 12px 10px; }
+@media (min-width: 1100px) {
+  /* Desktop: the list in a 465px column flush to the left, the map filling the rest */
+  html[data-design="lists"].split-map .jp-site .page { margin-right: 0; width: 465px; }
+  html[data-design="lists"].split-map .jp-site .page-body { padding: 0; max-width: none; }
+  html[data-design="lists"].split-map .db-search.bd-stack { max-width: none; }
+  html[data-design="lists"].split-map .bd-map { left: 465px; width: auto; }
+  html[data-design="lists"].split-map .site-foot { margin: 16px 16px 32px; padding: 0; }
+  html[data-design="lists"] .bd-top2 { padding-top: 16px; }
+}
