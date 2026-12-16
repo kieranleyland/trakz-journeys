@@ -2360,3 +2360,13 @@ html[data-design="lists"] .db-calls li > .db-times > div { line-height: 20px; }
 html[data-design="lists"] .db-calls li > .db-dot, html[data-design="lists"] .db-calls li > .db-cname, html[data-design="lists"] .db-calls li > .db-cpl { grid-row: 1; }
 html[data-design="lists"] .db-calls li > .db-stopnote { margin: 10px 0 4px; }
 html[data-design="lists"] .db-calls li > .db-stopnote + .db-stopnote { margin-top: 0; }
+
+/* Departures on phones: the station search stays at the top while the list scrolls */
+@media (max-width: 999px) {
+  html[data-design="lists"] .bd-stack > .db-search-form, html[data-design="lists"] .bd-stack .bd-top2 { display: contents; }
+  html[data-design="lists"] .bd-stack .bd-titlebar { position: sticky; top: 0; z-index: 15; background: var(--band); padding: calc(14px + env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid transparent; }
+  html[data-design="lists"] .bd-stack .bd-top2 > .bd-seg, html[data-design="lists"] .bd-stack .bd-top2 > .bd-group { box-shadow: 0 0 0 100vmax var(--band); }
+  html[data-design="lists"] .bd-stack .bd-top2 > .bd-seg { margin: 0 16px 10px; clip-path: inset(0 -16px -10px -16px); }
+  html[data-design="lists"] .bd-stack .bd-top2 > .bd-group { margin: 0 16px 14px; clip-path: inset(0 -16px -14px -16px); }
+  html[data-design="lists"] .bd-stack .db-search-results { border-top: 1px solid var(--line2, var(--md-outline-variant)); }
+}
