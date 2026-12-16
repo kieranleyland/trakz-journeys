@@ -2031,9 +2031,8 @@ function lengthChanges(l, svc) {
       const n = lens.get(c.crs);
       if (!n) continue;
       if (prev && n !== prev) {
-        // The change happens at the stop before the first one with the new length
-        const at = after[after.indexOf(c) - 1];
-        push({ crs: at.crs, before: prev, after: n, keep: null, front: null, src: 'live' });
+        // Darwin gives the length leaving each stop (1W61 to Weymouth: 10 coaches to Pokesdown, 5 from Bournemouth, where it divides)
+        push({ crs: c.crs, before: prev, after: n, keep: null, front: null, src: 'live' });
       }
       prev = n;
     }
