@@ -8,7 +8,7 @@ import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt, crowdLevel } from './tfl
 import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
-import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
+import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 
@@ -24,8 +24,11 @@ const b = {
 const center = () => b.at ?? wallNow();
 // One board for departures and arrivals: a train leaving is a departure; one ending here is an arrival
 const ROWS = { dep: true, arr: true, ...storage.get('trakz.boardRows', {}) };
-const rowMode = (x) => (x.depW === null || x.depW === undefined) && (x.passW === null || x.passW === undefined) ? 'arr' : 'dep';
-const timeOf = (c) => c.passW ?? c.depW ?? c.arrW;
+/** Departures or Arrivals (the switch at the top). Arrivals lists every train that arrives here, by its arrival time. */
+const VIEW = { v: storage.get('trakz.boardView', 'dep') === 'arr' ? 'arr' : 'dep' };
+const has = (w) => w !== null && w !== undefined;
+const rowMode = (x) => (has(x.passW) ? 'dep' : VIEW.v === 'arr' ? 'arr' : 'dep');
+const timeOf = (c) => c.passW ?? (VIEW.v === 'arr' ? c.arrW ?? c.depW : c.depW ?? c.arrW);
 /** Kind of movement, for the "show" settings. */
 const kindOf = (x) => (x.flags.includes('F') ? 'freight' : x.flags.includes('E') ? 'ecs' : x.passW !== null && x.passW !== undefined ? 'pass' : x.flags.includes('B') ? 'bus' : 'pax');
 const SHOW = [['pass', 'Passing trains'], ['freight', 'Freight trains'], ['ecs', 'Not in service']];
@@ -264,7 +267,8 @@ function visible({ all = false } = {}) {
     const k = kindOf(x);
     if (k === 'pax' || k === 'bus' ? !b.modes[modeOf(x)] : !b.show[k]) return false;
     if (op && x.atoc !== op) return false;
-    if (!ROWS[rowMode(x)]) return false;
+    // Departures: not trains that end here; Arrivals: not trains that start here
+    if (!has(x.passW) && (VIEW.v === 'arr' ? !has(x.arrW) : !has(x.depW))) return false;
     // Calling before / after: the train calls at that station earlier / later than here
     for (const dir of ['before', 'after']) {
       if (!b.filter[dir] || !b.viaAt[dir]) continue;
@@ -557,22 +561,37 @@ function rowHtml(x, i) {
   const passing = x.passW !== null && x.passW !== undefined;
   const what = `${fmtWall(timeOf(x))} ${svcName(x)} ${rm === 'dep' ? 'to' : 'from'} ${other}${rm === 'arr' ? ', terminates here' : ''}`;
   const gone = nowMode() && isPast(x);
-  return `<li class="bd-row ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
+  const lvl = busyLevel(l?.s, x);
+  const termAt = rm === 'dep' && !st?.x ? terminates(l?.s) : null;
+  const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null;
+  const opName = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : x.flags.includes('B') ? 'Rail replacement bus' : (operatorName(x.atoc) || svcName(x));
+  // Bands across the card, as the mockup: red for a cancelled train (with why), grey for what else to know
+  const bands = [];
+  if (st?.x) bands.push(`<div class="bd-band bad">${XC_I}<span>${xWords(x, l?.s)}</span>${l?.reason || st.reason ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${l?.reason || st.reason ? `<div class="bd-why bad" hidden>${esc(l?.reason || st.reason)}</div>` : ''}`);
+  else {
+    if (termAt) bands.push(`<div class="bd-band">${WARN_I}<span>${termAt.here ? 'Terminates here' : `Terminates at ${esc(termAt.name)}`}</span></div>`);
+    if (pc) bands.push(`<div class="bd-band ${pc.x ? 'bad2' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
+    if (st?.reason) bands.push(`<div class="bd-band">${CLOCK_I}<span>Delay: ${esc(st.reason)}</span></div>`);
+  }
+  return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
-        <span class="bd-top"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-name">${kind === 'freight' || kind === 'ecs' ? esc(x.hc || '') : esc(svcName(x))}</span>${tag ? `<span class="bd-tag">${tag}</span>` : ''}${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}${occ(busyLevel(l?.s, x))}</span>
-        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : `${rm === 'dep' ? 'to' : 'from'} ${endsHtml(other, rm !== 'dep')}`}</span>
-        ${rm === 'arr' && !passing ? '<span class="bd-term">Terminates here</span>' : ''}
-        ${(() => { const t = rm === 'dep' && !st?.x ? terminates(l?.s) : null; return t ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${t.here ? 'Terminates here' : `Terminates at ${esc(t.name)}`}</span>` : ''; })()}
-        ${(() => { const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null; return pc ? `<span class="bd-warn ${pc.x ? 'bad' : 'info'}" title="${esc(patternWords(pc))}"><span class="bd-alert ${pc.x ? 'x' : ''}" aria-hidden="true">${pc.x ? '✕' : '!'}</span>${patternLabel(pc)}<small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span>` : ''; })()}
-        ${st?.x ? `<span class="bd-warn"><span class="bd-alert x" aria-hidden="true">✕</span>${xWords(x, l?.s)}</span>`
-          : st?.reason ? `<span class="bd-warn"><span class="bd-alert" aria-hidden="true">!</span>${esc(st.reason)}</span>` : ''}
+        <span class="bd-op"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-opn">${esc(opName)}</span><span class="bd-hc">${esc(x.hc || '')}</span>${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}</span>
+        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : endsHtml(other, rm !== 'dep')}</span>
+        ${lvl ? `<span class="bd-occ">${occ(lvl)}<span>${OCC_WORD[lvl]}</span></span>` : ''}
+        ${rm === 'arr' && !passing && !has(x.depW) ? '<span class="bd-term">Terminates here</span>' : ''}
       </span>
       <span class="bd-pl ${platChanged ? 'changed' : ''}">${plat ? `Pl. ${esc(plat)}` : ''}</span>
     </button>
+    ${bands.join('')}
   </li>`;
 }
+const OCC_WORD = ['', 'Quiet', 'Some seats free', 'Busy', 'Very busy'];
+const XC_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
+const WARN_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
+const CLOCK_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const INFO_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg>';
 
 const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
 const SLIDERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M17 7h4M3 17h4M11 17h10"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
@@ -584,7 +603,6 @@ function filterText() {
   const f = [];
   for (const dir of ['before', 'after']) if (b.filter[dir]) f.push(`Calling ${dir} ${state.stationByCrs.get(b.filter[dir])?.n || b.filter[dir]}`);
   if (b.filter.op) f.push(operatorName(b.filter.op) || b.filter.op);
-  if (!ROWS.dep || !ROWS.arr) f.unshift(ROWS.dep ? 'Departures only' : 'Arrivals only');
   return f.length ? f.join(' · ') : 'None';
 }
 
@@ -616,10 +634,6 @@ function openFilter() {
   const draw = () => {
     back.innerHTML = `<div class="wd bd-fdlg" role="dialog" aria-modal="true" aria-labelledby="bf-title">
       <div class="wd-head"><h2 id="bf-title">Filter</h2><button type="button" class="wd-x" data-bf="close" aria-label="Close (keeps changes)" title="Close">${X}</button></div>
-      <div class="bd-fshow" role="group" aria-label="Show">
-        <label class="bd-fcheck"><input type="checkbox" data-bfshow="dep" ${f.dep ? 'checked' : ''}><span>Departures</span></label>
-        <label class="bd-fcheck"><input type="checkbox" data-bfshow="arr" ${f.arr ? 'checked' : ''}><span>Arrivals <small>(trains ending here)</small></span></label>
-      </div>
       ${['before', 'after'].map((dir) => `<p class="bd-flabel">Calling ${dir}</p>
       <label class="bd-field bd-fstation"><input data-end="filter-${dir}" data-dir="${dir}" value="${esc(state.stationByCrs.get(f[dir])?.n || '')}" placeholder="Any station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Calling ${dir}: station">${f[dir] ? `<button type="button" class="bd-x" data-bfclear="${dir}" aria-label="Clear station">${X}</button>` : ''}</label>`).join('')}
       <button type="button" class="wd-accept" data-bf="accept">Accept</button>
@@ -672,16 +686,21 @@ function render() {
   const c = center();
   const stop = isStop(b.crs);
   const rows = stop ? stopVisible() : visible();
-  const dayOf = (w) => new Date(dateWallMs(wallDate(w))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+  const dayOf = (w) => new Date(dateWallMs(wallDate(w))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', ...(wallDate(w).slice(0, 4) === wallDate(wallNow()).slice(0, 4) ? {} : { year: 'numeric' }) }).replace(',', '');
   const when = `${b.at === null || wallDate(c) === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(wallDate(c))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`;
   el.innerHTML = `
-    ${kindHeader('board')}
     <div class="db-search bd-stack"><div class="db-search-form">
-      <div class="jp-form bd-form jp-dbform">
-        <label class="bd-field"><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
-        <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
-        ${stop ? '' : `<button type="button" class="bd-opt" data-filterdlg aria-haspopup="dialog"><span class="bd-oi">${FUNNEL}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev">${CHEV}</span></button>`}
-        <button type="button" class="bd-opt" data-panel="modes"><span class="bd-oi">${SLIDERS}</span><span>Means of transport</span><b>${esc(modesText())}</b><span class="bd-chev">${CHEV}</span></button>
+      <div class="bd-top2">
+        <div class="bd-titlebar">
+          <label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input data-end="board" value="${esc(st?.n || '')}" placeholder="Choose a station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
+          <span class="narrow-only">${modeBtn()}</span>
+        </div>
+        ${stop ? '' : `<div class="bd-seg" role="tablist" aria-label="Departures or arrivals"><button type="button" role="tab" data-view="dep" aria-selected="${VIEW.v === 'dep'}">Departures</button><button type="button" role="tab" data-view="arr" aria-selected="${VIEW.v === 'arr'}">Arrivals</button></div>`}
+        <div class="bd-group">
+          <button type="button" class="bd-opt" data-whendlg aria-haspopup="dialog"><span class="bd-oi">${CAL}</span><span>Date/Time</span><b>${b.live ? 'Live' : esc(when)}</b><span class="bd-chev">${CHEV}</span></button>
+          ${stop ? '' : `<button type="button" class="bd-opt" data-filterdlg aria-haspopup="dialog"><span class="bd-oi">${FUNNEL}</span><span>Filter</span><b>${esc(filterText())}</b><span class="bd-chev">${CHEV}</span></button>`}
+          <button type="button" class="bd-opt" data-panel="modes"><span class="bd-oi">${SLIDERS}</span><span>Means of transport</span><b>${esc(modesText())}</b><span class="bd-chev">${CHEV}</span></button>
+        </div>
       </div></div>
       <div class="db-search-results"><div class="jp-results bd-list">
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
@@ -693,7 +712,7 @@ function render() {
             <button class="jp-more" data-act="later">Later</button>`
           : `${bannersHtml(rows)}
             <ul class="bd-rows">${rows.map(rowHtml).join('') || `<li class="jp-empty">No trains${b.filter.before || b.filter.after || b.filter.op ? ' match the filter' : modesText() !== 'All' ? ' for the means of transport chosen' : ''} in this time range.</li>`}</ul>
-            <button class="jp-more" data-act="later">Later</button>
+            <button class="jp-more" data-act="later">Later ${VIEW.v === 'arr' ? 'arrivals' : 'departures'}</button>
             ${usageHtml()}`}
       </div></div>
     </div>`;
@@ -733,6 +752,12 @@ function wire(el) {
     schedule();
     if (b.live) refresh().then(render); else render();
   };
+  el.querySelectorAll('[data-view]').forEach((x) => (x.onclick = () => {
+    if (VIEW.v === x.dataset.view) return;
+    VIEW.v = x.dataset.view;
+    storage.set('trakz.boardView', VIEW.v);
+    render();
+  }));
   el.querySelectorAll('[data-mode]').forEach((x) => (x.onclick = async () => {
     if (b.mode === x.dataset.mode) return;
     b.mode = x.dataset.mode;
@@ -801,7 +826,20 @@ const splitInfo = (e) => {
   if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
   e.preventDefault();
   e.stopPropagation();
-  emit('toast', i.dataset.split);
+  const card = i.closest('.bd-row');
+  if (!card) { emit('toast', i.dataset.split); return; }
+  let w = card.querySelector('.bd-why.split');
+  if (!w) { w = document.createElement('div'); w.className = 'bd-why split'; w.textContent = i.dataset.split; w.hidden = true; card.querySelector('.bd-main').after(w); }
+  w.hidden = !w.hidden;
+  i.setAttribute('aria-expanded', String(!w.hidden));
 };
+document.addEventListener('click', (e) => {
+  const y = e.target.closest?.('[data-why]');
+  if (!y) return;
+  const w = y.closest('.bd-row')?.querySelector('.bd-why:not(.split)');
+  if (!w) return;
+  w.hidden = !w.hidden;
+  y.setAttribute('aria-expanded', String(!w.hidden));
+});
 document.addEventListener('click', splitInfo, true);
 document.addEventListener('keydown', splitInfo, true);

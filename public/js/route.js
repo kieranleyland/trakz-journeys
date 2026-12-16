@@ -1154,20 +1154,29 @@ function connCard(j, i, now) {
   const depRt = rt(j.depW, l0.dep, l0.known, l0.x);
   const arrRt = rt(j.arrW, lN.arr, lN.arr !== null, lN.x && !l0.x);
   const n = j.changes;
+  const plus = (() => { const d = Math.round((dateWallMs(wallDate(j.arrW)) - dateWallMs(wallDate(j.depW))) / 86_400_000); return d > 0 ? `<sup class="cx-plus" title="Arrives ${d === 1 ? 'the next day' : `${d} days later`}">+${d}</sup>` : ''; })();
+  const late = lives.find((l) => !l.x && ((l.dep ?? 0) >= 5 || (l.arr ?? 0) >= 5 || l.delayed));
+  // One band of what to know, as the mockup: cancelled (red), else connection or line trouble, else a delay with its reason (amber)
+  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const XC = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
+  const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
+  const band = cancelled ? `<div class="lx-band bad">${XC}<span>Trip is not possible${reason ? `: ${esc(reason)}` : ''}</span></div>`
+    : warn ? `<div class="lx-band">${WARN}<span>${esc(warn)}</span></div>`
+    : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
+    : late ? `<div class="lx-band">${CLOCK}<span>Delay${reason ? `: ${esc(reason)}` : `: expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`}</span></div>` : '';
   return `
-    <li class="conn cx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
-      <div class="cx-top">
-        <span class="cx-t"><b class="${l0.x ? 'struck' : ''}">${fmtWall(j.depW)}</b>${depRt}</span><span class="cx-dash">-</span><span class="cx-t"><b class="${lN.x ? 'struck' : ''}">${fmtWall(j.arrW)}${(() => { const d = Math.round((dateWallMs(wallDate(j.arrW)) - dateWallMs(wallDate(j.depW))) / 86_400_000); return d > 0 ? `<sup class="cx-plus" title="Arrives ${d === 1 ? 'the next day' : `${d} days later`}">+${d}</sup>` : ''; })()}</b>${arrRt}</span>
-        <span class="cx-meta">| ${durShort(j.arrW - j.depW)} | ${n === 0 ? 'direct' : `${n} transfer${n === 1 ? '' : 's'}`}</span>
-        ${busy ? occIcons(busy) : ''}
+    <li class="conn cx lx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
+      <div class="lx-top">
+        <span class="lx-t"><b class="${l0.x ? 'struck' : ''}">${fmtWall(j.depW)}</b>${depRt}</span><span class="lx-dash">–</span><span class="lx-t"><b class="${lN.x ? 'struck' : ''}">${fmtWall(j.arrW)}${plus}</b>${arrRt}</span>
+        <span class="lx-meta">${durMid(j.arrW - j.depW)} · ${n === 0 ? 'Direct' : `${n} change${n === 1 ? '' : 's'}`}</span>
       </div>
-      <div class="cx-legs">${j.legs.map(legBadges).join('')}</div>
-      <div class="cx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="conn-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
-      ${cancelled ? `<div class="conn-stopx">${ICON.xcircle}<span>Trip is not possible</span></div>` : ''}
-      ${!cancelled && tightAt(j) ? `<div class="conn-tight"><span class="db-ic" aria-hidden="true">!</span><span>${esc(tightText(tightAt(j)))}</span></div>` : ''}
-      ${warn ? `<div class="conn-warn">${esc(warn)}</div>` : reason ? `<div class="conn-warn soft">${esc(reason)}</div>` : ''}
+      <div class="lx-legs">${j.legs.map(legBadges).join('<span class="lx-gap" aria-hidden="true"></span>')}</div>
+      <div class="lx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="lx-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
+      ${band}
     </li>`;
 }
+/** "1h 54m", "46m" */
+const durMid = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 
 function stationInput(end, st, placeholder) {
   return `<input data-end="${end}" value="${esc(st?.n || '')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="${end === 'from' ? 'From' : end === 'to' ? 'To' : 'Via'}">`;
@@ -1187,7 +1196,7 @@ function formHtml() {
   // From today to the last day with a timetable (about four weeks ahead)
   const cDate = wallDate(c);
   const o = route.opts;
-  const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? 'Now' : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
+  const when = `${route.mode === 'arr' ? 'Arrive ' : ''}${route.at === null ? (route.mode === 'arr' ? 'Now' : 'Leave now') : `${cDate === wallDate(wallNow()) ? 'Today' : new Date(dateWallMs(cDate)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })}, ${fmtWall(c)}`}`;
   const optsText = optionsText();
   const opt = (panel, icon, label, value) => `<button type="button" class="bd-opt" ${panel === 'opts' ? 'data-optpage="opts"' : panel === 'when' ? 'data-whendlg' : `data-fpanel="${panel}"`} aria-expanded="${route.fPanel === panel}"><span class="bd-oi">${icon}</span><span>${label}</span><b>${esc(value)}</b><span class="bd-chev ${route.fPanel === panel ? 'open' : ''}">${F_CHEV}</span></button>`;
   if (route.showResults && a && b && route.from !== route.to && !wide()) {
@@ -1206,13 +1215,13 @@ function formHtml() {
       <button type="button" class="cxc-when" data-whendlg><span class="bd-oi">${F_CAL}</span>${esc(when)}</button>
     </div>
     <div class="cxc-chips" role="toolbar" aria-label="Search options">
-      <button type="button" class="cxc-chip cxc-opts" data-optpage="opts"><span class="cxc-oi">${F_SLIDERS}${n ? '<i></i>' : ''}</span>Options${n ? ` (${n})` : ''}</button>
       ${chip('data-chip="fastest"', 'Fastest connections', o.fastest !== false)}
       ${chip('data-optdirect="via"', 'Stopovers', !!v)}
       ${chip('data-optdirect="modes"', 'Means of transport', off)}
       ${chip('data-chip="fewer"', 'Fewer changes', !!o.fewer)}
       ${chip('data-chip="viable"', 'Viable connections only', !!o.viable)}
       ${chip('data-chip="direct"', 'Direct services', !!o.direct)}
+      <button type="button" class="cxc-chip cxc-opts" data-optpage="opts"><span class="cxc-oi">${F_SLIDERS}${n ? '<i></i>' : ''}</span>More options${n ? ` (${n})` : ''}</button>
     </div>`;
   }
   return `
@@ -1440,8 +1449,8 @@ function startHtml() {
   const now = wallNow();
   const dayRoutes = yourDayRoutes();
   return `
-    ${dayRoutes.routes.length ? `<section class="jp-day" aria-label="Your day"><h3>Your day</h3><p class="jp-day-sub">Next 2 hours, from ${dayRoutes.from}</p><ul>${dayRoutes.routes.map((r) => `
-      <li data-dayroute="${esc(`${r.from}|${r.to}`)}"><span class="jp-day-dot"></span><span class="jp-day-t"><b>${esc(name(r.from))} → ${esc(name(r.to))}</b><small>Checking live times…</small></span></li>`).join('')}</ul></section>` : ''}
+    ${dayRoutes.routes.length ? `<section class="jp-yday" aria-label="Your day"><h3>Your day</h3><p class="jp-yday-sub">Next 2 hours, from ${dayRoutes.from}</p><ul>${dayRoutes.routes.map((r) => `
+      <li data-dayroute="${esc(`${r.from}|${r.to}`)}"><span class="jp-yday-dot"></span><span class="jp-yday-t"><b>${esc(name(r.from))} → ${esc(name(r.to))}</b><small>Checking live times…</small></span></li>`).join('')}</ul></section>` : ''}
     ${!trips.length ? '<div class="jp-nosaved"><b>You have no saved journeys</b><span>Open a connection and tap the bookmark to keep it here.</span><button type="button" class="jp-plan" data-act="plan">Plan a journey</button></div>' : ''}
     <button type="button" class="jp-fab" data-act="mode" data-to="${document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'}" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'}">${document.documentElement.dataset.theme === 'dark' ? SUN : MOON}</button>
     ${trips.length ? `<h3 class="jp-h">Your journeys</h3><ul class="jp-saved">${trips.map((t, i) => `
@@ -1516,7 +1525,7 @@ function fillDay(el) {
     if (!v.n) { small.textContent = 'No direct trains on the departure board in the next 2 hours'; li.className = 'na'; }
     else if (bits.length) { small.textContent = `${bits.join(', ')}${v.why ? `: ${v.why}` : ''}`; li.className = v.xs ? 'bad' : 'warn'; }
     else { small.textContent = `Good service: ${v.n} ${v.n === 1 ? 'train' : 'trains'} running on time`; li.className = 'ok'; }
-    if (v.msg) { const m = document.createElement('span'); m.className = 'jp-day-msg'; m.textContent = `At ${name(from)}: ${plainText(v.msg)}`; li.querySelector('.jp-day-t').append(m); if (li.className === 'ok') li.className = 'warn'; }
+    if (v.msg) { const m = document.createElement('span'); m.className = 'jp-yday-msg'; m.textContent = `At ${name(from)}: ${plainText(v.msg)}`; li.querySelector('.jp-yday-t').append(m); if (li.className === 'ok') li.className = 'warn'; }
   });
 }
 
@@ -1566,7 +1575,7 @@ function listHtml() {
   });
   const hidden = [...hide].filter((j) => showable(j)).length;
   const first = route.rows[0] ? wallDate(route.rows[0].depW) : wallDate(route.at ?? wallNow());
-  const long = new Date(dateWallMs(first)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+  const long = new Date(dateWallMs(first)).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', ...(first.slice(0, 4) === wallDate(wallNow()).slice(0, 4) ? {} : { year: 'numeric' }) });
   return `
     <div class="cx-dateline"><span>${long}</span><button type="button" class="cx-btn ${route.at === null ? 'on' : ''}" data-act="now">Now</button><button type="button" class="cx-btn" data-more="earlier">Earlier</button></div>
     ${route.finding ? '<p class="cx-finding">Looking for connections with changes…</p>' : ''}
