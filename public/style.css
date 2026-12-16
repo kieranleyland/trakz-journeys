@@ -2054,3 +2054,62 @@ html[data-design="lists"] .bd-dateline span { flex: 1; }
 html[data-design="lists"] .bd-btn { height: 36px; padding: 0 12px; border: 1px solid var(--chip-bd); border-radius: 999px; background: var(--card); color: var(--md-on-surface); font: 600 13px/1 var(--font); flex: none; width: auto; }
 html[data-design="lists"] .bd-rows .jp-empty { background: none; }
 html[data-design="lists"] .bd-btn { min-width: 0; }
+
+/* Journey details (the mockup): title header with map button, overview bar, legs with header above the stops */
+.jd-head { align-items: flex-start; padding: calc(10px + env(safe-area-inset-top)) 16px 14px 8px; gap: 4px; background: var(--card); border-bottom: 1px solid var(--line2, var(--md-outline-variant)); }
+.jd-head .db-iconbtn svg { stroke-width: 2.4; }
+.jd-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.jd-date { font: 600 13px/18px var(--font); color: var(--md-on-surface-variant); }
+.jd-titles h2 { margin: 0; font: 700 20px/1.25 var(--font-head); }
+.jd-sum { font: 600 14px/20px var(--font); color: var(--sub2, var(--md-on-surface-variant)); }
+.jd-map { width: 44px; height: 44px; flex-shrink: 0; border-radius: 999px; border: 1px solid var(--chip-bd, var(--md-outline-variant)); background: var(--card); color: var(--md-on-surface); display: grid; place-items: center; padding: 11px; cursor: pointer; }
+.jd-map svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.db-sub.jd-over { display: flex; flex-direction: column; gap: 6px; padding: 12px 20px 10px; background: var(--card); border-bottom: 1px solid var(--line2, var(--md-outline-variant)); }
+html[data-design="lists"]:not([data-theme="dark"]) .db-sub.jd-over { background: #FBFAF7; }
+.jd-bars { display: flex; gap: 3px; }
+.jd-bar { min-width: 40px; height: 24px; border-radius: 6px; background: var(--tc, #878C96); color: var(--ti, #fff); font: 700 12px/24px var(--font); text-align: center; white-space: nowrap; overflow: hidden; }
+.jd-bar.line { background: var(--md-on-surface-variant); }
+.jd-chg { flex: 0 0 18px; height: 24px; border-radius: 6px; background: repeating-linear-gradient(90deg, #C9C4B9 0 3px, transparent 3px 6px); }
+.jd-lbl { display: flex; justify-content: space-between; gap: 8px; font: 600 12px/16px var(--font); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.jd-lbl .mid { text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-foot { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 3; display: flex; gap: 8px; padding: 12px 20px 16px; background: var(--card); border-top: 1px solid var(--line2, var(--md-outline-variant)); }
+@media (min-width: 1000px) { .jd-foot { bottom: 0; } }
+.jd-save { flex: 1; height: 48px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink); font: 700 15px/1 var(--font); cursor: pointer; }
+.jd-save.on { background: var(--on-bg, var(--md-surface-container-highest)); color: var(--on-fg, var(--md-on-surface)); }
+.jd-share { height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--chip-bd, var(--md-outline-variant)); background: var(--card); color: var(--md-on-surface); font: 600 15px/1 var(--font); cursor: pointer; }
+/* Legs */
+html[data-design="lists"] .db-legs { background: var(--card); padding: 0 20px 16px; }
+html[data-design="lists"] .db-leg.jl { padding: 0; background: var(--card); }
+.jl-head { display: flex; align-items: center; gap: 10px; padding: 14px 0 6px; }
+.jl-badge.db-badge { height: 24px; padding: 0 8px; border-radius: 6px; background: var(--tc, var(--badge-bg)); color: var(--ti, var(--badge-ink)); font: 700 12px/24px var(--font); flex-shrink: 0; }
+.jl-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.jl-title { margin: 0; font: 700 15px/20px var(--font); }
+.jl-sub { margin: 0; display: flex; align-items: center; gap: 6px; font: 400 12px/16px var(--font); color: var(--md-on-surface-variant); }
+.db-outline.jl-info { align-self: flex-start; width: auto; height: 36px; margin: 2px 0 8px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--md-on-surface); background: none; color: var(--md-on-surface); font: 600 13px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; }
+.jl-info svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+html[data-design="lists"] .jl .db-stop, html[data-design="lists"] .jl .db-ride, html[data-design="lists"] .db-legs .db-transfer { grid-template-columns: 46px 40px minmax(0, 1fr) auto; column-gap: 8px; }
+html[data-design="lists"] .db-legs .db-tc { text-align: left; padding: 6px 0 8px; }
+html[data-design="lists"] .db-legs .db-t { line-height: 19px; }
+html[data-design="lists"] .db-legs .db-t b { font: 400 14px/19px var(--font); }
+html[data-design="lists"] .db-legs .db-t em { font: 700 13px/19px var(--font); }
+html[data-design="lists"] .db-legs .db-name { padding: 6px 0 8px; font: 600 15px/21px var(--font); }
+html[data-design="lists"] .db-legs .db-name .db-chev { display: none; }
+.jl-note { display: block; font: 400 12px/16px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-legs .db-pl { padding: 6px 0 0; background: none; color: var(--sub2, var(--md-on-surface-variant)); font: 600 13px/21px var(--font); }
+html[data-design="lists"] .db-legs .db-pl.changed { color: var(--late); }
+html[data-design="lists"] .jl .db-dot { padding-top: 9px; }
+html[data-design="lists"] .jl .db-dot i { width: 14px; height: 14px; border: 0; background: var(--tc, var(--md-on-surface)); box-shadow: none; }
+html[data-design="lists"] .jl .db-line { width: 3px; background: var(--tc, var(--md-on-surface)); }
+html[data-design="lists"] .jl .db-dur { padding: 0; }
+.db-stops.jl-stops { align-self: center; height: 36px; margin: 6px 0 6px -4px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--chip-bd, var(--md-outline-variant)); background: var(--card); color: var(--md-on-surface); font: 600 13px/1 var(--font); display: inline-flex; align-items: center; gap: 6px; width: auto; }
+.jl-caret { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); }
+.jl-caret.up { transform: rotate(-135deg) translate(-2px, -2px); }
+/* The change between trains: a grey card beside a dotted line */
+html[data-design="lists"] .db-legs .db-transfer { background: none; padding: 0; margin: 6px 0; align-items: stretch; }
+html[data-design="lists"] .db-legs .db-transfer .db-tc { visibility: hidden; }
+html[data-design="lists"] .db-legs .db-dots { margin: 0; width: 3px; background: radial-gradient(circle, #9A958B 1.5px, transparent 1.8px) center top / 3px 6px repeat-y; }
+html[data-design="lists"] .db-legs .db-transfer .db-body { padding: 10px 12px; border-radius: 12px; background: var(--paper); gap: 2px; grid-column: 3 / -1; }
+html[data-design="lists"] .db-legs .db-linkhead { margin: 0; font: 600 14px/20px var(--font); }
+html[data-design="lists"] .db-legs .db-linkhead b.late { color: var(--late); }
+html[data-design="lists"] .db-legs .db-samepl { margin: 0; font: 400 12px/16px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-legs .db-moretime { margin-top: 6px; height: 32px; border-radius: 999px; font-size: 12px; }

@@ -1638,6 +1638,7 @@ export const ICON = {
   okcircle: '<svg viewBox="0 0 24 24" aria-hidden="true" class="ico-ok"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>',
   alert: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="fill"/><path d="M12 7v6M12 16.5v.5" class="ink"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>',
+  chevL: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg>',
   map: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
@@ -1648,11 +1649,11 @@ export const ICON = {
 function dbTime(w, late, known, x) {
   return `<span class="db-t"><b>${fmtWall(w)}</b>${x ? '<em class="bad">Cancelled</em>' : known ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(w + (late || 0) * 60_000)}</em>` : ''}</span>`;
 }
-function dbStop(crs, time, plat, { changed = false, last = false, first = false, x = false } = {}) {
+function dbStop(crs, time, plat, { changed = false, last = false, first = false, x = false, note = '' } = {}) {
   return `<div class="db-stop ${first ? 'first' : ''} ${last ? 'last' : ''}">
     <div class="db-tc">${time}</div>
     <div class="db-dot" aria-hidden="true">${last ? ICON.pin : '<i></i>'}</div>
-    <a class="db-name" href="#board/${esc(String(crs).startsWith('@') ? encodeURIComponent(crs) : crs)}">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span></a>
+    <a class="db-name" href="#board/${esc(String(crs).startsWith('@') ? encodeURIComponent(crs) : crs)}">${esc(name(crs))}<span class="db-chev" aria-hidden="true">›</span>${note ? `<small class="jl-note">${note}</small>` : ''}</a>
     ${plat ? `<span class="db-pl ${changed ? 'changed' : ''}">Pl. ${esc(plat)}</span>` : ''}
     ${x ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>` : ''}
   </div>`;
@@ -1866,29 +1867,31 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const bus = l.dep.flags?.includes('B');
   const n = svc ? stops.length : null;
   const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : lv.x ? 'Cancelled' : '';
-  return `<section class="db-leg">
+  const b = busyOf(l);
+  const lastLeg = k === j.legs.length - 1;
+  return `<section class="db-leg jl cat-${trainCat(l.dep)}">
+    <div class="jl-head">
+      <span class="db-badge jl-badge cat-${trainCat(l.dep)}">${esc(svcName(l.dep))}</span>
+      <div class="jl-titles"><p class="jl-title">${esc(svcOp(l.dep))}${bus ? ' rail replacement bus' : ''} to ${esc(l.dep.dest)}</p>${b ? `<p class="jl-sub">${occIcons(b)}<span>${OCC[b.level]}</span></p>` : ''}</div>
+    </div>
+    ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
+    ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
+    <button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>
     ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX })}
     <div class="db-ride">
-      <div class="db-tc db-dur">${durShort(l.arr.arrW - l.dep.depW).replace(' ', '<br>')}</div>
+      <div class="db-tc db-dur"></div>
       <div class="db-line ${bus ? 'bus' : ''}" aria-hidden="true"></div>
       <div class="db-body">
-        <span class="db-badge cat-${trainCat(l.dep)}">${svcIcon(l.dep)}<i></i><b>${esc(svcName(l.dep))}</b></span>
-        <p class="db-to">to ${esc(l.dep.dest)}</p>
-        <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
+        <button class="db-stops jl-stops" data-stops="${k}" aria-expanded="${open}">${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops'} · ${durMid(l.arr.arrW - l.dep.depW)}<span class="jl-caret ${open ? 'up' : ''}" aria-hidden="true"></span></button>
+        ${open && !svc ? '<p class="db-small">Loading stops…</p>' : ''}
         ${lv.x ? '' : patternHtml(legPattern(l))}
         ${lv.x ? '' : lengthHtml(l, svc, true)}
         ${facilitiesHtml(svc)}
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
-        ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
-        ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
-        ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
-        <button class="db-outline" data-info="${k}">${ICON.info}<span>Journey information</span></button>
-        <button class="db-stops" data-stops="${k}" aria-expanded="${open}"><span class="db-caret ${open ? 'up' : ''}" aria-hidden="true"></span>${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops in between'}</button>
-        ${open && !svc ? '<p class="db-small">Loading stops…</p>' : ''}
       </div>
     </div>
     ${open && svc ? stopRows(stops) : ''}
-    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: k === j.legs.length - 1, x: lv.arrX })}
+    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: lastLeg, x: lv.arrX, note: lastLeg ? 'Your stop' : 'Get off here' })}
   </section>`;
 }
 
@@ -2213,20 +2216,18 @@ function detailHtml(j) {
       const risk = missed || ts.risk.has(k + 1);
       if (risk && !missed) alerts.push(`Change at ${name(l.to)} at risk: ${ts.expDep(k + 1) - ts.expArr(k) < 60_000 ? 'under a minute' : `${Math.round((ts.expDep(k + 1) - ts.expArr(k)) / 60_000)} min`} to change.`);
       const night = wait >= 5 * H && wallDate(next.dep.depW - 3 * H) !== wallDate(l.arr.arrW - 3 * H); // spans the night (an arrival after midnight counts)
-      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? 'Transfer' : risk ? '<b>Transfer at risk</b>' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : 'Transfer'}</p>${!missed && waitNow !== wait ? `<p class="db-samepl">Planned ${durShort(wait)}, now ${durShort(Math.max(0, waitNow))} with live times</p>` : ''}${missed ? MISSED_NOTE : samePlat(l, next, lives[k + 1]) ? '<p class="db-samepl">Change on same platform</p>' : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}${missed ? FIND_ALT : `<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button>`}</div></div>`);
+      step(`w${k}`, `<div class="db-transfer ${risk ? 'risk' : ''}"><div class="db-tc ${waitNow !== wait ? 'late' : ''}">${durShort(Math.max(0, waitNow))}</div><div class="db-dots" aria-hidden="true"></div><div class="db-body"><p class="db-linkhead"><span class="db-ic">${ICON.transfer}</span>${missed ? 'Change' : night ? `<b>Overnight stop in ${esc(name(l.to))}</b>` : `Change · <b class="${risk || waitNow < wait ? 'late' : ''}">${durMid(Math.max(0, waitNow))}</b>${risk ? ' · at risk' : ''}`}</p>${!missed && waitNow !== wait ? `<p class="db-samepl">Planned ${durShort(wait)}, now ${durShort(Math.max(0, waitNow))} with live times</p>` : ''}${missed ? MISSED_NOTE : samePlat(l, next, lives[k + 1]) ? `<p class="db-samepl">Stay on platform ${esc(lives[k + 1].plat || l.arr.plat || '')}</p>`.replace('platform </p>', 'the same platform</p>') : ''}${night ? '<p class="db-occwhy">No trains on tonight: this continues with the first suitable train in the morning. You need somewhere to stay.</p>' : ''}${missed ? FIND_ALT : `<button type="button" class="db-outline db-moretime" data-moretime="${k}">Increase transfer time</button>`}</div></div>`);
     }
   });
   const track = j.legs.find((l) => l.dep?.uid);
   const updated = route.liveAt ? (now - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable';
   const html = `
-    <header class="db-head">
-      <button class="db-iconbtn" data-act="results" aria-label="Back to connections">${ICON.back}</button>
-      <div class="db-titles"><h2>Connection details</h2><p>${updated}</p></div>
-      <button class="db-iconbtn ${saved ? 'on' : ''}" data-act="save" aria-pressed="${saved}" aria-label="${saved ? 'Remove from my journeys' : 'Save to my journeys'}">${ICON.save}</button>
-      ${track ? `<button class="db-iconbtn narrow-only" data-act="jmap" aria-label="Show the journey on a map">${ICON.map}</button>` : ''}
-      <button class="db-iconbtn" data-act="share" aria-label="Share">${ICON.share}</button>
+    <header class="db-head jd-head">
+      <button class="db-iconbtn" data-act="results" aria-label="Back to connections">${ICON.chevL}</button>
+      <div class="jd-titles"><span class="jd-date">${dateLong(j.depW)} · ${updated}</span><h2>${esc(name(j.legs[0].from))} to ${esc(name(j.legs.at(-1).to))}</h2><span class="jd-sum">${fmtWall(j.depW)} – ${fmtWall(j.arrW)} · ${durMid(j.arrW - j.depW)} · ${j.changes === 0 ? 'Direct' : `${j.changes} change${j.changes === 1 ? '' : 's'}`}</span></div>
+      ${track ? `<button class="jd-map narrow-only" data-act="jmap" aria-label="Show on map">${ICON.map}</button>` : ''}
     </header>
-    <div class="db-sub"><span>${dateLong(j.depW)}</span><span>Duration: ${durShort(j.arrW - j.depW)}</span></div>
+    <div class="db-sub jd-over">${overviewHtml(j)}</div>
     ${live ? `<div class="lt-bar"><button type="button" class="lt-btn" data-act="lt-refresh" aria-label="Refresh live times">${REFRESH}</button><span><b>Live tracking</b><small>${route.liveAt ? `Updated ${fmtWall(route.liveAt)}` : 'Timetable times'}</small></span>
       <button type="button" class="lt-btn lt-bell ${tripAlertsOn(tripKey(j)) ? 'on' : ''}" data-act="lt-alerts" aria-pressed="${tripAlertsOn(tripKey(j))}">${BELL}<span>${tripAlertsOn(tripKey(j)) ? 'Notifications on' : 'Notify me'}</span></button></div>
       ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
@@ -2238,10 +2239,25 @@ function detailHtml(j) {
     <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); const cls = ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''; return h.replace('class="lt-step"', `class="lt-step ${cls}"`).replace(/(<div class="lt-step now"[^>]*>)/, '$1<p class="lt-here"><span>You are here</span></p>'); }).join(''); })() : parts.join('')}</div>
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
     ${live && (ts.broken || ts.risk.size) ? '<div class="lt-altwrap"><button type="button" class="lt-alt" data-act="alts">Search for alternatives</button></div>' : ''}
-    <p class="fineprint">Live train times: National Rail. Times are UK time. Check connections before you travel.</p>`;
+    <p class="fineprint">Live train times: National Rail. Times are UK time. Check connections before you travel.</p>
+    <div class="jd-foot"><button type="button" class="jd-save ${saved ? 'on' : ''}" data-act="save" aria-pressed="${saved}">${saved ? 'Saved' : 'Save journey'}</button><button type="button" class="jd-share" data-act="share">Share</button></div>`;
   if (!wide() || !track) return html;
-  const cut = html.indexOf('<div class="db-sub">');
+  const cut = html.indexOf('<div class="db-sub');
   return `${html.slice(0, cut)}<div class="db-split"><div class="db-main">${html.slice(cut)}</div><aside class="db-side"><div class="db-mapslot" data-map="journey"></div></aside></div>`;
+}
+
+/** The journey at a glance: each ride as a bar in proportion, the changes between, start time, change stations and end time. */
+function overviewHtml(j) {
+  const bars = [];
+  const labels = [];
+  j.legs.forEach((l, k) => {
+    const d = l.kind === 'tube' ? Math.max(1, l.arrW - l.depW) : Math.max(1, l.arr.arrW - l.dep.depW);
+    bars.push(l.kind === 'tube' ? `<span class="jd-bar line" style="flex-grow:${d}"></span>` : `<span class="jd-bar cat-${trainCat(l.dep)}" style="flex-grow:${d}">${esc(svcName(l.dep))}</span>`);
+    const n = j.legs[k + 1];
+    if (n) bars.push('<span class="jd-chg" aria-hidden="true"></span>');
+  });
+  const mids = j.legs.slice(0, -1).map((l) => name(l.to));
+  return `<div class="jd-bars">${bars.join('')}</div><div class="jd-lbl"><span>${fmtWall(j.depW)}</span><span class="mid">${esc(mids.join(' · '))}</span><span>${fmtWall(j.arrW)}</span></div>`;
 }
 
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
