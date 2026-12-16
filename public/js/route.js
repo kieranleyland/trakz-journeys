@@ -2661,32 +2661,52 @@ function infoHtml(j, k) {
   // Where the train divides or another joins: a short line that forks off (or merges in) at that station, ending in
   // a button to the other part's own train page
   const tDate = String(l.dep.key).split('@')[1];
+  // By stop row: the forks there. A train can divide where it stops only to divide (1S16 at Edinburgh, no
+  // passengers): its fork goes after the last passenger stop before there (a join: before the next one after)
   const forks = new Map();
+  const allCalls = svc.calls || [];
   for (const row of svc.as || []) {
     const [k, , at] = row;
-    if ((k === 'D' || k === 'J') && !forks.has(at)) forks.set(at, { k, row });
+    if (k !== 'D' && k !== 'J') continue;
+    let i = calls.findIndex((c) => c.crs === at);
+    let via = null;
+    if (i < 0) {
+      const n = allCalls.findIndex((c) => c.crs === at);
+      if (n < 0) continue;
+      via = allCalls[n].name;
+      const before = allCalls.slice(0, n).filter((c) => !c.isPass).at(-1);
+      const after = allCalls.slice(n + 1).find((c) => !c.isPass);
+      i = k === 'D' ? calls.indexOf(before) : calls.indexOf(after);
+      if (i < 0) i = calls.findIndex((c) => c.crs === (k === 'D' ? before : after)?.crs);
+    }
+    if (i <= 0 || i >= calls.length - 1 && k === 'D') continue;
+    if (!forks.has(i)) forks.set(i, []);
+    forks.get(i).push({ k, row, via });
   }
   const iToAll = calls.findIndex((x, n) => n > iFrom && x.crs === l.to);
   const rideAt = (n) => iFrom >= 0 && n >= iFrom && (iToAll < 0 || n <= iToAll);
-  const forkRows = (f, through, crs) => {
-    const [k, , , end] = f.row;
+  const forkRows = (list, through) => list.map((f) => {
+    const [k, , crs, end] = f.row;
     const key = partKey(f.row, tDate);
     const hc = route.svc.get(key)?.hc;
-    const text = k === 'D' ? `Part to ${esc(end)}` : `Part from ${esc(end)} joins here`;
+    const text = k === 'D' ? `Part to ${esc(end)}` : `Part from ${esc(end)} ${f.via ? 'joins' : 'joins here'}`;
+    const sub = [f.via ? `${k === 'D' ? 'Divides' : 'Joins'} at ${esc(f.via)}` : '', hc ? `Train ${esc(hc)}` : ''].filter(Boolean).join(' · ');
     return `<li class="fork fork-${k === 'D' ? 'd' : 'j'} ffirst flast ${through ? 'through' : ''}">
       <div class="db-times"></div>
       <span class="db-fgap" aria-hidden="true"></span>
       <div class="db-dot" aria-hidden="true"><i></i></div>
-      <a class="db-forkbtn" href="#board/${esc(crs)}/${k === 'J' ? 'arr' : 'dep'}/${encodeURIComponent(key)}"><span>${text}${hc ? `<small>Train ${esc(hc)}</small>` : ''}</span><b aria-hidden="true">›</b></a>
+      <a class="db-forkbtn" href="#board/${esc(crs)}/${k === 'J' ? 'arr' : 'dep'}/${encodeURIComponent(key)}"><span>${text}${sub ? `<small>${sub}</small>` : ''}</span><b aria-hidden="true">›</b></a>
       <span class="db-fline" aria-hidden="true"></span>${forkCurve(k)}
     </li>`;
-  };
+  }).join('');
   const forkCurve = (k) => `<svg class="db-fcurve db-fcurve-${k === 'D' ? 'd' : 'j'}" viewBox="0 0 35 100" preserveAspectRatio="none" aria-hidden="true"><path d="${k === 'D' ? 'M2 0 C2 55 33 45 33 100' : 'M33 0 C33 55 2 45 2 100'}" vector-effect="non-scaling-stroke"/></svg>`;
   const rows = calls.map((c, i) => {
-    const fk = i > 0 && i < calls.length - 1 ? forks.get(c.crs) : null;
-    const html = stopRow(c, i, fk);
-    if (!fk) return html;
-    return fk.k === 'D' ? html + forkRows(fk, rideAt(i) && rideAt(i + 1) && i !== iToAll, c.crs) : forkRows(fk, rideAt(i - 1) && rideAt(i) && i - 1 !== iToAll, c.crs) + html;
+    const fl = forks.get(i) || [];
+    const ds = fl.filter((f) => f.k === 'D');
+    const js = fl.filter((f) => f.k === 'J');
+    const html = stopRow(c, i, fl.some((f) => !f.via) ? fl[0] : null);
+    return (js.length ? forkRows(js, rideAt(i - 1) && rideAt(i) && i - 1 !== iToAll) : '') + html
+      + (ds.length ? forkRows(ds, rideAt(i) && rideAt(i + 1) && i !== iToAll) : '');
   }).join('');
   function stopRow(c, i, fk) {
     const seen = seenAt(c);
