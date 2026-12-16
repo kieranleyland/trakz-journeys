@@ -2257,3 +2257,27 @@ html[data-design="lists"] .bd-list > .bd-notes { margin: 0 12px 10px; }
 /* "Showing the fastest connections" note: lined up with the cards */
 html[data-design="lists"] .cx-fastnote { margin: 0 16px 10px; padding: 0; font: 400 13px/18px var(--font); color: var(--md-on-surface-variant); }
 html[data-design="lists"] .cx-fastnote button { margin-left: 4px; padding: 0; border: 0; background: none; color: var(--on-bd, #0F6B63); font: 600 13px/18px var(--font); text-decoration: underline; cursor: pointer; }
+/* Journey legs, as the mockup: one unbroken line in the train's colour from the first stop to the last,
+   through the ride and any stops opened in between (each row draws its own piece in the dot column) */
+html[data-design="lists"] .db-legs .jl .db-stop, html[data-design="lists"] .db-legs .jl .db-ride, html[data-design="lists"] .db-legs .jl .db-istop { position: relative; }
+html[data-design="lists"] .db-legs .jl .db-stop::before, html[data-design="lists"] .db-legs .jl .db-ride::before, html[data-design="lists"] .db-legs .jl .db-istop::before { content: ""; position: absolute; left: 72.5px; width: 3px; top: 0; bottom: 0; background: var(--tc, var(--md-on-surface)); }
+html[data-design="lists"] .db-legs .jl .db-stop:not(.db-ride ~ .db-stop)::before { top: 16px; }
+html[data-design="lists"] .db-legs .jl .db-ride ~ .db-stop::before { bottom: auto; height: 16px; }
+html[data-design="lists"] .db-legs .jl .db-ride .db-line { visibility: hidden; margin: 0; }
+html[data-design="lists"] .db-legs .jl .db-dot { position: relative; z-index: 1; }
+html[data-design="lists"] .db-legs .jl .db-stop { padding-bottom: 6px; }
+/* Stops opened between: small rings on the same line, times in the time column */
+html[data-design="lists"] .db-legs .jl .db-istop { grid-template-columns: 46px 40px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; min-height: 0; padding: 7px 0; background: none; }
+html[data-design="lists"] .db-legs .jl .db-istop .db-tc { align-items: flex-start; justify-content: center; gap: 0; padding: 0; font: 400 13px/18px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .db-legs .jl .db-iline { position: relative; z-index: 1; display: grid; place-items: center; align-self: stretch; }
+html[data-design="lists"] .db-legs .jl .db-iline::before { display: none; }
+html[data-design="lists"] .db-legs .jl .db-iline i { position: static; margin: 0; width: 11px; height: 11px; border: 2.5px solid var(--tc, var(--md-on-surface)); background: var(--card); }
+html[data-design="lists"] .db-legs .jl .db-iname { font: 500 14px/20px var(--font); color: var(--md-on-surface); }
+html[data-design="lists"] .db-legs .jl .db-ipl { font: 600 12px/20px var(--font); color: var(--sub2, var(--md-on-surface-variant)); }
+/* Walks and changes between legs: a soft card, also at night */
+html[data-design="lists"][data-theme="dark"] .db-legs .db-transfer .db-body { background: #2A2E32; }
+html[data-design="lists"] .db-legs .db-transfer .db-linkhead { display: flex; align-items: center; gap: 8px; }
+html[data-design="lists"] .db-legs .db-transfer .db-linkhead .db-ic svg { width: 16px; height: 16px; }
+html[data-design="lists"] .db-legs .jl .db-iname { padding: 0; }
+html[data-design="lists"] .db-legs .db-transfer .db-body { align-items: flex-start; text-align: left; }
+html[data-design="lists"] .db-legs .db-transfer .db-linkhead { justify-content: flex-start; }

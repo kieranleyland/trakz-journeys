@@ -1819,6 +1819,28 @@ function rideHtml(s, key, last) {
   const clip = (t) => (t.length > 150 ? `${t.slice(0, 147).replace(/\s+\S*$/, '')}…` : t);
   const msgs = [...(status && status.sev !== 10 ? [`${status.name}: ${status.desc}`] : []), ...(s.notes || []).slice(0, 1)].map(clip);
   const n = s.stops;
+  if (document.documentElement.dataset.design === 'lists') {
+    // As a train leg in the mockup: badge and title above, one line in the line's colour from stop to stop
+    return `<section class="db-leg jl ride-link" style="${c ? `--tc:${esc(c)};--ti:${ink}` : ''}">
+    <div class="jl-head">
+      <span class="db-badge jl-badge">${esc(s.label)}</span>
+      <div class="jl-titles"><p class="jl-title">${esc(s.op || modeName(s.mode))}${s.head ? ` to ${esc(s.head)}` : ''}</p></div>
+    </div>
+    ${msgs.map((m) => `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(m)}</span></p>`).join('')}
+    ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
+    <div class="db-ride">
+      <div class="db-tc db-dur"></div>
+      <div class="db-line" aria-hidden="true"></div>
+      <div class="db-body">
+        ${n !== null && n !== undefined ? `<button class="db-stops jl-stops" data-stops="${key}" aria-expanded="${open}">${n > 1 ? `${n - 1} stop${n === 2 ? '' : 's'}` : 'No stops'} · ${durMid(s.arrW - s.depW)}<span class="jl-caret ${open ? 'up' : ''}" aria-hidden="true"></span></button>` : ''}
+        ${s.est ? `<p class="db-small">${s.loading ? 'Checking local buses and trams…' : 'About'} ${Math.round((s.arrW - s.depW) / 60_000)} min including waiting (estimate)</p>` : ''}
+        ${crowdLine(s)}
+      </div>
+    </div>
+    ${open ? stopRows((s.via || []).slice(0, Math.max(0, (n || 1) - 1)).map(([nm, at]) => ({ name: nm, arrW: at, depW: null })), c) : ''}
+    ${plainStop(s.to, dbTime(s.arrW, s.arrLate ?? null, s.arrLate !== null && s.arrLate !== undefined, false), '', { last })}
+  </section>`;
+  }
   return `<section class="db-leg ride-link">
     ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
     <div class="db-ride">
@@ -2312,7 +2334,15 @@ function overviewHtml(j) {
   const labels = [];
   j.legs.forEach((l, k) => {
     const d = l.kind === 'tube' ? Math.max(1, l.arrW - l.depW) : Math.max(1, l.arr.arrW - l.dep.depW);
-    bars.push(l.kind === 'tube' ? `<span class="jd-bar line" style="flex-grow:${d}"></span>` : `<span class="jd-bar cat-${trainCat(l.dep)}" style="flex-grow:${d}">${esc(svcName(l.dep))}</span>`);
+    if (l.kind === 'tube') {
+      let rides = [];
+      try { rides = linkSegs(l).segs.filter((x) => !x.walk); } catch { rides = []; }
+      if (!rides.length) bars.push(`<span class="jd-bar line" style="flex-grow:${d}"></span>`);
+      rides.forEach((x, i) => {
+        if (i) bars.push('<span class="jd-chg" aria-hidden="true"></span>');
+        bars.push(`<span class="jd-bar line" style="flex-grow:${Math.max(1, x.arrW - x.depW)};${x.colour ? `background:${esc(x.colour)};color:${inkOn(x.colour)}` : ''}">${esc(x.label || '')}</span>`);
+      });
+    } else bars.push(`<span class="jd-bar cat-${trainCat(l.dep)}" style="flex-grow:${d}">${esc(svcName(l.dep))}</span>`);
     const n = j.legs[k + 1];
     if (n) bars.push('<span class="jd-chg" aria-hidden="true"></span>');
   });
