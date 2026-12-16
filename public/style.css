@@ -2304,3 +2304,4 @@ html[data-design="lists"] .db-calls .db-dot { position: relative; z-index: 1; }
 /* Stop labels on the left of the stop when there's no room on the right */
 .tm-stop span.left { left: auto; right: 20px; }
 .tm-stop span.wrap, .tm-stop span.wrap em { white-space: normal; }
+.tm-stop span.below { top: 16px; right: auto; }

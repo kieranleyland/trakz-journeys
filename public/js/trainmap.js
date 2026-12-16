@@ -193,9 +193,10 @@ function placeLabels() {
   for (const el of els) {
     const span = el.querySelector('span');
     if (!span) continue;
-    span.classList.remove('left', 'wrap');
+    span.classList.remove('left', 'wrap', 'below');
     span.style.transform = '';
     span.style.maxWidth = '';
+    span.style.left = '';
     let r = span.getBoundingClientRect();
     if (r.right > box.right - 8 || placed.some((p) => hit(r, p))) {
       span.classList.add('left');
@@ -203,15 +204,18 @@ function placeLabels() {
       if (l.left >= box.left + 8 && !placed.some((p) => hit(l, p))) r = l;
       else span.classList.remove('left');
     }
-    // Too wide for either side: wrap it on the side with more room
+    // Too wide for either side: under the stop, as wide as the map allows, kept inside it
     r = span.getBoundingClientRect();
     if (r.right > box.right - 8 || r.left < box.left + 8) {
       const dot = el.getBoundingClientRect();
-      const roomR = box.right - 8 - (dot.left + dot.width / 2 + 20);
-      const roomL = dot.left + dot.width / 2 - 20 - (box.left + 8);
-      span.classList.toggle('left', roomL > roomR);
-      span.classList.add('wrap');
-      span.style.maxWidth = `${Math.max(120, Math.max(roomL, roomR))}px`;
+      span.classList.remove('left');
+      span.classList.add('below');
+      const full = box.width - 16;
+      if (span.getBoundingClientRect().width > full) { span.classList.add('wrap'); span.style.maxWidth = `${full}px`; }
+      const w = span.getBoundingClientRect().width;
+      const cx = dot.left + dot.width / 2;
+      const x = Math.min(Math.max(cx - w / 2, box.left + 8), box.right - 8 - w);
+      span.style.left = `${x - dot.left}px`;
     }
     r = span.getBoundingClientRect();
     for (let tries = 0; tries < 4 && placed.some((p) => hit(r, p)); tries++) {
