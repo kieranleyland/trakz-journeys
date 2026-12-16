@@ -2360,29 +2360,3 @@ html[data-design="lists"] .db-calls li > .db-times > div { line-height: 20px; }
 html[data-design="lists"] .db-calls li > .db-dot, html[data-design="lists"] .db-calls li > .db-cname, html[data-design="lists"] .db-calls li > .db-cpl { grid-row: 1; }
 html[data-design="lists"] .db-calls li > .db-stopnote { margin: 10px 0 4px; }
 html[data-design="lists"] .db-calls li > .db-stopnote + .db-stopnote { margin-top: 0; }
-
-/* Train page stops as timetable columns: line, station, Arr, Dep, Pl. (notes as one coloured line under the name) */
-.db-calhead { display: none; }
-html[data-design="lists"] .db-calhead { display: grid; grid-template-columns: 22px minmax(0, 1fr) 48px 48px 34px; column-gap: 8px; padding: 12px 20px 0; font: 700 11px/14px var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--sub2, var(--md-on-surface-variant)); }
-html[data-design="lists"] .db-calhead span:nth-child(n+2) { text-align: right; }
-html[data-design="lists"] .db-calhead span:first-child { grid-column: 2; }
-html[data-design="lists"] .db-calhead + .db-calls { padding-top: 4px; }
-html[data-design="lists"] .db-calls li { grid-template-columns: 22px minmax(0, 1fr) 48px 48px 34px; column-gap: 8px; min-height: 0; padding: 6px 0 8px; }
-html[data-design="lists"] .db-calls li > .db-times { display: contents; }
-html[data-design="lists"] .db-calls li > .db-dot { grid-column: 1; grid-row: 1; padding-top: 3px; }
-html[data-design="lists"] .db-calls li > .db-cname { grid-column: 2; grid-row: 1; }
-html[data-design="lists"] .db-calls .db-ta { grid-column: 3; grid-row: 1; }
-html[data-design="lists"] .db-calls .db-td { grid-column: 4; grid-row: 1; }
-html[data-design="lists"] .db-calls .db-ta, html[data-design="lists"] .db-calls .db-td { display: flex; flex-direction: column; align-items: flex-end; font: 600 14px/20px var(--font); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
-html[data-design="lists"] .db-calls .db-ta em, html[data-design="lists"] .db-calls .db-td em { font: 700 13px/18px var(--font); font-style: normal; }
-html[data-design="lists"] .db-calls li.x .db-ta, html[data-design="lists"] .db-calls li.x .db-td, html[data-design="lists"] .db-calls .db-td.x { color: var(--md-on-surface-variant); text-decoration: line-through; }
-html[data-design="lists"] .db-calls li > .db-cpl { grid-column: 5; grid-row: 1; text-align: right; font: 600 13px/20px var(--font); color: var(--sub2, var(--md-on-surface-variant)); }
-html[data-design="lists"] .db-calls .db-plw { display: none; }
-html[data-design="lists"] .db-calls li > .db-stopnote, html[data-design="lists"] .db-calls li > .db-partlink { grid-column: 2 / 6; grid-row: auto; margin: 2px 0 0; padding: 0; gap: 6px; border-radius: 0; background: none; font: 600 12px/16px var(--font); color: var(--sub2, var(--md-on-surface-variant)); }
-html[data-design="lists"] .db-calls li > .db-stopnote svg { width: 14px; height: 14px; flex: none; }
-html[data-design="lists"] .db-calls li > .db-stopnote.bad { background: none; color: var(--late); }
-html[data-design="lists"] .db-calls li > .db-stopnote + .db-stopnote { margin-top: 2px; }
-html[data-design="lists"] .db-calls li::before, html[data-design="lists"] .db-calls li.ride::after { left: 9px; }
-html[data-design="lists"] .db-calls li:first-child::before, html[data-design="lists"] .db-calls li.ride.on::after { top: 12px; }
-html[data-design="lists"] .db-calls li:last-child::before, html[data-design="lists"] .db-calls li.ride.off::after { bottom: calc(100% - 12px); }
-@media (min-width: 700px) { html[data-design="lists"] .db-calls li, html[data-design="lists"] .db-calhead { grid-template-columns: 22px minmax(0, 1fr) 56px 56px 40px; } }
