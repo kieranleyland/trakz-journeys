@@ -8,7 +8,7 @@ import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt, crowdLevel } from './tfl
 import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
-import { suggest, trainCat, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
+import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 
@@ -537,23 +537,6 @@ const occ = (n) => (n ? `<span class="occ l${n}" role="img" aria-label="${OCC_NA
 const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] && !r[5]);
 /** Whole train cancelled (timetable, or Darwin: every listed stop cancelled): "Trip is not possible"; only this stop: "Stop cancelled". */
 const xWords = (x, s) => (x.flags.includes('C') || (s && !stopOnlyX(s)) ? 'Trip is not possible' : s ? 'Stop cancelled' : 'Cancelled');
-
-/**
- * A train that divides or joins names two places ("Weymouth and Poole"): one per line, the second under the first.
- * Station names with "and" in them (Pontypool and New Inn) stay whole.
- */
-function endsHtml(text) {
-  const names = endsHtml.names ??= new Set([...state.stationByCrs.values()].map((s) => s.n));
-  const bits = String(text || '').split(' and ');
-  const parts = [];
-  for (const bit of bits) {
-    const prev = parts.at(-1);
-    if (prev !== undefined && [...names].some((n) => n.startsWith(`${prev} and ${bit}`))) parts[parts.length - 1] = `${prev} and ${bit}`;
-    else parts.push(bit);
-  }
-  if (parts.length < 2) return esc(text);
-  return `<span class="bd-ends"><span>${esc(parts[0])}</span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
-}
 
 function rowHtml(x, i) {
   const st = status(x);

@@ -2227,6 +2227,31 @@ function withLiveStops(calls, s, nearW) {
 /** Darwin's change to the timetabled stopping pattern for a leg's train (see patternChange). */
 const legPattern = (l) => { const s = route.live[liveKey(l)]?.s; const svc = route.svc.get(l.dep.key); return s && svc ? patternChange(s, l.from, svc.calls) : null; };
 const patternHtml = (p, tag = 'p') => (p ? `<${tag} class="db-msg static db-pat ${p.x ? 'bad' : 'info'}"><span class="db-ic">${p.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(p)}</b> ${esc(patternWords(p))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></${tag}>` : '');
+/**
+ * A train that divides or joins names two places ("Weymouth and Poole"): one per line, the second under the first.
+ * Station names with "and" in them (Pontypool and New Inn) stay whole.
+ */
+export function endsHtml(text) {
+  const names = endsHtml.names ??= new Set([...state.stationByCrs.values()].map((s) => s.n));
+  const bits = String(text || '').split(' and ');
+  const parts = [];
+  for (const bit of bits) {
+    const prev = parts.at(-1);
+    if (prev !== undefined && [...names].some((n) => n.startsWith(`${prev} and ${bit}`))) parts[parts.length - 1] = `${prev} and ${bit}`;
+    else parts.push(bit);
+  }
+  if (parts.length < 2) return esc(text);
+  return `<span class="bd-ends"><span>${esc(parts[0])}</span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
+}
+
+/** Where the train goes, for the header: the timetable's places (both, for a train that divides) unless Darwin says otherwise. */
+const headDest = (l) => {
+  const tt = l.dep.dest || '';
+  const d = liveDest(l);
+  if (!d) return tt;
+  const ttParts = tt.split(' and ');
+  return d.split(/ & | and /).every((p) => ttParts.includes(p.trim())) ? tt : d;
+};
 const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && sv.d !== l.dep.dest ? sv.d : null; };
 
 function infoHtml(j, k) {
@@ -2249,7 +2274,7 @@ function infoHtml(j, k) {
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   const top = `<div class="db-infotop">
       <p>${dateLong(l.dep.depW)}</p>
-      <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${esc(liveDest(l) || l.dep.dest)}</b></p>
+      <p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> to <b>${endsHtml(headDest(l))}</b></p>
       ${lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : ''}
       ${lv.x ? '' : patternHtml(legPattern(l))}
       ${assocHtml(svc)}
