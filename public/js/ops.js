@@ -3,6 +3,7 @@
 //   /data/se-loads.json  Southeastern passenger counts (same layout as Greater Anglia's)
 //   /data/tp-plan.json   TransPennine Express planned formation and capacity, by where and when the train starts
 //   /data/emr-plan.json  East Midlands Railway planned formation and capacity at each stop
+//   /data/avt-plan.json  Avanti West Coast booked units, coaches and standard seats, by where and when the train starts
 //   /data/wmt-plan.json  West Midlands Trains / London Northwestern planned formation and capacity at each stop
 // Matched only on the exact headcode, station and departure time: nothing is inferred.
 
@@ -16,13 +17,31 @@ const dow = (w) => (new Date(w).getUTCDay() + 6) % 7;
 
 /** Load the table for this operator's trains (once). */
 export function loadOps(atoc) {
-  const k = { TP: 'tp', LM: 'wmt', SE: 'se', EM: 'emr' }[atoc];
+  const k = { TP: 'tp', LM: 'wmt', SE: 'se', EM: 'emr', VT: 'avt' }[atoc];
   if (!k) return Promise.resolve();
-  tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json', emr: '/data/emr-plan.json' }[k]).then((d) => { opsData[k] = d; });
+  tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json', emr: '/data/emr-plan.json', avt: '/data/avt-plan.json' }[k]).then((d) => { opsData[k] = d; });
   if (k === 'tp') tables.tpPlan ??= get('/data/tp-plan.json').then((d) => { opsData.tpPlan = d; });
   return k === 'tp' ? Promise.all([tables.tp, tables.tpPlan]) : tables[k];
 }
-export const opsData = { tp: null, tpPlan: null, wmt: null, se: null, emr: null };
+export const opsData = { tp: null, tpPlan: null, wmt: null, se: null, emr: null, avt: null };
+
+/**
+ * Avanti West Coast: booked formation of the train that starts at `crs` at "HH:MM" on `date` (YYYY-MM-DD), as
+ * { units: [[class, coaches or null], ...], cars, std, plan, file }, or null. Only inside the file's timetable.
+ */
+export function avtPlan(hc, crs, time, date) {
+  const d = opsData.avt;
+  const e = d?.l?.[`${hc}|${crs}|${time}`];
+  if (!e || !/^\d{4}-\d\d-\d\d$/.test(date || '') || date < d.from || date > d.to) return null;
+  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
+  const f = d.f[e[day === 0 ? 2 : day === 6 ? 1 : 0]];
+  if (!f) return null;
+  const [cls, cars, std] = f;
+  const names = cls.map((c) => c.replace(/\s*rfb$/i, ''));
+  // Coaches per unit only where the units are all the same class (an even split): otherwise just the total
+  const each = names.every((c) => c === names[0]) && cars % names.length === 0 ? cars / names.length : null;
+  return { units: names.map((c) => [c, each]), cars, std, plan: d.plan, file: d.file };
+}
 
 /**
  * East Midlands Railway: { units: ['222/5', ...], first, std, standing, plan, file } planned leaving `crs` at `depW`

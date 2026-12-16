@@ -14,7 +14,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
-import { loadOps, wmtPlan, tpPlan, emrPlan, loadUsual, usualLoad } from './ops.js';
+import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
 const HOURS = 3;
@@ -2369,14 +2369,21 @@ function tpPlanFor(l) {
   const svc = route.svc.get(l.dep.key);
   const o = svc?.calls?.find((c) => !c.isPass && c.depW !== null);
   const date = svc?.date || String(l.dep.key || '').split('@')[1];
-  return o ? tpPlan(l.dep.hc, o.crs, new Date(o.depW).toISOString().slice(11, 16), date) : null;
+  if (!o) return null;
+  const at = new Date(o.depW).toISOString().slice(11, 16);
+  return l.dep.atoc === 'VT' ? avtPlan(l.dep.hc, o.crs, at, date) : tpPlan(l.dep.hc, o.crs, at, date);
 }
-/** Seats and standing room from TransPennine Express's planned formation. */
+/** Seats (and standing room, where published) from TransPennine Express's or Avanti West Coast's planned formation. */
 function tpCapacityHtml(p, units) {
-  const shape = p.units.map(([c, n]) => `${n}-coach class ${fleetClass(c) || c}`).join(' + ');
+  const shape = p.units.every(([, n]) => n)
+    ? p.units.map(([c, n]) => `${n}-coach class ${fleetClass(c) || c}`).join(' + ')
+    : `${p.cars} coaches: ${p.units.map(([c]) => `class ${fleetClass(c) || c}`).join(' + ')}`;
+  const by = p.first === undefined ? 'Avanti West Coast' : 'TransPennine Express';
+  const seats = p.first === undefined ? `${p.std} standard class seats`
+    : `${p.first + p.std} seats (${p.first} first class, ${p.std} standard) · room for ${p.standing} standing · ${p.total} in total`;
   return `<section class="db-capacity">
-      <h3>Capacity <small class="db-small">· planned by TransPennine Express</small></h3>
-      <p class="db-small">${units ? `${esc(shape)} · ` : ''}${p.first + p.std} seats (${p.first} first class, ${p.std} standard) · room for ${p.standing} standing · ${p.total} in total</p>
+      <h3>Capacity <small class="db-small">· planned by ${by}</small></h3>
+      <p class="db-small">${units || !p.units.every(([, n]) => n) ? `${esc(shape)} · ` : ''}${seats}</p>
     </section>`;
 }
 
@@ -2406,10 +2413,10 @@ function coachesHtml(l, lv) {
   const usePlan = ga && !units.length && (!(fm.length || sv?.n) || (fm.length || sv?.n) === gaCars);
   if (usePlan) for (const [fleet, cars] of ga.units) units.push(['', fleet, cars.length, cars.reduce((a, c) => a + c[4], 0)]);
   // TransPennine Express's planned formation (by where and when the train starts): the live allocation wins
-  const tpp = l.dep.atoc === 'TP' ? tpPlanFor(l) : null;
+  const tpp = l.dep.atoc === 'TP' || l.dep.atoc === 'VT' ? tpPlanFor(l) : null;
   const liveTp = units.reduce((a, u) => a + (u[2] || 0), 0) || fm.length || sv?.n || 0;
   const tpOk = tpp && (!liveTp || liveTp === tpp.cars);
-  const useTp = tpOk && !units.length;
+  const useTp = tpOk && !units.length && tpp.units.every(([, cars]) => cars);
   if (useTp) for (const [fleet, cars] of tpp.units) units.push(['', fleet, cars]);
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
   // East Midlands Railway's planned units and capacity (their Long Term Plan): no coach count is published, so
