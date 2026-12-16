@@ -4,7 +4,7 @@
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
-import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
+import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
@@ -457,43 +457,22 @@ async function loadTflInfo(crs) {
       tflStatus().catch(() => new Map()),
     ]);
     if (crs !== b.crs || !info) return;
-    const cw = info.crowd ? await tflCrowding(info.crowd).catch(() => null) : null;
-    if (crs !== b.crs) return;
-    b.tflInfo = { ...info, cw, status: (info.lines || []).map((id) => status.get(id)).filter((l) => l && l.sev < 10) };
+    b.tflInfo = { ...info, status: (info.lines || []).map((id) => status.get(id)).filter((l) => l && l.sev < 10) };
   } catch { /* offline */ }
 }
 // TfL's reasons start with the line's name ("Victoria Line: Minor delays due to..."): drop it
 const reasonText = (l) => { const r = l.reason || ''; const k = r.indexOf(':'); return k > 0 && k < 40 && r.slice(0, k).toLowerCase().startsWith(l.name.toLowerCase()) ? r.slice(k + 1).trim() : r; };
-const INFO_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="fill"/><path d="M12 11v6M12 7.5v.5" class="ink"/></svg>';
 const banner = (text, kind = 'warn', ic = ICON.alert) => `<div class="bd-msg ${kind}"><span class="db-ic">${ic}</span><span>${text}</span></div>`;
-/** Banners for the station: Darwin's station messages, what's happening on the board now, TfL in London. */
-function bannersHtml(rows) {
+/** Banners for the station: National Rail's station notices (disruption, lifts, toilets) and, in London, Underground disruption. */
+function bannersHtml() {
   const out = [];
-  // Darwin: messages National Rail attaches to this station (engineering work, strikes, station closures)
+  // Darwin: messages National Rail attaches to this station (engineering work, strikes, closures, lifts and toilets out of order)
   b.msgs.forEach((m) => out.push(banner(esc(m))));
-  // From the live data on the board: cancellations, big delays and rail replacement buses in the time shown
-  if (b.updated && b.at === null) {
-    const ahead = rows.filter((x) => !(nowMode() && isPast(x)) && kindOf(x) !== 'freight' && kindOf(x) !== 'ecs');
-    const sts = ahead.map(status);
-    const xs = sts.filter((t) => t?.x).length;
-    const late = sts.filter((t) => !t?.x && t?.late >= 15).length;
-    if (xs || late) out.push(banner(`In the next ${b.span} hours: ${[xs ? `${xs} cancelled` : '', late ? `${late} delayed by 15 minutes or more` : ''].filter(Boolean).join(', ')}.`, xs ? 'bad' : 'warn'));
-    const buses = ahead.filter((x) => x.flags.includes('B'));
-    if (buses.length) out.push(banner(`Rail replacement buses call here: ${buses.length} in the next ${b.span} hours, the first at ${fmtWall(timeOf(buses[0]))}.`, 'info', INFO_IC));
-  }
-  // TfL (London): the station's own disruptions, and lines here that aren't running a good service
+  // TfL (London): the station's own disruptions, and Underground lines here that aren't running a good service
   const t = b.tflInfo;
   if (t) {
     t.disruptions.forEach((d) => out.push(banner(esc(d.text), 'warn')));
     t.status.forEach((l) => out.push(banner(`<b>${esc(l.name)}: ${esc(l.desc)}.</b> ${esc(reasonText(l))}`, l.sev <= 6 ? 'bad' : 'warn')));
-    // TfL's busyness for the Underground station here: live now, or typical for the time shown
-    const w = b.at ?? wallNow();
-    const at = t.cw ? crowdAt(t.cw, w) : null;
-    if (at) {
-      const live = b.at === null && at.live !== null;
-      const n = crowdLevel(live ? at.live : at.p);
-      out.push(`<div class="bd-msg info bd-crowd"><span class="db-ic">${INFO_IC}</span><span>Underground station</span>${occ(n)}<span>${OCC_NAME[n]}</span></div>`);
-    }
   }
   if (!out.length) return '';
   // One folded card for the station's notices, so the trains come first
