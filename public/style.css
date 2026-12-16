@@ -1894,3 +1894,25 @@ html[data-design="lists"] .cxc-chip.on { border-color: var(--md-on-surface); }
 .jp-hello { margin: 16px 16px 4px; font: 700 34px/1.1 var(--font-head); letter-spacing: -.02em; }
 html:not([data-design="lists"]) .jp-hello { display: none; }
 @media (min-width: 1000px) { .jp-hello { margin: 24px 0 8px; font-size: 40px; } }
+/* Live lists: each departure is its own card; destination large; black platform badge */
+html[data-design="lists"] .bd-rows { background: none; padding: 0 12px; display: flex; flex-direction: column; gap: 10px; }
+html[data-design="lists"] .bd-row { border: 0; border-radius: var(--radius); background: var(--card); overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+html[data-design="lists"] .bd-row .bd-main { padding: 14px 14px; gap: 12px; grid-template-columns: 52px minmax(0, 1fr) auto; }
+html[data-design="lists"] .bd-t b { font: 600 16px/22px var(--font); }
+html[data-design="lists"] .bd-t em { font: 600 16px/22px var(--font); }
+html[data-design="lists"] .bd-t { gap: 2px; }
+html[data-design="lists"] .bd-mid { gap: 4px; }
+html[data-design="lists"] .bd-top { gap: 8px; }
+html[data-design="lists"] .bd-mode { width: 20px; height: 20px; border-radius: 5px; }
+html[data-design="lists"] .bd-mode svg { width: 14px; height: 14px; }
+html[data-design="lists"] .bd-name { font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .bd-dest { font: 600 18px/24px var(--font); color: var(--md-on-surface); }
+html[data-design="lists"] .bd-term { font-size: 13px; }
+html[data-design="lists"] .bd-pl:not(:empty) { align-self: start; padding: 2px 8px; border-radius: var(--pill); background: var(--plat); color: var(--plat-ink); font: 700 13px/20px var(--font); }
+html[data-design="lists"] .bd-pl.changed:not(:empty) { background: var(--late); color: #fff; }
+html[data-design="lists"] .bd-row.past .bd-pl:not(:empty) { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+html[data-design="lists"] .bd-warn { font-size: 14px; line-height: 20px; }
+/* Cancelled: a red band across the card */
+html[data-design="lists"] .bd-row.x .bd-warn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--alert-bg); color: var(--alert-ink); font-weight: 700; }
+html[data-design="lists"] .bd-row.x .bd-alert { background: var(--alert-ink); color: var(--alert-bg); }
+html[data-design="lists"] .bd-row.x .bd-dest { text-decoration: none; color: var(--md-on-surface-variant); }
