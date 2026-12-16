@@ -139,7 +139,9 @@ export function patternChange(s, hereCrs, ttCalls) {
   if (cp.at(-1)[0] !== tt.at(-1).crs || tt.length < 2) return null;
   const rows = [...pc, ...cp];
   const tail = terminates(s) ? new Set(s.cp.slice(s.cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[0])) : new Set();
-  const ttSet = new Set(tt.map((c) => c.crs));
+  // Every timetabled stop counts as a stop the train makes, pick up and set down only ones included, so Darwin
+  // listing one is never taken for an extra stop
+  const ttSet = new Set(pub.map((c) => c.crs).filter(Boolean));
   const live = new Set([hereCrs, ...rows.map((r) => r[0])]);
   const cancelled = rows.filter((r) => r[5] && !tail.has(r[0])).map((r) => r[1]);
   const missingCrs = tt.filter((c) => !live.has(c.crs)).map((c) => c.crs);

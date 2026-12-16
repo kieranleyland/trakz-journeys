@@ -176,6 +176,13 @@ export function callStates(svc, live, stationByCrs) {
   return states;
 }
 
+/**
+ * The other part of a train that divides or joins, as a "uid@date" key: a row of svc.as is
+ * [kind, otherUid, crs, otherEnd, days?], days being +1 when the other part runs on the next day's timetable
+ * (a sleeper that divides after midnight) or -1 the day before.
+ */
+export const partDate = (row, date) => (row?.[4] ? new Date(Date.parse(`${date}T12:00:00Z`) + row[4] * 86_400_000).toISOString().slice(0, 10) : date);
+export const partKey = (row, date) => `${row[1]}@${partDate(row, date)}`;
 const assocDays = new Map();
 /** Trains that divide or join on a date (dated timetables only): { uid: [[kind, otherUid, crs, otherEnd]] }. */
 export function dayAssoc(date) {

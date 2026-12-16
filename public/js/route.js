@@ -2,7 +2,7 @@
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
-import { stationCalls, service, ttDates, dayAssoc } from './timetable.js';
+import { stationCalls, service, ttDates, dayAssoc, partKey, partDate } from './timetable.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
@@ -681,7 +681,7 @@ async function refreshLive() {
     }
   }));
   // The other part of a train that divides or joins: its units say which coaches go where
-  const parts = legs.flatMap((l) => (route.svc.get(l.dep.key)?.as || []).map(([, o]) => `${o}@${String(l.dep.key).split('@')[1]}`));
+  const parts = legs.flatMap((l) => (route.svc.get(l.dep.key)?.as || []).map((row) => partKey(row, String(l.dep.key).split('@')[1])));
   await Promise.all([loadConsists([...legs.map((l) => l.dep.key), ...parts]), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {}), loadIslands()]);
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
@@ -2100,8 +2100,7 @@ async function loadAssoc(dates) {
 const stayKind = (l, n) => {
   if (!l?.dep || !n?.dep || l.kind === 'tube' || n.kind === 'tube' || l.to !== n.from) return null;
   const date = String(l.dep.key).split('@')[1];
-  if (n.dep.key !== `${n.dep.uid}@${date}`) return null;
-  const hit = (assocOf.get(l.dep.key) || []).find(([k, o, crs]) => (k === 'D' || k === 'j') && o === n.dep.uid && crs === l.to);
+  const hit = (assocOf.get(l.dep.key) || []).find((row) => (row[0] === 'D' || row[0] === 'j') && partKey(row, date) === n.dep.key && row[2] === l.to);
   return hit ? (hit[0] === 'D' ? 'divide' : 'join') : null;
 };
 function markStays(j) {
@@ -2116,17 +2115,19 @@ async function throughJourneys(from, to, here, start, end, there) {
   const want = [];
   for (const dep of here) {
     if (dep.depW === null || dep.depW < start || dep.depW > end || dep.flags?.includes('C')) continue;
-    for (const [k, o, crs] of assocOf.get(dep.key) || []) {
+    for (const row of assocOf.get(dep.key) || []) {
+      const [k, , crs] = row;
       if ((k !== 'D' && k !== 'j') || crs === from || crs === to) continue;
-      const arr = arrivals.get(`${o}@${dep.date}`);
-      if (arr) want.push({ dep, arr, crs, stay: k === 'D' ? 'divide' : 'join' });
+      // The other part may be on the next day's timetable (a sleeper that divides after midnight)
+      const arr = arrivals.get(partKey(row, dep.date));
+      if (arr) want.push({ dep, arr, crs, stay: k === 'D' ? 'divide' : 'join', days: [...new Set([dep.date, partDate(row, dep.date)])] });
     }
   }
   const atX = new Map();
-  for (const w of want) if (!atX.has(`${w.crs}|${w.dep.date}`)) atX.set(`${w.crs}|${w.dep.date}`, stationCalls(w.crs, [w.dep.date]).catch(() => []));
+  for (const w of want) if (!atX.has(`${w.crs}|${w.days}`)) atX.set(`${w.crs}|${w.days}`, stationCalls(w.crs, w.days).catch(() => []));
   const out = [];
-  for (const { dep, arr, crs, stay } of want) {
-    const calls = await atX.get(`${crs}|${dep.date}`);
+  for (const { dep, arr, crs, stay, days } of want) {
+    const calls = await atX.get(`${crs}|${days}`);
     const a = calls.find((c) => c.key === dep.key);
     const b = calls.find((c) => c.key === arr.key);
     const aT = a && (a.arrW ?? a.depW);
@@ -2137,8 +2138,8 @@ async function throughJourneys(from, to, here, start, end, there) {
   return out.map(markStays);
 }
 /** The other part(s) of a train that divides or joins: their timetables, alongside this one's. */
-const loadParts = (svc, date) => Promise.all((svc?.as || []).map(([, o]) => (route.svc.has(`${o}@${date}`) ? null
-  : service(o, date).then((x) => x && route.svc.set(`${o}@${date}`, x)).catch(() => {}))));
+const loadParts = (svc, date) => Promise.all((svc?.as || []).map((row) => (route.svc.has(partKey(row, date)) ? null
+  : service(row[1], partDate(row, date)).then((x) => x && route.svc.set(partKey(row, date), x)).catch(() => {}))));
 /**
  * At the station where a train divides or joins: a link to the other part's journey information
  * (opens on that station's board, as that train).
@@ -2146,13 +2147,15 @@ const loadParts = (svc, date) => Promise.all((svc?.as || []).map(([, o]) => (rou
 function partLinks(svc, crs, l) {
   if (!crs) return '';
   const date = String(l.dep.key).split('@')[1];
-  return (svc?.as || []).filter(([, , at]) => at === crs).map(([k, o, , end]) => {
-    const other = route.svc.get(`${o}@${date}`);
+  return (svc?.as || []).filter(([, , at]) => at === crs).map((row) => {
+    const [k, , , end] = row;
+    const key = partKey(row, date);
+    const other = route.svc.get(key);
     const hc = other?.hc ? ` ${esc(other.hc)}` : '';
     const text = k === 'D' ? `Part to ${esc(end)}: train${hc}` : k === 'd' ? `Part of the train from ${esc(end)} until here${hc ? `:${hc}` : ''}`
       : k === 'J' ? `Joined here by the part from ${esc(end)}${hc ? `:${hc}` : ''}` : `Joins the train to ${esc(end)} here${hc ? `:${hc}` : ''}`;
     const mode = k === 'J' ? 'arr' : 'dep';
-    return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(`${o}@${date}`)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
+    return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(key)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
   }).join('');
 }
 /**
@@ -2478,7 +2481,7 @@ function coachesHtml(l, lv) {
   const wholeEnd = ends.at(-1)?.name || l.dep.dest;
   let partFor = null;
   if (dv) {
-    const otherKey = `${dv[1]}@${date}`;
+    const otherKey = partKey(dv, date);
     if (!route.consist.has(otherKey)) loadConsists([otherKey]).then(() => render()).catch(() => {});
     const other = route.consist.get(otherKey);
     let theirs = new Set((other?.segs || []).flatMap((g) => (g.u || []).map((u) => u[0])).filter(Boolean));
@@ -3357,7 +3360,7 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
   jobs.push(loadOps(x.atoc));
   jobs.push((route.svc.has(x.key) ? Promise.resolve(route.svc.get(x.key)) : service(x.uid, x.date).then((s) => s && (route.svc.set(x.key, s), s)))
     // The other part of a train that divides or joins: its timetable, and its units for the coach sequence
-    .then((s) => s && Promise.all([loadParts(s, x.date), loadConsists((s.as || []).map(([, o]) => `${o}@${x.date}`))])).catch(() => {}));
+    .then((s) => s && Promise.all([loadParts(s, x.date), loadConsists((s.as || []).map((row) => partKey(row, x.date)))])).catch(() => {}));
   await Promise.all(jobs);
   // Arrivals (or no match on the board): ask Darwin about the train's departure from where it starts
   if (!lv || mode !== 'dep') {
