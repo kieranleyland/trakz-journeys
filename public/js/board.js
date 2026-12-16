@@ -711,7 +711,7 @@ function render() {
     <div class="db-search bd-stack"><div class="db-search-form">
       <div class="bd-top2">
         <div class="bd-titlebar">
-          <label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input data-end="board" value="${esc(st?.n || '')}" placeholder="Choose a station" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station"></label>
+          <label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station, headcode or unit number" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station, headcode or unit number"></label>
           <span class="narrow-only">${modeBtn()}</span>
         </div>
         ${stop ? '' : `<div class="bd-seg" role="tablist" aria-label="Departures or arrivals"><button type="button" role="tab" data-view="dep" aria-selected="${VIEW.v === 'dep'}">Departures</button><button type="button" role="tab" data-view="arr" aria-selected="${VIEW.v === 'arr'}">Arrivals</button></div>`}
@@ -723,7 +723,7 @@ function render() {
       </div></div>
       <div class="db-search-results"><div class="jp-results bd-list">
         <div class="bd-dateline"><span>${esc(dayOf(c))}</span><button type="button" class="bd-btn" data-act="now">Now</button><button type="button" class="bd-btn" data-act="earlier">Earlier</button></div>
-        ${!b.crs ? '<p class="jp-empty">Choose a station to see its departures and arrivals.</p>'
+        ${!b.crs ? '<p class="jp-empty">Search for a station to see its departures and arrivals, or a headcode (2P71) or unit number (450012) to find a train.</p>'
           : b.loading && !(stop ? b.stopRows?.length : b.calls.length) ? '<p class="jp-empty">Loading the timetable…</p>'
           : b.error ? `<p class="jp-empty">Couldn't load this ${stop ? 'stop' : 'station'} (${esc(b.error)}).</p>`
           : stop ? `<ul class="bd-rows">${rows.map(stopRowHtml).join('') || `<li class="jp-empty">No ${b.mode === 'dep' ? 'departures' : 'arrivals'} found at this stop in this time range.</li>`}</ul>
