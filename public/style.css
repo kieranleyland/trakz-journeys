@@ -2288,3 +2288,5 @@ html[data-design="lists"] .db-legs .jl .db-istop { min-height: 50px; box-sizing:
 html[data-design="lists"] .db-legs .jl .db-ride { min-height: 0; }
 html[data-design="lists"] .db-legs .jl .db-ride .db-body { padding: 2px 0 10px; }
 html[data-design="lists"] .db-legs .jl .db-stop { padding-bottom: 0; }
+/* Train page: the map is the button at the top (the mockup has no "Show on map" button under the stops) */
+html[data-design="lists"] .db-outline.wide[data-tab="map"] { display: none !important; }
