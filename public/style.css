@@ -2312,3 +2312,16 @@ html[data-design="lists"] .db-calls .db-dot { position: relative; z-index: 1; }
 .db-notpossible .ico-x circle { fill: #fff; }
 .db-notpossible .ico-x path { stroke: #B3261E; }
 html[data-theme="dark"] .lx-band.bad, html[data-theme="dark"] .bd-band.bad { background: #B3261E; color: #fff; }
+
+/* Train page service notices: banners across the page */
+.jd-band { display: flex; align-items: flex-start; gap: 10px; padding: 11px 16px; font: 400 14px/20px var(--font); background: #E9ECEF; color: #2F3338; }
+.jd-band b { font-weight: 700; }
+.jd-band .db-ic svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.jd-band .ico-x circle { fill: currentColor; stroke: none; }
+.jd-band .ico-x path { fill: none; stroke: #B3261E; stroke-width: 2.6; stroke-linecap: round; }
+.jd-band.bad { background: #B3261E; color: #fff; }
+.jd-band.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
+.jd-band.warn .ico-x path { stroke: var(--band-amber, #FCEFD2); }
+.jd-band .bd-beta { margin-left: 4px; }
+html[data-theme="dark"] .jd-band.info { background: #2A2E32; color: #DADDE1; }
+html[data-theme="dark"] .jd-band.warn { background: #3D2E12; color: #F5D9A0; }

@@ -2607,9 +2607,15 @@ function infoHtml(j, k) {
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   // As the mockup: no date line for a train that runs today; another day says its date
   const topIn = [dateLong(l.dep.depW) === dateLong(wallNow()) ? '' : `<p>${dateLong(l.dep.depW)}</p>`,
-    lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : '',
-    lv.x ? '' : patternHtml(legPattern(l)), assocHtml(svc), lengthHtml(l, svc)].join('').trim();
-  const top = topIn ? `<div class="db-infotop">${topIn}</div>` : '';
+    assocHtml(svc), lengthHtml(l, svc)].join('').trim();
+  // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
+  const pat = lv.x ? null : legPattern(l);
+  const bands = [
+    lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Trip is not possible</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
+      : lv.reason ? `<div class="jd-band warn"><span class="db-ic">${ICON.alert}</span><span><b>Delay</b>: ${esc(lv.reason)}</span></div>` : '',
+    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
+  ].join('');
+  const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
   const sLive = route.live[liveKey(l)]?.s;
