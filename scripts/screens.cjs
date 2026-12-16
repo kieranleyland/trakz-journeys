@@ -16,7 +16,7 @@ const OUT = process.env.OUT || 'shots';
   for (const [name, opts, mode] of runs) {
     const p = await b.newPage(opts);
     p.on('pageerror', (e) => console.log(name, 'page error:', e.message));
-    await p.addInitScript((m) => { localStorage.setItem('trakz.design', '"daylight"'); localStorage.setItem('trakz.mode', JSON.stringify(m)); }, mode);
+    await p.addInitScript((m) => { localStorage.setItem('trakz.design', '"lists"'); localStorage.setItem('trakz.mode', JSON.stringify(m)); }, mode);
     const shot = async (what) => { await p.screenshot({ path: `${OUT}/${name}-${what}.png` }); console.log(name, what); };
     try {
       await p.goto(`${BASE}/#route/${ROUTE}`, { waitUntil: 'networkidle' });
