@@ -79,7 +79,19 @@ function sendMap() {
     const rows = b.crs ? visible().filter((x) => !status(x)?.x) : [];
     const runs = new Map();
     for (const x of rows) { if (!runs.has(x.hc)) runs.set(x.hc, []); runs.get(x.hc).push([timeOf(x) - 2 * H, timeOf(x) + 2 * H]); }
-    msg = { trakz: 'board', crs: b.crs, keys: b.crs ? rows.map((x) => x.key) : null, runs: [...runs] };
+    // Labels for the map, as the journey map: the train and where it goes, then its time here (and the live time) and platform
+    const labels = rows.map((x) => {
+      const rm = rowMode(x);
+      const st = status(x);
+      const l = rm === 'dep' ? b.ldb[x.key] : null;
+      const plat = l?.plat || x.plat || '';
+      const t = timeOf(x);
+      const live = st?.text && st.text !== fmtWall(t) ? `, ${/^\d/.test(st.text) ? `now ${st.text}` : st.text.toLowerCase()}` : '';
+      const passing = x.passW !== null && x.passW !== undefined;
+      return [x.key, x.hc || '', `${x.hc ? `${x.hc} ` : ''}${rm === 'dep' ? 'to' : 'from'} ${rm === 'dep' ? x.dest : x.origin}`,
+        `${passing ? 'Passes' : rm === 'dep' ? 'Leaves' : 'Arrives'} ${fmtWall(t)}${live}${plat ? ` · Pl. ${plat}` : ''}`];
+    });
+    msg = { trakz: 'board', crs: b.crs, keys: b.crs ? rows.map((x) => x.key) : null, runs: [...runs], labels };
   }
   const text = JSON.stringify(msg);
   if (text === mapSent) return;

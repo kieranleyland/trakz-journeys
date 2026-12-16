@@ -2623,7 +2623,7 @@ function infoHtml(j, k) {
     return `<li class="${passed ? 'passed' : ''} ${mine ? 'mine' : ''} ${ends ? 'end' : ''} ${xs[i] ? 'x' : ''} ${ride ? 'ride' : ''} ${i === iFrom ? 'on' : ''} ${i === iTo ? 'off' : ''}">
       <div class="db-times">${showArr ? `<div>${t2(c.arrW, seen?.a ?? null, passed, startHere ? { x: true } : e)}</div>` : ''}${showDep ? `<div>${t2(c.depW, seen?.d ?? null, passed, e?.dx ? { x: true } : e)}</div>` : ''}</div>
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
-      <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${i === iFrom ? '<span class="tp-pill">Get on</span>' : c.crs === l.to && i > iFrom ? '<span class="tp-pill">Get off</span>' : ''}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
+      <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${j.board ? '' : i === iFrom ? '<span class="tp-pill">Get on</span>' : c.crs === l.to && i > iFrom ? '<span class="tp-pill">Get off</span>' : ''}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
       ${stopNote}${partLinks(svc, c.crs, l)}${shortHere.get(c.crs) || ''}
     </li>`;
@@ -2686,8 +2686,10 @@ function trainSpec(j, k) {
   const lv = legLive(l);
   // Labels as the journey map: where you get on and off (times, the live time when it differs, platform), where the train starts and ends
   const when = (w, late, known) => (known && late >= 1 ? `${fmtWall(w)}, now ${fmtWall(w + late * 60_000)}` : fmtWall(w));
-  const onRow = () => (lv.x ? ['Get on · cancelled'] : [`Get on · leave ${when(l.dep.depW, lv.dep, lv.known)}${lv.plat || l.dep.plat ? ` · Pl. ${lv.plat || l.dep.plat}` : ''}`]);
-  const offRow = () => [`Get off · arrive ${when(l.arr.arrW, lv.arr, lv.arr !== null && lv.arr !== undefined)}${l.arr.plat ? ` · Pl. ${l.arr.plat}` : ''}`];
+  const on = j.board ? '' : 'Get on · ';
+  const off = j.board ? '' : 'Get off · ';
+  const onRow = () => (lv.x ? [`${on}cancelled`] : [`${on}${j.board ? 'Leaves' : 'leave'} ${when(l.dep.depW, lv.dep, lv.known)}${lv.plat || l.dep.plat ? ` · Pl. ${lv.plat || l.dep.plat}` : ''}`]);
+  const offRow = () => [`${off}${j.board ? 'Arrives' : 'arrive'} ${when(l.arr.arrW, lv.arr, lv.arr !== null && lv.arr !== undefined)}${l.arr.plat ? ` · Pl. ${l.arr.plat}` : ''}`];
   const stops = p.calls.filter((c) => !c.isPass).map((c, i, all) => {
     const mine = c.crs === l.from || c.crs === l.to;
     const end = i === 0 || i === all.length - 1;
@@ -3256,7 +3258,7 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
   };
   const show = () => {
     if (!el.isConnected) return;
-    const j = { legs: [leg(route.svc.get(x.key))], changes: 0 };
+    const j = { legs: [leg(route.svc.get(x.key))], changes: 0, board: mode };
     const l = j.legs[0];
     if (lv && mode === 'dep') {
       // Darwin's board only lists the stops after this one: add the earlier stops' times from an earlier station's board
