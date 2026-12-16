@@ -1856,3 +1856,4 @@ html[data-theme="dark"] .conn-tight { background: #3A3000; color: #FFE38A; }
 a.db-partlink { color: var(--md-on-surface); text-decoration: none; font-weight: 600; }
 a.db-partlink b { margin-left: auto; font-size: 20px; }
 a.db-partlink:hover span { text-decoration: underline; }
+.db-stopnote svg.db-stopic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

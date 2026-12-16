@@ -1795,6 +1795,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
         <p class="db-to">to ${esc(l.dep.dest)}</p>
         <p class="db-op">${esc(svcOp(l.dep))}${bus ? ' · rail replacement bus' : ''}</p>
         ${lv.x ? '' : patternHtml(legPattern(l))}
+        ${lv.x ? '' : lengthHtml(l, svc, true)}
         ${facilitiesHtml(svc)}
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
         ${busyOf(l) ? (() => { const b = busyOf(l); return `<p class="db-occ">${occIcons(b)}<span>${OCC[b.level]}</span></p>`; })() : ''}
@@ -1988,6 +1989,86 @@ function partLinks(svc, crs, l) {
     return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(`${o}@${date}`)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
   }).join('');
 }
+/**
+ * Where a train gets shorter (coaches detached, not forming another passenger train) or longer, after the
+ * leg's boarding stop: [{ crs, before, after, keep: Set of units going on | null, front: true|false|null, src }].
+ * From the unit allocation (consist feed) first, then Darwin's coach count at each stop, then Greater Anglia's
+ * planned formation. A divide with its own timetabled part (svc.as) is shown as a divide instead.
+ */
+function lengthChanges(l, svc) {
+  if (!svc) return [];
+  const stops = svc.calls.filter((c) => !c.isPass && c.crs);
+  const i0 = stops.findIndex((c) => c.crs === l.from);
+  if (i0 < 0) return [];
+  const after = stops.slice(i0);
+  const divides = new Set((svc.as || []).filter(([k]) => k === 'D').map(([, , crs]) => crs));
+  const out = [];
+  const push = (x) => { if (!divides.has(x.crs) && x.before && x.after && x.before !== x.after) out.push(x); };
+  // 1. Units, section by section
+  const cs = route.consist.get(l.dep.key);
+  const segs = cs?.segs || [];
+  if (segs.length > 1) {
+    const first = segs.indexOf(segFor(cs, l.dep.depW));
+    for (let k = Math.max(1, first + 1); k < segs.length; k++) {
+      const a = segs[k - 1].u || [];
+      const b = segs[k].u || [];
+      const at = after.find((c) => c.depW !== null && fmtWall(c.depW) === segs[k].fd) || after.find((c) => c.arrW !== null && fmtWall(c.arrW) === segs[k - 1].td);
+      if (!at) continue;
+      const cars = (u) => u.reduce((n, x) => n + (x[2] || 0), 0);
+      const keep = new Set(b.map((x) => x[0]));
+      const kept = a.map((x) => keep.has(x[0]));
+      const front = kept.every(Boolean) || !kept.some(Boolean) ? null : kept[0] && !kept.at(-1) ? true : !kept[0] && kept.at(-1) ? false : null;
+      push({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units' });
+    }
+    if (out.length) return out;
+  }
+  // 2. Darwin: coaches at each stop
+  const s = route.live[liveKey(l)]?.s;
+  const lens = new Map([...(s?.cp || [])].filter((r) => r[0] && r[6]).map((r) => [r[0], Number(r[6])]));
+  if (lens.size) {
+    let prev = Number(s?.n) || (route.live[liveKey(l)]?.s?.fm || []).length || null;
+    for (const c of after.slice(1)) {
+      const n = lens.get(c.crs);
+      if (!n) continue;
+      if (prev && n !== prev) {
+        // The change happens at the stop before the first one with the new length
+        const at = after[after.indexOf(c) - 1];
+        push({ crs: at.crs, before: prev, after: n, keep: null, front: null, src: 'live' });
+      }
+      prev = n;
+    }
+    if (out.length) return out;
+  }
+  // 3. Greater Anglia's plan
+  if (l.dep.atoc === 'LE') {
+    const date = String(l.dep.key).split('@')[1];
+    let prev = null;
+    for (const c of after) {
+      if (c.depW === null) continue;
+      const g = gaPlanned(l.dep.hc, date, c.crs, c.depW);
+      const n = g ? g.units.reduce((a, [, cars]) => a + cars.length, 0) : null;
+      // The change is made at the stop before the first one listed with the new formation (Cambridge, for 1H86 to Ely)
+      if (n && prev && n !== prev.n) push({ crs: prev.crs, before: prev.n, after: n, keep: null, front: null, src: 'plan' });
+      if (n) prev = { crs: c.crs, n };
+    }
+  }
+  return out;
+}
+/** Words for a length change: "Only the front 5 of 10 coaches go beyond Cambridge" / "5 coaches are added at Cambridge". */
+function lengthWords(x, end) {
+  if (x.after > x.before) return `${x.after - x.before} more coaches are added at ${name(x.crs)}.`;
+  const part = x.front === true ? `the front ${x.after}` : x.front === false ? `the rear ${x.after}` : `${x.after}`;
+  return `Only ${part} of the ${x.before} coaches go on from ${name(x.crs)} to ${end}.${x.front === null ? ' Make sure you are in the right part: see Coach sequence.' : ''}`;
+}
+const lengthHtml = (l, svc, onlyIfRiding = false) => {
+  const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || l.dep.dest;
+  const stops = svc?.calls?.filter((c) => !c.isPass && c.crs) || [];
+  const toAt = stops.findIndex((c) => c.crs === l.to);
+  return lengthChanges(l, svc)
+    // For a journey: only where it matters (the rider stays on past the station where it shortens)
+    .filter((x) => !onlyIfRiding || (x.after < x.before && stops.findIndex((c) => c.crs === x.crs) < toAt))
+    .map((x) => `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>${esc(lengthWords(x, onlyIfRiding ? name(l.to) : end))}</span></p>`).join('');
+};
 /** Notes for a train that divides or joins (train view). */
 function assocHtml(svc) {
   const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || '';
@@ -2168,6 +2249,12 @@ function coachesHtml(l, lv) {
     const inOther = named.filter((g) => theirs.has(g.no));
     if (named.length === groups.length && inOther.length && inOther.length < named.length) partFor = (g) => (theirs.has(g.no) ? dv[3] : wholeEnd);
   }
+  // A train that gets shorter: which units go on and which stay behind
+  const shorten = lengthChanges(l, svcC).find((x) => x.after < x.before);
+  if (!partFor && shorten?.keep && groups.every((g) => g.no) && groups.some((g) => shorten.keep.has(g.no)) && !groups.every((g) => shorten.keep.has(g.no))) {
+    partFor = (g) => (shorten.keep.has(g.no) ? wholeEnd : name(shorten.crs));
+  }
+  const shortNote = shorten && !dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>${partFor ? `Shortens at <b>${esc(name(shorten.crs))}</b>: the coaches marked with each place go that far.` : `${esc(lengthWords({ ...shorten, front: null }, wholeEnd).replace(' Make sure you are in the right part: see Coach sequence.', ''))} Which ones isn't published for this train yet: check the signs on the train.`}</span></p>` : '';
   const divideNote = dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>Divides at <b>${esc(name(dv[2]))}</b>: ${partFor ? `the coaches marked with each destination go there.` : `which coaches go to ${esc(wholeEnd)} and which to ${esc(dv[3])} isn't published for this train yet. Check the signs on the train.`}</span></p>` : '';
   const strip = groups.map((g) => `<div class="db-unit">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
@@ -2193,7 +2280,7 @@ function coachesHtml(l, lv) {
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).join('') : '';
-  return `${top}${divideNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${unitInfo}${list}`;
+  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${unitInfo}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
@@ -2278,6 +2365,7 @@ function infoHtml(j, k) {
       ${lv.reason ? `<p class="db-msg static"><span class="db-ic">${ICON.alert}</span><span>${esc(lv.reason)}</span></p>` : ''}
       ${lv.x ? '' : patternHtml(legPattern(l))}
       ${assocHtml(svc)}
+      ${lengthHtml(l, svc)}
     </div>`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
@@ -2314,6 +2402,7 @@ function infoHtml(j, k) {
   const lastRun = runs.lastIndexOf(true);
   const endsEarly = firstRun >= 0 && lastRun < calls.length - 1 && xs.slice(lastRun + 1).every(Boolean);
   const startsLate = firstRun > 0 && xs.slice(0, firstRun).every(Boolean);
+  const shortHere = new Map(lengthChanges(l, svc).map((x) => [x.crs, `<div class="db-stopnote">${ICON.train.replace('<svg', '<svg class="db-stopic"')}<span>${x.after < x.before ? `Train shortens here: ${x.after} coaches go on` : `Train lengthens here: ${x.after} coaches from here`}</span></div>`]));
   const rows = calls.map((c, i) => {
     const seen = seenAt(c);
     const e = estAt(c) || (xs[i] ? { x: true } : null);
@@ -2336,7 +2425,7 @@ function infoHtml(j, k) {
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
-      ${stopNote}${partLinks(svc, c.crs, l)}
+      ${stopNote}${partLinks(svc, c.crs, l)}${shortHere.get(c.crs) || ''}
     </li>`;
   }).join('');
   const mainCol = `${top}
