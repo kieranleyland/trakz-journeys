@@ -396,10 +396,16 @@ async function refresh() {
   jobs.push(loadUsage());
   jobs.push(loadUsual(calls.map((x) => x.atoc)).catch(() => {}));
   const near = calls.filter((x) => Math.abs(timeOf(x) - now) < 3 * H).map((x) => x.key);
+  // Trains already run (yesterday and today): actual times from the archive
+  const ran = calls.filter((x) => timeOf(x) < now + 3 * H && timeOf(x) > now - 3 * 24 * H).map((x) => x.key);
+  if (ran.length) {
+    for (let i = 0; i < Math.min(ran.length, 600); i += 150) {
+      jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(ran.slice(i, i + 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
+        if (crs === b.crs) Object.assign(b.trust, got || {});
+      }).catch(() => {}));
+    }
+  }
   if (near.length) {
-    jobs.push(fetch(`/api/trust?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
-      if (crs === b.crs) Object.assign(b.trust, got || {});
-    }).catch(() => {}));
     if (calls.some((x) => x.atoc === 'CC')) jobs.push(loadC2c());
     // Units allocated (a shorter train than planned is busier)
     jobs.push(fetch(`/api/consist?keys=${encodeURIComponent(near.slice(0, 150).join(','))}`).then((r) => (r.ok ? r.json() : {})).then((got) => {
