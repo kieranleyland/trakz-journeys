@@ -2396,3 +2396,5 @@ html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) { background: va
 html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) .ico-ok circle, html[data-design="lists"] .db-calls li > .db-stopnote.info svg .fill { fill: var(--md-on-surface-variant); }
 html[data-design="lists"] .db-calls li > .db-stopnote:not(.bad) .ico-ok path { stroke: var(--md-surface-container-highest); }
 html[data-design="lists"] .db-calls li > .db-stopnote.info svg .ink { stroke: var(--md-surface-container-highest); fill: var(--md-surface-container-highest); }
+/* Stop circles centred on the line: the dot column's centre is 104 + 6 + 12 = 122px, so the 4px line starts at 120px */
+html[data-design="lists"] .db-calls li::before, html[data-design="lists"] .db-calls li.ride::after { left: 120px; }
