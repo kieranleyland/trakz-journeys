@@ -42,7 +42,7 @@ on('toast', (text) => {
   banner.textContent = text;
   banner.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (banner.hidden = true), 3500);
+  toastTimer = setTimeout(() => (banner.hidden = true), Math.max(3500, String(text).length * 60));
 });
 // Trains and stations open in Trakz (live positions, departures)
 on('open-service', ({ uid, date }) => window.open(`${TRAKZ}/#service/${encodeURIComponent(uid)}/${date}`, '_blank', 'noopener'));

@@ -19,6 +19,14 @@ const OUT = process.env.OUT || 'shots';
     await p.addInitScript((m) => { localStorage.setItem('trakz.design', '"lists"'); localStorage.setItem('trakz.mode', JSON.stringify(m)); }, mode);
     const shot = async (what) => { await p.screenshot({ path: `${OUT}/${name}-${what}.png` }); console.log(name, what); };
     try {
+      // Home: greeting and Your day for two favourites
+      await p.goto(`${BASE}/#route`, { waitUntil: 'networkidle' });
+      await p.evaluate(() => localStorage.setItem('trakz.favRoutes', JSON.stringify([{ from: 'WAT', to: 'BMH' }, { from: 'LST', to: 'ELY' }])));
+      await p.reload({ waitUntil: 'networkidle' });
+      await p.waitForTimeout(5000);
+      await p.locator('.jp-day').scrollIntoViewIfNeeded().catch(() => {});
+      await shot('0-home');
+      console.log(name, 'your day', await p.evaluate(() => [...document.querySelectorAll('.jp-day li')].map((li) => `${li.className}: ${li.textContent.replace(/\s+/g, ' ').trim()}`)));
       await p.goto(`${BASE}/#route/${ROUTE}`, { waitUntil: 'networkidle' });
       await p.waitForSelector('.conn', { timeout: 30000 });
       await p.waitForTimeout(2500);

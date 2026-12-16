@@ -1,7 +1,7 @@
 // Departures and arrivals at a station, laid out like a travel-planner app's station board.
 // Timetable from Trakz; live times from Darwin (departures) and TRUST (both), refreshed every
 // 30 seconds while Live is on.
-import { state } from './state.js';
+import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
@@ -793,3 +793,15 @@ function wireModes(el) {
     render();
   }));
 }
+
+// (i) beside a dividing train's destination: say why, without opening the train
+const splitInfo = (e) => {
+  const i = e.target.closest?.('[data-split]');
+  if (!i) return;
+  if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  e.stopPropagation();
+  emit('toast', i.dataset.split);
+};
+document.addEventListener('click', splitInfo, true);
+document.addEventListener('keydown', splitInfo, true);

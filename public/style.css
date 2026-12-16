@@ -1916,3 +1916,48 @@ html[data-design="lists"] .bd-warn { font-size: 14px; line-height: 20px; }
 html[data-design="lists"] .bd-row.x .bd-warn { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--alert-bg); color: var(--alert-ink); font-weight: 700; }
 html[data-design="lists"] .bd-row.x .bd-alert { background: var(--alert-ink); color: var(--alert-bg); }
 html[data-design="lists"] .bd-row.x .bd-dest { text-decoration: none; color: var(--md-on-surface-variant); }
+
+/* (i) beside a dividing train's first destination */
+.bd-i { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px; vertical-align: 1px; border: 1.5px solid currentColor; border-radius: 50%; font: italic 700 11px/1 Georgia, serif; color: var(--md-on-surface-variant); cursor: help; }
+.bd-i:hover { color: var(--accent); }
+
+/* Your day: live state of favourite journeys (or recent searches) */
+.jp-day { margin: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--card); }
+.jp-day h3 { margin: 0; font: 700 18px/24px var(--font-head); }
+.jp-day-sub { margin: 2px 0 8px; font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
+.jp-day ul { list-style: none; margin: 0; padding: 0; }
+.jp-day li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--md-outline-variant); }
+.jp-day li:first-child { border-top: 0; }
+.jp-day-dot { width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; flex: none; background: var(--md-outline); }
+.jp-day li.ok .jp-day-dot { background: var(--ok); }
+.jp-day li.warn .jp-day-dot { background: var(--warn); }
+.jp-day li.bad .jp-day-dot { background: var(--late); }
+.jp-day-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.jp-day-t b { font: 600 15px/20px var(--font); }
+.jp-day-t small { font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
+.jp-day li.warn small { color: var(--warn); } .jp-day li.bad small { color: var(--late); }
+.jp-day-msg { font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* No saved journeys */
+.jp-nosaved { margin: 12px; padding: 16px; border-radius: var(--radius); background: var(--card); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.jp-nosaved b { font: 700 16px/22px var(--font-head); }
+.jp-nosaved span { font: 500 14px/20px var(--font); color: var(--md-on-surface-variant); }
+.jp-plan { margin-top: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 600 14px/1 var(--font); cursor: pointer; }
+/* Floating day / night button (phone, Live lists): replaces the header switch on the start page */
+.jp-fab { display: none; }
+html[data-design="lists"] .jp-fab { position: fixed; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 6; display: grid; place-items: center; width: 52px; height: 52px; padding: 14px; border: 0; border-radius: 50%; background: var(--md-on-surface); color: var(--card); box-shadow: 0 4px 14px rgba(0,0,0,.22); cursor: pointer; }
+.jp-fab svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+html[data-design="lists"] .page-body:has(.jp-fab) .jp-dbhead [data-act="mode"] { display: none; }
+@media (min-width: 1000px) { html[data-design="lists"] .jp-fab { display: none; } html[data-design="lists"] .page-body:has(.jp-fab) .jp-dbhead [data-act="mode"] { display: grid; } }
+.jp-site .page-body:has(.jp-fab) { padding-bottom: 72px; }
+/* Desktop departures (Live lists): headcode and destination on one line, "Weymouth and Poole" together */
+@media (min-width: 1000px) {
+  html[data-design="lists"] .bd-mid { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+  html[data-design="lists"] .bd-mid > * { flex-basis: 100%; }
+  html[data-design="lists"] .bd-mid > .bd-top { flex-basis: auto; }
+  html[data-design="lists"] .bd-mid > .bd-dest { flex: 1 1 0; min-width: 0; font-size: 16px; }
+  html[data-design="lists"] .bd-ends { display: inline; }
+  html[data-design="lists"] .bd-ends > span + span::before { content: " "; }
+}
+.jp-day, .jp-day *, .jp-nosaved, .jp-nosaved * { text-transform: none; letter-spacing: normal; }
+.jp-results .jp-day, .jp-results .jp-nosaved { margin: 12px 0; }
+.jp-day h3 { color: var(--md-on-surface); }

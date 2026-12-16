@@ -1438,7 +1438,12 @@ function startHtml() {
   const recent = storage.get('trakz.recentRoutes', []).filter((r) => knownEnd(r.from) && knownEnd(r.to));
   const trips = savedTrips();
   const now = wallNow();
+  const dayRoutes = yourDayRoutes();
   return `
+    ${dayRoutes.routes.length ? `<section class="jp-day" aria-label="Your day"><h3>Your day</h3><p class="jp-day-sub">Next 2 hours, from ${dayRoutes.from}</p><ul>${dayRoutes.routes.map((r) => `
+      <li data-dayroute="${esc(`${r.from}|${r.to}`)}"><span class="jp-day-dot"></span><span class="jp-day-t"><b>${esc(name(r.from))} → ${esc(name(r.to))}</b><small>Checking live times…</small></span></li>`).join('')}</ul></section>` : ''}
+    ${!trips.length ? '<div class="jp-nosaved"><b>You have no saved journeys</b><span>Open a connection and tap the bookmark to keep it here.</span><button type="button" class="jp-plan" data-act="plan">Plan a journey</button></div>' : ''}
+    <button type="button" class="jp-fab" data-act="mode" data-to="${document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'}" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'}">${document.documentElement.dataset.theme === 'dark' ? SUN : MOON}</button>
     ${trips.length ? `<h3 class="jp-h">Your journeys</h3><ul class="jp-saved">${trips.map((t, i) => `
       <li><button class="jp-trip" data-trip="${i}">
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
@@ -1448,7 +1453,67 @@ function startHtml() {
       <li><button data-fav="${i}"><span>${esc(name(r.from))}</span><span class="arr">→</span><span>${esc(name(r.to))}</span>${r.via ? `<small>via ${esc(name(r.via))}</small>` : ''}</button></li>`).join('')}</ul>` : ''}
     ${recent.length ? `<h3 class="jp-h">Recent searches</h3><ul class="jp-recent">${recent.map((r, i) => `
       <li><button data-recent="${i}"><span>${esc(name(r.from))}</span><span class="arr">→</span><span>${esc(name(r.to))}</span>${r.via ? `<small>via ${esc(name(r.via))}</small>` : ''}</button></li>`).join('')}</ul>` : ''}
-    ${!trips.length && !recent.length ? '<p class="jp-empty">Choose where you are leaving from and where you are going.</p>' : ''}`;
+`;
+}
+
+// The floating day / night button follows the switch
+window.addEventListener('themechange', () => {
+  const f = document.querySelector('.jp-fab');
+  if (!f) return;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  f.dataset.to = dark ? 'light' : 'dark';
+  f.setAttribute('aria-label', dark ? 'Switch to day mode' : 'Switch to night mode');
+  f.innerHTML = dark ? SUN : MOON;
+});
+
+/** Your day: favourite journeys, or recent searches if there are none (up to 3). */
+function yourDayRoutes() {
+  const fav = favRoutes().filter((r) => state.stationByCrs.has(r.from) && state.stationByCrs.has(r.to));
+  const rec = storage.get('trakz.recentRoutes', []).filter((r) => state.stationByCrs.has(r.from) && state.stationByCrs.has(r.to));
+  return fav.length ? { from: 'your favourites', routes: fav.slice(0, 3) } : { from: 'your recent searches', routes: rec.slice(0, 3) };
+}
+
+const dayCache = new Map();
+/** Live state of trains from A that call at B in the next 2 hours, from National Rail's departure board. */
+async function dayStatus(from, to) {
+  const k = `${from}|${to}`;
+  const c = dayCache.get(k);
+  if (c && Date.now() - c.at < 3 * 60_000) return c.v;
+  const now = wallNow();
+  const got = await ldbDepartures(from, now, now + 2 * 3_600_000).catch(() => null);
+  if (!got) return null;
+  const mine = got.services.filter((x) => (x.cp || []).some((p) => p[0] === to) || (x.dc || []).includes(to));
+  let xs = 0; let late = 0;
+  const why = new Set();
+  for (const x of mine) {
+    const e = departureEntry(x);
+    if (!e) continue;
+    if (e.x) xs++;
+    else if (e.delayed || e.late >= 15) late++;
+    else continue;
+    if (e.reason) why.add(e.reason);
+  }
+  const v = { n: mine.length, xs, late, why: [...why][0] || null, msg: got.msgs[0] || null };
+  dayCache.set(k, { at: Date.now(), v });
+  return v;
+}
+
+const plainText = (h) => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return d.textContent.replace(/\s+/g, ' ').trim(); };
+function fillDay(el) {
+  el.querySelectorAll('[data-dayroute]').forEach(async (li) => {
+    const [from, to] = li.dataset.dayroute.split('|');
+    const v = await dayStatus(from, to);
+    if (!li.isConnected) return;
+    const small = li.querySelector('small');
+    if (!v) { small.textContent = 'Live times are not available right now'; li.className = 'na'; return; }
+    const bits = [];
+    if (v.xs) bits.push(`${v.xs} cancelled`);
+    if (v.late) bits.push(`${v.late} delayed by 15 min or more`);
+    if (!v.n) { small.textContent = 'No direct trains in the next 2 hours'; li.className = 'na'; }
+    else if (bits.length) { small.textContent = `${bits.join(', ')}${v.why ? `: ${v.why}` : ''}`; li.className = v.xs ? 'bad' : 'warn'; }
+    else { small.textContent = `Good service: ${v.n} ${v.n === 1 ? 'train' : 'trains'} running on time`; li.className = 'ok'; }
+    if (v.msg) { const m = document.createElement('span'); m.className = 'jp-day-msg'; m.textContent = `At ${name(from)}: ${plainText(v.msg)}`; li.querySelector('.jp-day-t').append(m); if (li.className === 'ok') li.className = 'warn'; }
+  });
 }
 
 function tripsHtml() {
@@ -2330,7 +2395,8 @@ export function endsHtml(text) {
     else parts.push(bit);
   }
   if (parts.length < 2) return esc(text);
-  return `<span class="bd-ends"><span>${esc(parts[0])}</span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
+  const why = `This train divides on the way: one part goes to ${parts.slice(0, -1).join(', ')} and the other to ${parts.at(-1)}. Check the coach sequence in Journey information for which part to sit in.`;
+  return `<span class="bd-ends"><span>${esc(parts[0])}<span class="bd-i" role="button" tabindex="0" data-split="${esc(why)}" aria-label="Why two destinations" title="${esc(why)}">i</span></span>${parts.slice(1).map((p) => `<span>and ${esc(p)}</span>`).join('')}</span>`;
 }
 
 /** Where the train goes, for the header: the timetable's places (both, for a train that divides) unless Darwin says otherwise. */
@@ -2622,6 +2688,8 @@ function render() {
     <div class="db-search-results">${ready && route.alt && route.alt.from === route.from && route.alt.to === route.to ? `<div class="lt-orig"><div><b>Alternative connections</b><span>From ${esc(name(route.from))}</span><small>Original connection: ${esc(route.alt.orig)}</small></div><button type="button" class="db-iconbtn" data-act="alt-x" aria-label="Close alternatives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
   wire(el);
+  if (!ready) fillDay(el);
+  el.querySelector('[data-act="plan"]')?.addEventListener('click', () => el.querySelector('input')?.focus());
   el.querySelector('[data-act="alt-x"]')?.addEventListener('click', () => { route.alt = null; render(); });
   el.querySelector('[data-act="fav"]')?.addEventListener('click', () => {
     const all = favRoutes();
