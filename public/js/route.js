@@ -2640,6 +2640,9 @@ function infoHtml(j, k) {
   // Timetabled stops Darwin no longer lists (the train won't call), before or after this station: cancelled, as the banner says
   const gone = new Set(legPattern(l)?.missingCrs || []);
   const xs = calls.map((c, i) => !!estAt(c)?.x || (i !== iFrom && gone.has(c.crs) && !estAt(c)));
+  // Departure cancelled where the train doesn't get to first (no earlier stop runs: the whole train, or its start,
+  // is cancelled): the stop is cancelled, not "exit only"
+  calls.forEach((c, i) => { if (!xs[i] && estAt(c)?.dx && !xs.slice(0, i).some((v) => !v)) xs[i] = true; });
   const runs = xs.map((x) => !x);
   const firstRun = runs.indexOf(true);
   const lastRun = runs.lastIndexOf(true);
