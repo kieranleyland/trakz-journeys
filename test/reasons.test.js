@@ -62,7 +62,7 @@ test('Greater Anglia 745 plan', () => {
   assert.deepEqual(coachLayout('GW', '800/3', 9, 'L'), ['first', 'access', 'atoilet']);
 });
 test('Greater Anglia 720', () => {
-  assert.equal(ga755('720/5', 5).words.length, 2);
+  assert.equal(ga755('720/5', 5).words.length, 4);
   assert.equal(ga755('720/5', 10), null);
 });
 import { unitPlan } from '../public/js/fleet.js';
@@ -70,7 +70,7 @@ test('SWR unit plans', () => {
   assert.deepEqual(unitPlan('SW', '450', 4).pos, { 0: ['first'], 3: ['first'] });
   assert.deepEqual(Object.keys(unitPlan('SW', '701/1', 10).pos), ['2', '7']);
   assert.equal(unitPlan('SW', '444', 4), null);
-  assert.ok(unitPlan('SW', '159', 3).words.length);
+  assert.ok(unitPlan('SW', '159', 3).feats.length);
 });
 test('TPE plans', () => {
   assert.deepEqual(coachLayout('TP', '', 3, 'C'), ['first', 'access', 'atoilet']);
@@ -84,4 +84,9 @@ test('CrossCountry unit plans', () => {
   assert.deepEqual(Object.keys(unitPlan('XC', '220/1', 4).pos), ['0', '3']);
   assert.equal(unitPlan('XC', '170/6', 3).pos[1], undefined);
   assert.equal(unitPlan('SW', '220', 4), null);
+});
+test('Unit features, no guessed positions', () => {
+  assert.deepEqual(unitPlan('SW', '450', 4).feats.map(([k]) => k), ['first', 'access', 'atoilet', 'toilet', 'power']);
+  assert.deepEqual(unitPlan('GW', '165/1', 3).feats, [['wifi', 'Free Wi-Fi']]);
+  assert.equal(unitPlan('GW', '230', 3), null);
 });

@@ -2611,6 +2611,10 @@ function coachesHtml(l, lv) {
   // SWR and CrossCountry units from the live allocation: features at positions that are the same whichever way round
   if (!usePlan) for (const g of groups) {
     for (const [i, f] of Object.entries(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.pos || {})) if (coaches[g.from + Number(i)]) unitExtra.set(coaches[g.from + Number(i)][0], f);
+    for (const [i, c] of Object.entries(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.cls || {})) {
+      const x = coaches[g.from + Number(i)];
+      if (x && (x[1] === '?' || !x[1])) x[1] = c;
+    }
   }
   // A train that divides: each unit's part, from the units the other part is given (consist feed)
   const svcC = route.svc.get(l.dep.key);
@@ -2652,7 +2656,7 @@ function coachesHtml(l, lv) {
       <h3>Unit ${esc(g.no)}</h3>
       <p class="db-small">${partFor ? `To ${esc(partFor(g))} · ` : ''}${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
       ${(l.dep.atoc === 'LE' || (l.dep.atoc === 'CC' && fleetClass(u?.[1]) === '720')) && !usePlan && ga755(u?.[1], g.to - g.from) ? `<ul class="db-feats">${ga755(u?.[1], g.to - g.from).words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${!usePlan && unitPlan(l.dep.atoc, u?.[1], g.to - g.from) ? `<ul class="db-feats">${unitPlan(l.dep.atoc, u?.[1], g.to - g.from).words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From ${esc(unitPlan(l.dep.atoc, u?.[1], g.to - g.from).src)}.</p>` : ''}
+      ${!usePlan && unitPlan(l.dep.atoc, u?.[1], g.to - g.from) ? `<ul class="db-feats">${unitPlan(l.dep.atoc, u?.[1], g.to - g.from).feats.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From ${esc(unitPlan(l.dep.atoc, u?.[1], g.to - g.from).src)}.</p>` : ''}
       ${l.dep.atoc === 'AW' && tfwUnitFacts(u?.[1], g.to - g.from).length ? `<ul class="db-feats">${tfwUnitFacts(u?.[1], g.to - g.from).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From Transport for Wales' fleet specification.</p>` : ''}
     </section>`;
   }).join('');

@@ -179,51 +179,53 @@ export const gcLetters = (fleetId, coaches) => (GC_SOUTH_FIRST[fleetClass(fleetI
 export function ga755(fleetId, cars) {
   const f = String(fleetId || '');
   if (/^755\/3/.test(f) || (fleetClass(f) === '755' && cars === 3)) {
-    return { middle: ['access', 'atoilet'], words: [['access', 'Wheelchair area and accessible toilet in the middle coach'], ['bike', 'Cycle spaces in one of the end coaches']] };
+    return { middle: ['access', 'atoilet'], words: [['access', 'Wheelchair area and accessible toilet in the middle coach'], ['toilet', 'Toilets'], ['bike', 'Bike spaces']] };
   }
-  // 720 (Alstom's Greater Anglia diagram, 5 coaches; c2c's 720s have the same layout): wheelchair areas and accessible toilet in one end coach, cycle
-  // spaces and a toilet in the second coach from the other end
+  // 720 (Alstom's Greater Anglia diagram, 5 coaches; c2c's 720s have the same layout): wheelchair spaces, accessible
+  // toilet, toilets and cycle spaces (their coaches depend on which way round the unit is)
   if (fleetClass(f) === '720' && cars === 5) {
-    return { middle: null, words: [['access', 'Wheelchair areas and accessible toilet in one of the end coaches'], ['bike', 'Cycle spaces and a toilet in the second coach from the other end']] };
+    return { middle: null, words: [['access', 'Wheelchair spaces'], ['atoilet', 'Accessible toilet'], ['toilet', 'Toilets'], ['bike', 'Bike spaces']] };
   }
   if (/^755\/4/.test(f) || (fleetClass(f) === '755' && cars === 4)) {
-    return { middle: null, words: [['bike', 'Cycle spaces in one of the end coaches'], ['access', 'Wheelchair area, accessible toilet and toilets in the coach next to the cycle spaces']] };
+    return { middle: null, words: [['access', 'Wheelchair spaces'], ['atoilet', 'Accessible toilet'], ['toilet', 'Toilets'], ['bike', 'Bike spaces']] };
   }
   return null;
 }
 
-// Per unit, for operators whose plans have no coach letters we can place: only positions that are the same whichever
-// way round go on the coach strip (pos: coach index in the unit -> features); the rest is said in words.
+// Per unit, for operators whose plans have no coach letters we can place. Only positions that are the same whichever
+// way round go on the coach strip (pos: coach index in the unit -> features); otherwise just what the unit has on
+// board (feats: feature keys, or [key, words]), with no guessed positions. cls: coach index -> class where it's the
+// same either way round (S standard, M first and standard).
 //   South Western Railway: SWR's train accessibility diagrams.
-const SWR = "South Western Railway's accessibility diagrams";
-const XC = "CrossCountry's seating plans";
+const SOME_SOCKETS = ['power', 'Plug sockets at some seats'];
+const SW_INTER = ['first', 'access', 'atoilet', 'toilet', 'power'];
+//   CrossCountry: CrossCountry's Voyager and Turbostar seating plans ("Plug socket available" at some seats).
 const XC_ENDS = { 0: ['access', 'atoilet'] };
+//   GWR: GWR Facilities Guide May 2023 ("Wi-Fi: Yes" for each of these classes).
+const GW_WIFI = { pos: {}, feats: ['wifi'] };
 const UNIT_PLAN = {
   SW: {
-    '450': { 4: { pos: { 0: ['first'], 3: ['first'] }, words: [['first', 'First class at the cab end of both end coaches'], ['access', 'Wheelchair spaces and accessible toilet in one of the middle coaches'], ['toilet', 'A toilet in the other middle coach']] } },
-    '458': { 4: { pos: {}, words: [['access', 'Wheelchair spaces and accessible toilet in one of the middle coaches'], ['toilet', 'A toilet in the other middle coach']] } },
-    '444': { 5: { pos: {}, words: [['first', 'First class in one of the end coaches'], ['access', 'Wheelchair spaces and accessible toilet in the coach next to first class'], ['toilet', 'Toilets in the three middle coaches; none in the end coach without first class']] } },
-    '159': { 3: { pos: {}, words: [['first', 'First class, wheelchair spaces and accessible toilet in one of the end coaches'], ['toilet', 'Toilets in the other two coaches']] } },
-    '158': { 2: { pos: {}, words: [['first', 'First class, wheelchair spaces and accessible toilet in one coach'], ['toilet', 'A toilet in the other coach']] } },
+    '450': { 4: { pos: { 0: ['first'], 3: ['first'] }, cls: { 0: 'M', 1: 'S', 2: 'S', 3: 'M' }, feats: SW_INTER } },
+    '458': { 4: { pos: {}, feats: SW_INTER } },
+    '444': { 5: { pos: {}, cls: { 1: 'S', 2: 'S', 3: 'S' }, feats: SW_INTER } },
+    '159': { 3: { pos: {}, cls: { 1: 'S' }, feats: ['first', 'access', 'atoilet', 'toilet', ['power', 'Plug sockets at some first class seats']] } },
+    '158': { 2: { pos: {}, feats: ['first', 'access', 'atoilet', 'toilet', ['power', 'Plug sockets at some first class seats']] } },
     '701': {
-      5: { pos: { 2: ['access', 'atoilet'] }, words: [['access', 'Wheelchair spaces and accessible toilet in the middle coach'], ['toilet', 'No other toilets · standard class only']] },
-      10: { pos: { 2: ['access', 'atoilet'], 7: ['access', 'atoilet'] }, words: [['access', 'Wheelchair spaces and accessible toilets in the third coach from each end'], ['toilet', 'No other toilets · standard class only']] },
+      5: { pos: { 2: ['access', 'atoilet'] }, feats: ['access', 'atoilet', ['power', 'Plug sockets at every seat']] },
+      10: { pos: { 2: ['access', 'atoilet'], 7: ['access', 'atoilet'] }, feats: ['access', 'atoilet', ['power', 'Plug sockets at every seat']] },
     },
   },
-  //   CrossCountry Voyagers (coaches A, B, C, D, F; a 220 has no B) and Turbostars (A, B, C; a 2 coach one A and C).
-  //     Both end coaches of a Voyager have a wheelchair space and accessible toilet; first class is in coach A. The
-  //     feed gives every 221 as 221/1, so for 221s only what CrossCountry's two Voyager plans agree on is shown.
   XC: {
-    '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, words: [['first', 'First class in one of the end coaches (coach A)'], ['access', 'Wheelchair space and accessible toilet in both end coaches'], ['bike', 'Bike storage in the coach next to the end coach without first class (coach D)'], ['toilet', 'A toilet in the coach next to first class (coach C)']] } },
-    '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, words: [['first', 'First class in one of the end coaches (coach A)'], ['access', 'Wheelchair space and accessible toilet in both end coaches'], ['bike', 'Bike storage in coach D or F, at the end without first class, depending on the unit'], ['toilet', 'Toilets in coaches B and C, next to first class']] } },
-    '170': {
-      3: { pos: {}, words: [['access', 'Wheelchair spaces, bike storage and accessible toilet in one of the end coaches (coach C)'], ['toilet', 'A toilet in the other end coach (coach A)']] },
-      2: { pos: {}, words: [['access', 'Wheelchair spaces, bike storage and accessible toilet in one coach (coach C)'], ['toilet', 'A toilet in the other coach (coach A)']] },
-    },
+    '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S' }, feats: ['first', 'access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] } },
+    '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S', 3: 'S' }, feats: ['first', 'access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] } },
+    '170': { 2: { pos: {}, feats: ['access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] }, 3: { pos: {}, feats: ['access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] } },
   },
+  GW: Object.fromEntries(['800', '802', '387', '165', '166', '158', '150', '769', '255'].map((c) => [c, { any: GW_WIFI }])),
 };
-/** Unit facts for an operator, fleet and unit length: { pos, words, src }, or null. */
+const SRC = { SW: "South Western Railway's accessibility diagrams", XC: "CrossCountry's seating plans", GW: "GWR's facilities guide" };
+/** Unit facts for an operator, fleet and unit length: { pos, feats: [[key, words]], src }, or null. */
 export function unitPlan(atoc, fleetId, cars) {
-  const p = UNIT_PLAN[atoc]?.[fleetClass(fleetId)]?.[cars];
-  return p ? { ...p, src: atoc === 'XC' ? XC : SWR } : null;
+  const byCars = UNIT_PLAN[atoc]?.[fleetClass(fleetId)];
+  const p = byCars?.[cars] || byCars?.any;
+  return p ? { pos: p.pos, cls: p.cls || {}, feats: p.feats.map((f) => (Array.isArray(f) ? f : [f, FEAT_NAME[f]])), src: SRC[atoc] } : null;
 }
