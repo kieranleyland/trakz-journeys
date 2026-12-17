@@ -2773,10 +2773,9 @@ const headDestHtml = (l, lv) => {
 function termBand(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
   const term = lv.x ? null : terminates(sv);
-  if (!term || term.here) return '';
-  const tail = sv.cp.slice(sv.cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[1]);
-  const list = tail.length > 1 ? `${tail.slice(0, -1).join(', ')} and ${tail.at(-1)}` : tail[0];
-  return xNote(`Terminates at ${term.name}${list ? `, not going on to ${list}` : ''}${sv.r ? ` · ${shortReason(sv.r)}` : ''}`, 'jd-note');
+  // The header already shows the new destination (the old one crossed out): only the reason, when there is one
+  if (!term || term.here || !sv.r) return '';
+  return xNote(shortReason(sv.r), 'jd-note');
 }
 
 function infoHtml(j, k) {
