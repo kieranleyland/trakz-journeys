@@ -17,3 +17,13 @@ test('Darwin reasons are cut to the cause', () => {
   assert.equal(shortReason('Urgent repairs to the track'), 'Urgent repairs to the track');
   assert.equal(shortReason(null), '');
 });
+
+import { tfwUnitFacts, coachLayout, avantiLetters } from '../public/js/fleet.js';
+test('operator coach plans', () => {
+  assert.deepEqual(tfwUnitFacts('756/1', 4).map(([k]) => k), ['access', 'atoilet', 'bike']);
+  assert.equal(tfwUnitFacts('398', 3).find(([k]) => k === 'toilet')[1], 'No toilets on board');
+  assert.deepEqual(tfwUnitFacts('999', 3), []);
+  assert.deepEqual(coachLayout('GW', '800/3', 9, 'L'), ['first', 'access', 'atoilet']);
+  assert.deepEqual(coachLayout('VT', '390', 11, 'K'), ['first', 'access']);
+  assert.equal(avantiLetters('', 7).join(''), 'ABCDEHJ');
+});

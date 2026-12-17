@@ -86,3 +86,30 @@ export function layoutPlan(atoc, fleetId, coaches) {
   const m = (LAYOUT[`${atoc}${fleetClass(fleetId)}`] || LAYOUT[atoc])?.[coaches];
   return m ? Object.entries(m).sort(([a], [b]) => a.localeCompare(b)) : null;
 }
+
+// Transport for Wales: what each unit has on board, from TfW's fleet accessibility specification (V1, 2026).
+// Per unit: wheelchair spaces, accessible toilets, other toilets, cycle spaces (flex: flexible space).
+const TFW = {
+  '150': { wc: 2, at: 1, cyc: 4 },
+  '153': { wc: 3, at: 1 },
+  '158': { wc: 2, at: 1, t: 1, cyc: 2 },
+  '230': { wc: 2, at: 1, cyc: 4, flex: true },
+  '197': { 2: { wc: 2, at: 1, cyc: 2, flex: true }, 3: { wc: 2, at: 1, t: 1, cyc: 4, flex: true } },
+  '231': { wc: 2, at: 1, cyc: 9, flex: true },
+  '756': { 3: { wc: 2, at: 1, cyc: 6, flex: true }, 4: { wc: 2, at: 1, cyc: 9, flex: true } },
+  '398': { wc: 2, at: 0, cyc: 6, flex: true, none: true },
+};
+/** TfW's on-board facts for one unit: [[feature, words]], or []. */
+export function tfwUnitFacts(fleetId, cars) {
+  const e = TFW[fleetClass(fleetId)];
+  const f = e && (e.wc !== undefined ? e : e[cars]);
+  if (!f) return [];
+  const n = (k, one, many) => `${k === 1 ? 'One' : k} ${k === 1 ? one : many}`;
+  return [
+    ['access', n(f.wc, 'wheelchair space', 'wheelchair spaces')],
+    f.at ? ['atoilet', n(f.at, 'accessible toilet', 'accessible toilets')] : null,
+    f.t ? ['toilet', n(f.t, 'other toilet (not wheelchair accessible)', 'other toilets (not wheelchair accessible)')] : null,
+    f.none ? ['toilet', 'No toilets on board'] : null,
+    f.cyc ? ['bike', f.flex ? `Flexible space for ${f.cyc} cycles` : n(f.cyc, 'cycle space', 'cycle spaces')] : null,
+  ].filter(Boolean);
+}

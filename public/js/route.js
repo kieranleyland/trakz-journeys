@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, tfwUnitFacts } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2624,6 +2624,7 @@ function coachesHtml(l, lv) {
     return `<section class="db-unitfeat">
       <h3>Unit ${esc(g.no)}</h3>
       <p class="db-small">${partFor ? `To ${esc(partFor(g))} · ` : ''}${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
+      ${l.dep.atoc === 'AW' && tfwUnitFacts(u?.[1], g.to - g.from).length ? `<ul class="db-feats">${tfwUnitFacts(u?.[1], g.to - g.from).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From Transport for Wales' fleet specification.</p>` : ''}
     </section>`;
   }).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
