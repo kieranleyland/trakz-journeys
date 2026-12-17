@@ -2581,7 +2581,7 @@ const patternHtml = (p, tag = 'p') => (p ? `<${tag} class="db-msg static db-pat 
 /** A train ending short of where it was going (Darwin cancels its last stops): the timetabled destination
  *  struck through with the new one under it; else the destination as usual. */
 export function destHtml(orig, term, joins = false) {
-  if (!term) return endsHtml(orig, joins);
+  if (!term || (!term.here && term.name === orig)) return endsHtml(orig, joins);
   return `<span class="dest-cut"><s>${esc(orig)}</s><span class="dest-new">${term.here ? 'Terminates here' : esc(term.name)}</span></span>`;
 }
 
@@ -2611,6 +2611,13 @@ const headDest = (l) => {
 };
 const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && sv.d !== l.dep.dest ? sv.d : null; };
 
+/** Train page header destination: ending short, the timetabled destination struck through (Darwin's own
+ *  destination already names where it now ends, so it can't be the one crossed out). */
+const headDestHtml = (l, lv) => {
+  const term = lv.x ? null : terminates(route.live[liveKey(l)]?.s);
+  return term ? destHtml(l.dep.dest, term) : endsHtml(headDest(l));
+};
+
 function infoHtml(j, k) {
   const l = j.legs[k];
   const svc = route.svc.get(l.dep.key);
@@ -2620,7 +2627,7 @@ function infoHtml(j, k) {
   const strip = coachStrip(l);
   const head = `<header class="db-head jd-head">
       <button class="db-iconbtn" data-act="info-back" aria-label="Back to connection details">${ICON.chevL}</button>
-      <div class="jd-titles"><span class="jd-date">${esc(svcOp(l.dep))}</span><h2>${esc(l.dep.hc || '')} ${fmtWall(l.dep.depW)} to ${destHtml(headDest(l), lv.x ? null : terminates(route.live[liveKey(l)]?.s))}</h2><span class="jd-sum">${strip.cars ? `${strip.cars} coaches · ` : ''}${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</span></div>
+      <div class="jd-titles"><span class="jd-date">${esc(svcOp(l.dep))}</span><h2>${esc(l.dep.hc || '')} ${fmtWall(l.dep.depW)} to ${headDestHtml(l, lv)}</h2><span class="jd-sum">${strip.cars ? `${strip.cars} coaches · ` : ''}${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</span></div>
       <button class="jd-map narrow-only" data-tab="${tab === 'map' ? 'journey' : 'map'}" aria-pressed="${tab === 'map'}" aria-label="${tab === 'map' ? 'Hide the map' : 'Show on map'}">${ICON.map}</button>
     </header>
     ${tab === 'coaches' ? '<div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="false">Stops</button><button role="tab" data-tab="coaches" aria-selected="true">Coach sequence</button></div>' : strip.html}`;
