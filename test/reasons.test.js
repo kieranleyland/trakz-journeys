@@ -112,3 +112,7 @@ test('SWR and GTR accessibility: only positions that match both ways', () => {
   assert.equal(unitPlan('SN', '377/4', 4), null);
   assert.equal(unitPlan('GN', '717/0', 6), null);
 });
+
+test('Merseyrail accessibility', () => {
+  assert.deepEqual(unitPlan('ME', '777/0', 4).pos, { 1: ['access'], 2: ['access'] });
+});
