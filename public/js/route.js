@@ -2591,7 +2591,7 @@ function coachesHtml(l, lv) {
       <small>${esc(num || String(i + 1))}</small>
       <span>${c === '?' && featsAt([num, c, load, toilet]).includes('first') ? '1' : clsShort(c)}</span>
       ${load !== null && load !== undefined ? `<i class="${loadCls(load)}" style="--v:${Math.max(6, Math.min(100, load))}%"></i>` : ''}
-      <em class="db-cfeat">${[...featsAt([num, c, load, toilet]), ...(hasToilet(toilet, status) && !/access/i.test(toilet || '') ? ['toilet'] : [])].map((k) => `<b title="${k === 'toilet' ? 'Toilet' : FEAT_NAME[k]}">${FEAT_ICON[k]}</b>`).join('')}</em>
+      <em class="db-cfeat">${[...featsAt([num, c, load, toilet]), ...(hasToilet(toilet, status) && !/access/i.test(toilet || '') ? ['toilet'] : [])].filter((k) => k !== 'first' && k !== 'premium').map((k) => `<b title="${k === 'toilet' ? 'Toilet' : FEAT_NAME[k]}">${FEAT_ICON[k]}</b>`).join('')}</em>
     </div>`;
   // Group the coaches by unit (front first), with each unit's number underneath
   const order = sv?.rf ? [...units].reverse() : units;
@@ -2657,17 +2657,17 @@ function coachesHtml(l, lv) {
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
     </div>`).join('');
-  const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
+  const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${icon ? FEAT_ICON[icon] : ''}</span>${text}</li>`;
   const known = Boolean(fm.length || planCars);
   const list = known || opEvery.length || coaches.some((x) => x[1] && x[1] !== '?') || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
     <section class="db-carriage">
       <h3>Coach ${esc(num || String(i + 1))}</h3>
       ${coachUnit.get(num)?.no ? `<p class="db-small">${fleetClass(coachUnit.get(num).fleet) ? `Class ${esc(fleetClass(coachUnit.get(num).fleet))} · ` : ''}Unit ${esc(coachUnit.get(num).no)}${partFor ? ` · to ${esc(partFor(coachUnit.get(num)))}` : ''}</p>` : ''}
       <ul class="db-feats">
+        ${c === '?' && featsAt([num, c, load, toilet]).includes('first') ? '<li><span class="db-clsbadge first">1</span>First class</li>' : ''}
         ${c && c !== '?' ? `<li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/2' : '2'}</span>${clsName(c)}</li>` : ''}
-        ${!(c && c !== '?') && featsAt([num, c, load, toilet]).includes('first') ? featLine('first', 'First class') : ''}
         ${featsAt([num, c, load, toilet]).includes('access') ? featLine('access', 'Wheelchair spaces') : ''}
-        ${!(c && c !== '?') && featsAt([num, c, load, toilet]).includes('premium') ? featLine('premium', 'First or Standard Premium') : ''}
+        ${!(c && c !== '?') && featsAt([num, c, load, toilet]).includes('premium') ? featLine(null, 'First or Standard Premium') : ''}
         ${featsAt([num, c, load, toilet]).includes('buffet') ? featLine('buffet', 'Café bar') : ''}
         ${featsAt([num, c, load, toilet]).includes('shop') ? featLine('shop', 'Shop') : ''}
         ${featsAt([num, c, load, toilet]).includes('quiet') ? featLine('quiet', l.dep.atoc === 'VT' ? 'Quiet coach' : 'Quieter coach') : ''}
