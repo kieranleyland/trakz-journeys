@@ -2483,8 +2483,12 @@ html[data-design="lists"] .db-calls li.fork > .db-dot { align-self: start; margi
 html[data-design="lists"] .db-calls li.fork > .db-forkbtn { align-self: start; }
 
 /* A cancelled calling point in a leg's stop list: the note sits under the name, the line runs on beside it */
-.db-istop.x { grid-template-rows: 48px auto; min-height: 0; }
+.db-istop.x { grid-template-rows: 64px auto; min-height: 0; }
 .db-istop.x .db-tc { grid-row: 1; }
 .db-istop.x .db-iline { grid-row: 1 / span 2; }
-.db-istop.x .db-iline i { top: 24px; }
+.db-istop.x .db-iline i { top: 32px; }
 .db-istop.x .db-stopnote { margin: 0 0 10px; }
+/* Lists design: the leg's line runs behind the rows, so the ring only needs the name's row */
+html[data-design="lists"] .db-legs .jl .db-istop.x { grid-template-rows: auto auto; }
+html[data-design="lists"] .db-legs .jl .db-istop.x .db-iline { grid-row: 1; }
+html[data-design="lists"] .db-legs .jl .db-istop.x .db-stopnote { margin: 8px 0 2px; }
