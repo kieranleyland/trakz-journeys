@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2645,7 +2645,13 @@ function coachesHtml(l, lv) {
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  const facBox = onBoardHtml(l, coaches.some((x) => ((x[1] === 'F' || x[1] === 'M') && known) || featsAt(x).includes('first')), coaches.some((x) => featsAt(x).some((k) => k === 'buffet' || k === 'shop')));
+  // Coaches we can't place (no letters, or which end is which unknown): the operator's plan by coach letter
+  const placed = coaches.some((x) => featsAt(x).length);
+  const plan = placed ? null : layoutPlan(l.dep.atoc, fleetId, coaches.length);
+  const FWORD = { first: 'First class', premium: 'First or Standard Premium', access: 'Wheelchair spaces', bike: 'Bike spaces', buffet: 'Café bar', shop: 'Shop', atoilet: 'Accessible toilet', quiet: 'Quiet coach' };
+  const planBox = plan ? `<section class="db-unitfeat db-plan"><h3>By coach letter</h3><p class="db-small">From the operator's seating plan. Coach letters are shown by the doors.</p><ul class="db-feats">${plan.map(([k, f]) => `<li><b class="db-plk">${esc(k)}</b>${f.map((x) => `<span class="db-ic">${FEAT_ICON[x]}</span>${FWORD[x]}`).join(' · ')}</li>`).join('')}</ul></section>` : '';
+  const inPlan = (ks) => coaches.some((x) => featsAt(x).some((k) => ks.includes(k))) || Boolean(plan?.some(([, f]) => f.some((k) => ks.includes(k))));
+  const facBox = planBox + onBoardHtml(l, coaches.some((x) => (x[1] === 'F' || x[1] === 'M') && known) || inPlan(['first', 'premium']), inPlan(['buffet', 'shop']));
   return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${unitInfo}${list}`;
 }
 

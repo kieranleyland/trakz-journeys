@@ -42,7 +42,14 @@ const PEN11 = { ...PEN9 };
 const EV5 = { A: ['access', 'quiet'], B: ['bike', 'shop'], D: ['bike'], J: ['first', 'access'] };
 const EV10 = { ...EV5, L: ['access', 'quiet'], M: ['bike', 'shop'], P: ['bike'], K: ['first', 'access'] };
 const EV7 = { A: ['access', 'quiet'], B: ['bike'], D: ['shop'], H: ['premium', 'bike'], J: ['first', 'access'] };
+//   GWR Intercity Express (80x): GWR Facilities Guide May 2023 (5 and 9 coach; a 10 coach train is two 5s, G-L
+//     as A-E). Coach E / L wheelchair spaces are in first class (standard ticket holders are upgraded).
+const GW5 = { A: ['quiet', 'atoilet'], B: ['bike'], D: ['first'], E: ['first', 'access', 'atoilet'] };
+const GW9 = { A: ['quiet', 'access', 'atoilet'], B: ['bike'], J: ['bike'], K: ['first'], L: ['first', 'access', 'atoilet'] };
+const GW10 = { ...GW5, G: GW5.A, H: GW5.B, K: GW5.D, L: GW5.E };
 const LAYOUT = {
+  'GW800': { 5: GW5, 9: GW9, 10: GW10 },
+  'GW802': { 5: GW5, 9: GW9, 10: GW10 },
   'VT390': { 9: PEN9, 11: PEN11 },
   'VT805': { 5: EV5, 10: EV10 },
   'VT807': { 7: EV7 },
@@ -52,6 +59,8 @@ const LAYOUT = {
   'GR82': { 7: IC7 },
   // No fleet given: LNER's only 5 and 10 coach trains are Azumas, its only 7 coach trains Intercity 225s
   'GR': { 5: AZ5, 7: IC7, 10: AZ10 },
+  // GWR's only 5, 9 and 10 coach trains are Intercity Express trains
+  'GW': { 5: GW5, 9: GW9, 10: GW10 },
 };
 /** Features at one coach from the operator's seating plan, or []. */
 export function coachLayout(atoc, fleetId, coaches, letter) {
@@ -71,3 +80,9 @@ export function avantiLetters(fleetId, coaches) {
 }
 /** Avanti layout for a coach count when no fleet is given. */
 export const avantiFleetFor = (coaches) => ({ 9: '390', 11: '390', 5: '805', 10: '805', 7: '807' }[coaches] || '');
+
+/** The whole letter plan for an operator, fleet and coach count: [[letter, features]] in letter order, or null. */
+export function layoutPlan(atoc, fleetId, coaches) {
+  const m = (LAYOUT[`${atoc}${fleetClass(fleetId)}`] || LAYOUT[atoc])?.[coaches];
+  return m ? Object.entries(m).sort(([a], [b]) => a.localeCompare(b)) : null;
+}

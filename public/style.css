@@ -2558,3 +2558,6 @@ html[data-theme="dark"] .x-ni { background: #FFB4AB; color: #3A1A17; }
 .x-note.jd-note { padding: 12px 16px 4px; }
 button.db-msg.x-note, html[data-design="lists"] button.db-msg.x-note { background: none; border: 0; box-shadow: none; color: #B3261E; padding-left: 0; align-items: center; }
 html[data-theme="dark"] button.db-msg.x-note { color: #FFB4AB; }
+/* Operator's plan by coach letter */
+.db-plan .db-feats li { gap: 8px; flex-wrap: wrap; }
+.db-plk { display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin-right: 4px; background: var(--md-on-surface); color: var(--md-surface, #fff); font: 800 14px/1 var(--font); }
