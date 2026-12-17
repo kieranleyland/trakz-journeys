@@ -961,9 +961,13 @@ function legLive(l) {
   if (l.kind === 'tube') return { known: false, x: false, delayed: false, dep: null, arr: null, plat: '', platChanged: false, reason: '', done: false, tube: true };
   const lv = route.live[liveKey(l)];
   const e = lv?.e;
+  // Cancelled before Darwin lists it: in the day's timetable (a cancellation schedule), or by TRUST (as the board says)
+  const planX = !!l.dep.flags?.includes('C');
+  const trustX = !e && !!route.trust.get(l.dep.key)?.x;
   return {
     known: !!e,
-    x: !!e?.x || lv?.arrLate === 'x',
+    x: !!e?.x || lv?.arrLate === 'x' || planX || trustX,
+    whole: planX || trustX, // every stop, not just this one
     depX: !!e?.x, // the stop you get on at is cancelled
     arrX: lv?.arrLate === 'x', // the stop you get off at is cancelled
     delayed: !!e?.delayed,
@@ -971,7 +975,7 @@ function legLive(l) {
     arr: typeof lv?.arrLate === 'number' ? lv.arrLate : null,
     plat: e?.plat || l.dep.plat || '',
     platChanged: !!(e?.plat && l.dep.plat && e.plat !== l.dep.plat),
-    reason: e?.reason || '',
+    reason: e?.reason || (planX ? 'This train is cancelled in the timetable for this day' : ''),
     done: !!e?.done,
     notices: trainNotices(lv?.s),
   };
@@ -2648,7 +2652,7 @@ function infoHtml(j, k) {
   // Part cancelled: the train starts later or ends earlier than timetabled
   // Timetabled stops Darwin no longer lists (the train won't call), before or after this station: cancelled, as the banner says
   const gone = new Set(legPattern(l)?.missingCrs || []);
-  const xs = calls.map((c, i) => !!estAt(c)?.x || (i !== iFrom && gone.has(c.crs) && !estAt(c)));
+  const xs = calls.map((c, i) => lv.whole || !!estAt(c)?.x || (i !== iFrom && gone.has(c.crs) && !estAt(c)));
   // Departure cancelled where the train doesn't get to first (no earlier stop runs: the whole train, or its start,
   // is cancelled): the stop is cancelled, not "exit only"
   calls.forEach((c, i) => { if (!xs[i] && estAt(c)?.dx && !xs.slice(0, i).some((v) => !v)) xs[i] = true; });
