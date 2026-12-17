@@ -228,9 +228,10 @@ export function unitPlan(atoc, fleetId, cars) {
 }
 
 // Whole operator, as the operator states it. Greater Anglia: "All trains have air conditioning, wifi, power sockets,
-// bicycle space, disabled access and toilets." every: what every coach has; train: what the train has somewhere.
-const OPERATOR = {
-  LE: { every: [['ac', 'Air conditioning'], ['wifi', 'Free Wi-Fi'], ['power', 'Plug sockets']], train: [['bike', 'Bike spaces'], ['access', 'Wheelchair access'], ['toilet', 'Toilets']] },
-};
-/** Operator-wide features: { every, train }, each [[key, words]]. */
-export const operatorFeats = (atoc) => OPERATOR[atoc] || { every: [], train: [] };
+// bicycle space, disabled access and toilets." Only what every coach has is shown (the rest isn't placed by coach).
+// c2c: the same for its class 720s (from the live allocation).
+const ALL_ON = [['ac', 'Air conditioning'], ['wifi', 'Free Wi-Fi'], ['power', 'Plug sockets']];
+const OPERATOR = { LE: { every: ALL_ON } };
+UNIT_PLAN.CC = { '720': { any: { pos: {}, every: ALL_ON } } };
+/** Operator-wide features: { every: [[key, words]] } for every coach. */
+export const operatorFeats = (atoc) => OPERATOR[atoc] || { every: [] };

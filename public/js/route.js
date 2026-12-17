@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, gcLetters, htLetters, ga755, unitPlan, operatorFeats } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2495,13 +2495,6 @@ function avantiNorthFirst(l, sv) {
   return north;
 }
 /** What the timetable lists on board (first class, catering, bike reservations), and which coach positions aren't published. */
-function onBoardHtml(l, firstShown, buffetShown = false) {
-  const fac = facilities(route.svc.get(l.dep.key));
-  const op = operatorFeats(l.dep.atoc).train;
-  if (!fac.length && !op.length) return '';
-  const hidden = [!firstShown && fac.some(([k]) => k === 'first') ? 'first class' : '', !buffetShown && fac.some(([k]) => k === 'buffet') ? 'the buffet' : ''].filter(Boolean);
-  return `<section class="db-unitfeat db-onboard"><h3>On this train</h3><ul class="db-feats">${fac.map(([k, t]) => `<li><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</li>`).join('')}${op.filter(([k]) => !fac.some(([f]) => f === k)).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>${hidden.length ? `<p class="db-small">Which coach ${hidden.join(' and ')} ${hidden.length > 1 ? 'are' : 'is'} in isn't published for this train.</p>` : ''}</section>`;
-}
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
 function coachesHtml(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
@@ -2540,7 +2533,7 @@ function coachesHtml(l, lv) {
   const notes = '';
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
     <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
-  if (!n) return `${top}${notes}${emrNote}${onBoardHtml(l, false)}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
+  if (!n) return `${top}${notes}${emrNote}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
   const coaches = fm.length ? fm : planCars && planCars.length === n
     ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : 'None'])
     : Array.from({ length: n }, (_, i) => [String(i + 1), '?', null, null]);
@@ -2678,14 +2671,7 @@ function coachesHtml(l, lv) {
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  // Coaches we can't place (no letters, or which end is which unknown): the operator's plan by coach letter
-  const placed = coaches.some((x) => featsAt(x).length);
-  const plan = placed ? null : layoutPlan(l.dep.atoc, fleetId, coaches.length);
-  const FWORD = { first: 'First class', premium: 'First or Standard Premium', access: 'Wheelchair spaces', bike: 'Bike spaces', buffet: 'Café bar', shop: 'Shop', atoilet: 'Accessible toilet', quiet: 'Quiet coach' };
-  const planBox = plan ? `<section class="db-unitfeat db-plan"><h3>By coach letter</h3><p class="db-small">From the operator's seating plan. Coach letters are shown by the doors.</p><ul class="db-feats">${plan.map(([k, f]) => `<li><b class="db-plk">${esc(k)}</b>${f.map((x) => `<span class="db-ic">${FEAT_ICON[x]}</span>${FWORD[x]}`).join(' · ')}</li>`).join('')}</ul></section>` : '';
-  const inPlan = (ks) => coaches.some((x) => featsAt(x).some((k) => ks.includes(k))) || Boolean(plan?.some(([, f]) => f.some((k) => ks.includes(k))));
-  const facBox = planBox + onBoardHtml(l, coaches.some((x) => (x[1] === 'F' || x[1] === 'M') && known) || inPlan(['first', 'premium']), inPlan(['buffet', 'shop']));
-  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${list}`;
+  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
