@@ -38,3 +38,8 @@ test('Grand Central Adelante plan', () => {
   assert.deepEqual(gcLetters('158', 2), []);
   assert.deepEqual(coachLayout('GC', '180', 10, 'K'), ['access', 'atoilet']);
 });
+import { htLetters } from '../public/js/fleet.js';
+test('Hull Trains plan', () => {
+  assert.equal(htLetters(10).join(''), 'ABCDEGHJKL');
+  assert.deepEqual(coachLayout('HT', '', 5, 'E'), ['first', 'access', 'atoilet']);
+});

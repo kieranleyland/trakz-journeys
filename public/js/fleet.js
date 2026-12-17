@@ -57,7 +57,14 @@ const GC10 = { ...GC5, H: GC5.C, J: GC5.E, K: GC5.F };
 //   Grand Central class 221: GC's seating plan (5 coaches A-E). Bikes and a wheelchair space A, accessible toilets
 //     A, B, C and E, buffet D, first class and a wheelchair space E. "Usually Coach E at the South end and A at the North."
 const GC221 = { A: ['access', 'bike', 'atoilet'], B: ['atoilet'], C: ['atoilet'], D: ['buffet'], E: ['first', 'access', 'atoilet'] };
+//   Hull Trains class 802 Paragon: Hull Trains seating plan 2025 v2 (5 coaches A-E; 10 coaches G-L as A-E), coach A at
+//     the Hull end and E / L at the London end. Wheelchair spaces A and E, cycle racks B and D, accessible toilets A, D
+//     and E, first class E (and part of D).
+const HT5 = { A: ['access', 'atoilet'], B: ['bike'], D: ['first', 'bike', 'atoilet'], E: ['first', 'access', 'atoilet'] };
+const HT10 = { ...HT5, G: HT5.A, H: HT5.B, K: HT5.D, L: HT5.E };
 const LAYOUT = {
+  // Hull Trains runs only class 802s
+  'HT': { 5: HT5, 10: HT10 },
   'GC221': { 5: GC221 },
   'GC180': { 5: GC5, 10: GC10 },
   'CH68': { 5: CH_EXPLORER },
@@ -129,4 +136,6 @@ export function tfwUnitFacts(fleetId, cars) {
 
 /** Grand Central coach letters, south end first (180: coach B usually south; 221: coach E usually south), or []. */
 const GC_SOUTH_FIRST = { '180': { 5: 'BCDEF', 10: 'BCDEFGHIJK' }, '221': { 5: 'EDCBA' } };
+/** Hull Trains coach letters, Hull end first, or []. */
+export const htLetters = (coaches) => ({ 5: 'ABCDE', 10: 'ABCDEGHJKL' }[coaches] || '').split('').filter(Boolean);
 export const gcLetters = (fleetId, coaches) => (GC_SOUTH_FIRST[fleetClass(fleetId)]?.[coaches] || '').split('').filter(Boolean);
