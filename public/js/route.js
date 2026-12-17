@@ -2529,13 +2529,19 @@ function coachesHtml(l, lv) {
   const liveN = fm.length || sv?.n || nUnits || 0;
   const wmtOk = wmt && wmt.cars > 0 && (!liveN || liveN === wmt.cars);
   const n = liveN || (wmtOk ? wmt.cars : 0);
-  const planCars = usePlan ? ga.units.flatMap(([, cars]) => cars) : null;
+  // Greater Anglia's coach layouts don't say which way round each unit runs: keep only what's the same for a coach
+  // and the one at the mirror position in its unit (class, wheelchair spaces, bikes, toilet); the rest is unknown
+  const mirror = (cars) => cars.map((c, i) => {
+    const m = cars[cars.length - 1 - i];
+    return [c[0] === m[0] ? c[0] : '?', (c[1] > 0) === (m[1] > 0) ? c[1] : 0, (c[2] > 0) === (m[2] > 0) ? c[2] : 0, c[3] === m[3] ? c[3] : -1, c[4]];
+  });
+  const planCars = usePlan ? ga.units.flatMap(([, cars]) => mirror(cars)) : null;
   const notes = '';
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
     <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
   if (!n) return `${top}${notes}${emrNote}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
   const coaches = fm.length ? fm : planCars && planCars.length === n
-    ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : 'None'])
+    ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : toilet === 0 ? 'None' : null])
     : Array.from({ length: n }, (_, i) => [String(i + 1), '?', null, null]);
   // The timetable says standard class only: every coach is 2nd class, even where the feed doesn't say
   if ((route.svc.get(l.dep.key)?.am || '').split('|')[0] === 'S') for (const x of coaches) if (x[1] === '?' || !x[1]) x[1] = 'S';
