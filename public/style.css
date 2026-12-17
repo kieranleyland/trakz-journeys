@@ -2543,4 +2543,4 @@ html[data-design="lists"] .cxc > .cxc-when:first-child { margin-top: 0; }
 /* Cancelled row: the whole destination struck through (its parts are separate boxes) */
 .bd-row.x:not(.ends) .bd-dest, .bd-row.x:not(.ends) .bd-dest * { text-decoration: line-through; }
 /* Square switches to match */
-.bd-tog .sw::after, .jp-qtog .sw::after { border-radius: 0; }
+.bd-tog .sw::after, .jp-qtog .sw::after, .bd-live .sw::after, .op-tog .sw::after { border-radius: 0; }
