@@ -573,7 +573,7 @@ const occ = (n) => (n ? `<span class="occ l${n}" role="img" aria-label="${OCC_NA
 const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] && !r[5]);
 /** Ends here (cancelled from here on, TRUST): "Terminates here"; whole train cancelled (timetable, or Darwin:
  *  every listed stop cancelled): "Service cancelled"; only this stop: "Stop cancelled". */
-const xWords = (x, s, st) => (st?.ends ? 'Terminates here' : x.flags.includes('C') || (s && !stopOnlyX(s)) ? 'Service cancelled' : s ? 'Stop cancelled' : 'Cancelled');
+const xWords = (x, s, st) => (st?.ends ? 'Terminates here' : x.flags.includes('C') || (s && !stopOnlyX(s)) ? '' : s ? 'Stop cancelled' : '');
 
 function rowHtml(x, i) {
   const st = status(x);
@@ -597,7 +597,11 @@ function rowHtml(x, i) {
   const opName = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : x.flags.includes('B') ? 'Rail replacement bus' : (operatorName(x.atoc) || svcName(x));
   // Bands across the card, as the mockup: red for a cancelled train (with why), grey for what else to know
   const bands = [];
-  if (st?.x) bands.push(`<div class="bd-band bad">${XC_I}<span>${xWords(x, l?.s, st)}</span>${l?.reason || st.reason ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${l?.reason || st.reason ? `<div class="bd-why bad" hidden>${esc(l?.reason || st.reason)}</div>` : ''}`);
+  // Cancelled: the time and destination are struck through; one red line says what and why
+  if (st?.x) {
+    const w = xWords(x, l?.s, st), why = l?.reason || st.reason || '';
+    bands.push(`<div class="bd-xline">${esc([w, why].filter(Boolean).join(' · ') || 'Cancelled')}</div>`);
+  }
   else {
     // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
     const tWhy = termAt ? l?.reason : null;

@@ -265,8 +265,8 @@ const CODES = {
 "ZZ": "Uninvestigated Loss in Running System Roll-Up only"
 };
 
-/** The reason for a TRUST cancellation code, as Network Rail words it, or null for an unknown code. */
+/** The reason for a TRUST cancellation code, in Network Rail's words (short form), or null for an unknown code. */
 export function trustReason(code) {
   const c = String(code || '').trim().toUpperCase();
-  return CODES[c] ? `Network Rail cancellation reason: ${CODES[c]} (code ${c})` : null;
+  return CODES[c] ? CODES[c].replace(/\s*\([^)]*\)/g, '').replace(/\s+including .*$/i, '').trim() : null;
 }

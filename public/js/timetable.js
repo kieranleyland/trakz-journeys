@@ -191,4 +191,4 @@ export function dayAssoc(date) {
 }
 
 /** Reason shown for a train cancelled in the day's timetable (no reason is published with these). */
-export const TT_X = 'This train is cancelled in the timetable for this day';
+export const TT_X = 'Cancelled in the timetable';

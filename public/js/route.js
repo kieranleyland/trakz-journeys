@@ -8,7 +8,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
-import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel, terminates } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel, terminates, shortReason } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
@@ -2035,7 +2035,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const midX = stops.map((c) => allX || !!ents.get(c.crs)?.x);
   const bus = l.dep.flags?.includes('B');
   const n = svc ? stops.length : null;
-  const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : lv.x ? 'Cancelled' : '';
+  const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? `${lv.x ? 'Cancelled' : 'Delay'}: ${lv.reason}` : lv.x ? 'Cancelled' : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
   return `<section class="db-leg jl cat-${trainCat(l.dep)}">
@@ -2708,7 +2708,7 @@ function termBand(l, lv) {
   if (!term || term.here) return '';
   const tail = sv.cp.slice(sv.cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[1]);
   const list = tail.length > 1 ? `${tail.slice(0, -1).join(', ')} and ${tail.at(-1)}` : tail[0];
-  return `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Terminates at ${esc(term.name)}</b>${list ? ` Not going on to ${esc(list)}.` : ''}${sv.r ? ` ${esc(sv.r)}.` : ''}</span></div>`;
+  return `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Terminates at ${esc(term.name)}</b>${list ? ` Not going on to ${esc(list)}.` : ''}${sv.r ? ` ${esc(shortReason(sv.r))}.` : ''}</span></div>`;
 }
 
 function infoHtml(j, k) {
@@ -2732,11 +2732,11 @@ function infoHtml(j, k) {
   // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
   const pat = lv.x ? null : legPattern(l);
   const bands = [
-    lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>${legEndsHere(l) ? 'Terminates here' : j.board ? 'Service cancelled' : 'Trip is not possible'}</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
+    lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>${legEndsHere(l) ? 'Terminates here' : j.board ? 'Cancelled' : 'Trip is not possible'}</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
       : lv.reason ? `<div class="jd-band warn"><span class="db-ic">${ICON.alert}</span><span><b>Delay</b>: ${esc(lv.reason)}</span></div>` : '',
     // Ends short of its destination: where, the stops it no longer goes on to, and Darwin's reason
     termBand(l, lv),
-    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(route.live[liveKey(l)].s.r)}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
+    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');
   const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;

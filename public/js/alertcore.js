@@ -1,6 +1,7 @@
 // Journey alerts, shared by the app (while it's open) and the push server (when it's closed): where a saved
 // journey stands with the live times, and what to tell you about it. No DOM here.
 import { fmtWall } from './util.js';
+import { shortReason } from './ldb.js';
 
 export const hm = (s) => (/^\d\d:\d\d$/.test(s || '') ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : null);
 export const diffMin = (a, b) => ((b - a + 2160) % 1440) - 720;
@@ -24,7 +25,7 @@ function entry(st, et, at, x, extra) {
   return null;
 }
 const gone = (s) => (s.cp || []).some((r) => r[4] && r[4] !== 'Cancelled');
-export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x, { plat: s.plat, reason: s.r, len: s.n || null });
+export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x, { plat: s.plat, reason: shortReason(s.r), len: s.n || null });
 
 /** A leg's live record from its departure station's board: { e, arrLate, s } or null. */
 export function liveFromBoard(services, l) {

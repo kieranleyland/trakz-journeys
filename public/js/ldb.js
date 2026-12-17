@@ -77,7 +77,16 @@ function entry(st, et, at, x, extra) {
 // Darwin's boards leave atd empty for departed trains, with the actual time in etd: a train with an
 // actual time at a later stop has left
 export const gone = (s) => (s.cp || []).some((r) => r[4] && r[4] !== 'Cancelled');
-export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x, { plat: s.plat, reason: s.r, len: s.n || null });
+export const departureEntry = (s) => s && entry(s.std, s.etd, s.atd || (gone(s) && /\d/.test(s.etd || '') ? s.etd : null), s.x, { plat: s.plat, reason: shortReason(s.r), len: s.n || null });
+
+/** Darwin's reason cut to its cause: "This train has been cancelled because of a shortage of train crew" -> "Shortage of train crew". */
+export function shortReason(r) {
+  if (!r) return r || '';
+  const t = String(r).trim().replace(/\.$/, '')
+    .replace(/^(this|the) (train|service)( (has been|is being|is|was|will be|has))?( (cancelled|delayed|terminated|altered|diverted|running late))?( (because of|due to|by|as a result of|following))?\s+/i, '')
+    .replace(/^(a|an|the)\s+/i, '');
+  return t ? t[0].toUpperCase() + t.slice(1) : '';
+}
 
 /** Where a partly cancelled train now ends: { name, crs, st, et } of its last running stop, here: true if that is the board station. */
 export function terminates(s) {
