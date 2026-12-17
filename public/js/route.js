@@ -762,9 +762,55 @@ async function loadTfl(j) {
 /** Each train's calling points, so a connection shows how many stops each leg has. */
 async function loadStops(j) {
   const ls = j.legs.filter((l) => l.dep?.uid && !route.svc.has(l.dep.key));
-  if (!ls.length) return;
-  await Promise.all(ls.map((l) => service(l.dep.uid, l.dep.date).then((svc) => svc && (route.svc.set(l.dep.key, svc), loadParts(svc, l.dep.date))).catch(() => {})));
-  if (route.detail === tripKey(j) && route.info === null) render();
+  if (ls.length) await Promise.all(ls.map((l) => service(l.dep.uid, l.dep.date).then((svc) => svc && (route.svc.set(l.dep.key, svc), loadParts(svc, l.dep.date))).catch(() => {})));
+  const was = tripKey(j);
+  const moved = bestChanges(j);
+  if (moved && route.detail === was) route.detail = tripKey(j);
+  // Live times for the new change station (Darwin's board there)
+  if (moved) refreshLive().then(() => { if (route.detail === tripKey(j) && route.info === null) render(); }).catch(() => {});
+  if ((ls.length || moved) && route.detail === tripKey(j) && route.info === null) render();
+}
+
+/**
+ * Where two trains in a row both call at more than one station, change where the connection is longest
+ * (Audley End to Ashwell & Morden: off at Cambridge South rather than on to Cambridge and back, 14 min
+ * instead of 3). Same trains, same journey times; only the change station moves. True when one moved.
+ */
+function bestChanges(j) {
+  let moved = false;
+  for (let k = 0; k < j.legs.length - 1; k++) {
+    const a = j.legs[k];
+    const b = j.legs[k + 1];
+    if (a.kind === 'tube' || b.kind === 'tube' || !a.dep || !b.dep) continue;
+    const sa = route.svc.get(a.dep.key)?.calls.filter((c) => !c.isPass && c.crs);
+    const sb = route.svc.get(b.dep.key)?.calls.filter((c) => !c.isPass && c.crs);
+    if (!sa || !sb) continue;
+    const a0 = sa.findIndex((c) => c.crs === a.from && c.depW === a.dep.depW);
+    const a1 = sa.findIndex((c, n) => n > a0 && c.crs === a.to);
+    const b0 = sb.findIndex((c) => c.crs === b.from && c.depW === b.dep.depW);
+    const b1 = sb.findIndex((c, n) => n > b0 && c.crs === b.to);
+    if (a0 < 0 || a1 < 0 || b0 < 0 || b1 < 0) continue;
+    // Getting off: a stop after boarding (not set down barred); getting on: a stop before getting off (not pick up barred)
+    const offs = sa.slice(a0 + 1, a1 + 1).filter((c) => c.arrW !== null && c.act !== 'U');
+    const ons = new Map(sb.slice(b0, b1).filter((c) => c.depW !== null && c.act !== 'D').map((c) => [c.crs, c]));
+    let best = null;
+    for (const off of offs) {
+      const on = ons.get(off.crs);
+      if (!on) continue;
+      const gap = on.depW - off.arrW;
+      if (gap < changeTime(off.crs, changeFloor(), a.dep.atoc, b.dep.atoc)) continue;
+      if (!best || gap > best.gap) best = { off, on, gap };
+    }
+    if (!best || best.off.crs === a.to) continue;
+    const cur = b.dep.depW - a.arr.arrW;
+    if (best.gap <= cur) continue;
+    a.to = best.off.crs;
+    a.arr = { ...a.arr, arrW: best.off.arrW, plat: best.off.plat || '' };
+    b.from = best.on.crs;
+    b.dep = { ...b.dep, depW: best.on.depW, plat: best.on.plat || '' };
+    moved = true;
+  }
+  return moved;
 }
 
 /** Bus and tram options (Transitous) for a journey's links outside London. */
@@ -2615,6 +2661,7 @@ const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && 
  *  destination already names where it now ends, so it can't be the one crossed out). */
 /** TRUST cancelled the train from where this leg starts: it gets there and ends there. */
 const legEndsHere = (l) => {
+  if (l.dep.arrW === null || l.dep.arrW === undefined) return false; // starts here: cancelled, not ending here
   // Darwin: departure cancelled, arrival here not (seen from the station before)
   if (stopEntries(route.live[liveKey(l)]?.s, l.from).get(l.from)?.dx) return true;
   const t = route.trust.get(l.dep.key);
@@ -2695,6 +2742,15 @@ function infoHtml(j, k) {
   // Departure cancelled where the train doesn't get to first (no earlier stop runs: the whole train, or its start,
   // is cancelled): the stop is cancelled, not "exit only"
   calls.forEach((c, i) => { if (!xs[i] && estAt(c)?.dx && !xs.slice(0, i).some((v) => !v)) xs[i] = true; });
+  // Stops Darwin doesn't list (set down or pick up only ones) between cancelled stops: cancelled too
+  // (Euston to Northampton cancelled throughout: Watford Junction, set down only, isn't "Exit only")
+  calls.forEach((c, i) => {
+    if (xs[i] || estAt(c) || i === iFrom) return;
+    const known = (n) => estAt(calls[n]) || xs[n];
+    let p = i - 1; while (p >= 0 && !known(p)) p--;
+    let q = i + 1; while (q < calls.length && !known(q)) q++;
+    if ((p >= 0 || q < calls.length) && (p < 0 || xs[p]) && (q >= calls.length || xs[q])) xs[i] = true;
+  });
   const runs = xs.map((x) => !x);
   const firstRun = runs.indexOf(true);
   const lastRun = runs.lastIndexOf(true);

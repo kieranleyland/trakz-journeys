@@ -484,6 +484,7 @@ function bannersHtml() {
 /** The train still gets here and ends here: TRUST cancelled it from this station onwards, or Darwin cancels its
  *  departure while the station before still has it calling here (checkEnds). */
 function endsHere(x) {
+  if (!has(x.arrW)) return false; // starts here: cancelled from here is the whole train
   if (b.ends?.has(x.key)) return true;
   const t = b.trust[x.key];
   return !!(t?.x && t.cx && (state.stationByCrs.get(b.crs)?.sx || []).includes(t.cx));
