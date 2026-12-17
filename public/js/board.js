@@ -602,7 +602,9 @@ function rowHtml(x, i) {
   // Cancelled: the time and destination are struck through; one red line says what and why
   if (st?.x) {
     const w = xWords(x, l?.s, st), why = l?.reason || st.reason || '';
-    bands.push(noteLine([w, why].filter(Boolean).join(' · ') || 'Cancelled'));
+    // Ends here: the destination already says "Terminates here", so only the reason
+    if (st.ends) { if (why) bands.push(noteLine(why)); }
+    else bands.push(noteLine([w, why].filter(Boolean).join(' · ') || 'Cancelled'));
   }
   else {
     // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)

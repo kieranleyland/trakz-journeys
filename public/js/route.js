@@ -2800,7 +2800,9 @@ function infoHtml(j, k) {
   // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
   const pat = lv.x ? null : legPattern(l);
   const bands = [
-    lv.x ? xNote([legEndsHere(l) ? 'Terminates here' : j.board ? 'Cancelled' : 'Trip is not possible', lv.reason].filter(Boolean).join(' · '), 'jd-note')
+    // Ends here: the header already says "Terminates here", so only the reason
+    lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
+      : lv.x ? xNote([j.board ? 'Cancelled' : 'Trip is not possible', lv.reason].filter(Boolean).join(' · '), 'jd-note')
       : lv.reason ? xNote(lv.reason, 'jd-note') : '',
     // Ends short of its destination: Darwin's reason, unless it's already shown above
     termBand(l, lv),
