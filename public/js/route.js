@@ -2713,7 +2713,8 @@ function infoHtml(j, k) {
       <div class="jd-titles"><span class="jd-date">${esc(svcOp(l.dep))}</span><h2>${esc(l.dep.hc || '')} ${fmtWall(l.dep.depW)} to ${headDestHtml(l, lv)}</h2><span class="jd-sum">${strip.cars ? `${strip.cars} coaches · ` : ''}${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</span></div>
       <button class="jd-map narrow-only" data-tab="${tab === 'map' ? 'journey' : 'map'}" aria-pressed="${tab === 'map'}" aria-label="${tab === 'map' ? 'Hide the map' : 'Show on map'}">${ICON.map}</button>
     </header>
-    ${tab === 'coaches' ? '<div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="false">Stops</button><button role="tab" data-tab="coaches" aria-selected="true">Coach sequence</button></div>' : strip.html}`;
+    <div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="${tab !== 'coaches'}">Stops</button><button role="tab" data-tab="coaches" aria-selected="${tab === 'coaches'}">Coach sequence</button></div>
+    ${tab === 'coaches' ? '' : strip.html}`;
   if (tab === 'coaches') return `${head}<div class="db-coachpage">${coachesHtml(l, lv)}</div>`;
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   // As the mockup: no date line for a train that runs today; another day says its date
