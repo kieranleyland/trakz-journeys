@@ -2678,7 +2678,7 @@ function coachesHtml(l, lv) {
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${list}`;
+  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
