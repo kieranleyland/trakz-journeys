@@ -2545,7 +2545,7 @@ html[data-design="lists"] .cxc > .cxc-when:first-child { margin-top: 0; }
 /* Square switches to match */
 .bd-tog .sw::after, .jp-qtog .sw::after, .bd-live .sw::after, .op-tog .sw::after { border-radius: 0; }
 /* Delay / cancellation reason: red ! in a circle and red text, lined up with the destination */
-.bd-note { display: flex; align-items: flex-start; gap: 10px; padding: 0 14px 14px 74px; margin-top: -4px; font: 500 16px/1.35 var(--font); color: #B3261E; }
+.bd-note { display: flex; align-items: flex-start; gap: 10px; padding: 12px 20px 24px 74px; margin-top: 0; font: 500 16px/1.35 var(--font); color: #B3261E; }
 .bd-ni { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #B3261E; color: #fff; font: 800 14px/1 var(--font); }
 html[data-theme="dark"] .bd-note { color: #FFB4AB; }
 html[data-theme="dark"] .bd-ni { background: #FFB4AB; color: #3A1A17; }
