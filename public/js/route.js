@@ -2473,6 +2473,7 @@ function emrCapacityHtml(p, live) {
   return `<section class="db-capacity">
       <h3>Capacity <small class="db-small">· planned by East Midlands Railway</small></h3>
       <p class="db-small">${live ? '' : `${p.units.length > 1 ? `${p.units.length} units: ` : ''}${esc(shape)} · `}${p.first + p.std} seats (${p.first ? `${p.first} first class, ` : ''}${p.std} standard) · room for ${p.standing} standing · ${p.first + p.std + p.standing} in total</p>
+      <p class="db-small">Source: Transport UK East Midlands Limited (EMR Planned Capacity and Formation).</p>
     </section>`;
 }
 
