@@ -1712,7 +1712,7 @@ export const ICON = {
 };
 /** Scheduled time with the live time under it (green on time, red late). */
 function dbTime(w, late, known, x) {
-  return `<span class="db-t"><b>${fmtWall(w)}</b>${x ? '<em class="bad">Cancelled</em>' : known ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(w + (late || 0) * 60_000)}</em>` : ''}</span>`;
+  return `<span class="db-t"><b>${fmtWall(w)}</b>${x ? '' : known ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(w + (late || 0) * 60_000)}</em>` : ''}</span>`;
 }
 function dbStop(crs, time, plat, { changed = false, last = false, first = false, x = false, note = '' } = {}) {
   return `<div class="db-stop ${first ? 'first' : ''} ${last ? 'last' : ''}">

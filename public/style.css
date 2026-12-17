@@ -2513,3 +2513,16 @@ html[data-design="lists"] .db-legs .jl .db-istop.x .db-stopnote { margin: 8px 0 
 .bd-band svg { width: 18px; height: 18px; }
 .bd-why { font: 400 16px/1.45 var(--font); }
 .bd-band .bd-beta { font-size: 11px; }
+
+/* Journey details: each leg its own card, changes as full-width cards between them */
+html[data-design="lists"] .db-legs { background: var(--paper); padding: 12px 12px 16px; gap: 12px; }
+html[data-design="lists"] .db-legs .db-leg { background: var(--card); border-radius: 16px; padding: 4px 16px 12px; }
+html[data-design="lists"] .db-legs .db-transfer { display: block; margin: 0; }
+html[data-design="lists"] .db-legs .db-transfer > .db-tc, html[data-design="lists"] .db-legs .db-transfer > .db-dots { display: none; }
+html[data-design="lists"] .db-legs .db-transfer .db-body { padding: 14px 16px; border-radius: 16px; background: var(--card); }
+html[data-design="lists"] .db-legs .db-transfer .db-linkhead { font: 600 16px/22px var(--font); }
+html[data-design="lists"] .db-legs .db-transfer .db-moretime { margin-top: 10px; height: 38px; font-size: 14px; padding: 0 16px; }
+/* Train header, notices and Journey information, spaced apart */
+html[data-design="lists"] .db-legs .jl-head { padding: 14px 0 12px; }
+html[data-design="lists"] .db-legs .jl .db-msg { margin: 0 0 10px; }
+html[data-design="lists"] .db-legs .db-outline.jl-info { margin: 4px 0 14px; }
