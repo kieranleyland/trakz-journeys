@@ -3,7 +3,7 @@
 //   /data/se-loads.json  Southeastern passenger counts (same layout as Greater Anglia's)
 //   /data/tp-plan.json   TransPennine Express planned formation and capacity, by where and when the train starts
 //   /data/emr-plan.json  East Midlands Railway planned formation and capacity at each stop
-//   /data/avt-plan.json  Avanti West Coast booked units, coaches and standard seats, by where and when the train starts
+//   (Avanti West Coast's train plan is not used: its licence is for internal business purposes only)
 //   /data/wmt-plan.json  West Midlands Trains / London Northwestern planned formation and capacity at each stop
 // Matched only on the exact headcode, station and departure time: nothing is inferred.
 
@@ -17,9 +17,10 @@ const dow = (w) => (new Date(w).getUTCDay() + 6) % 7;
 
 /** Load the table for this operator's trains (once). */
 export function loadOps(atoc) {
-  const k = { TP: 'tp', LM: 'wmt', SE: 'se', EM: 'emr', VT: 'avt' }[atoc];
+  // Avanti's train plan isn't loaded: its Rail Data Marketplace licence is for internal business purposes only
+  const k = { TP: 'tp', LM: 'wmt', SE: 'se', EM: 'emr' }[atoc];
   if (!k) return Promise.resolve();
-  tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json', emr: '/data/emr-plan.json', avt: '/data/avt-plan.json' }[k]).then((d) => { opsData[k] = d; });
+  tables[k] ??= get({ tp: '/data/tp-loads.json', wmt: '/data/wmt-plan.json', se: '/data/se-loads.json', emr: '/data/emr-plan.json' }[k]).then((d) => { opsData[k] = d; });
   if (k === 'tp') tables.tpPlan ??= get('/data/tp-plan.json').then((d) => { opsData.tpPlan = d; });
   return k === 'tp' ? Promise.all([tables.tp, tables.tpPlan]) : tables[k];
 }
