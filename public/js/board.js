@@ -156,7 +156,7 @@ export async function openBoard(el, crs, mode, train) {
   const saved = storage.get('trakz.boardCrs', null);
   const known = (c) => c && (state.stationByCrs.has(c) || (isStop(c) && ensurePlace(c)));
   const code = known(crs) ? crs : known(saved) ? saved : null;
-  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.tt = new Map(); b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.tflInfo = null; b.filter = { before: null, after: null, op: null }; b.viaAt = { before: null, after: null }; b.panel = null; b.others = []; }
+  if (code !== b.crs) { b.crs = code; b.at = null; b.span = 2; b.early = 0; b.calls = []; b.ldb = {}; b.ends = new Set(); b.endsChecked = new Set(); b.tt = new Map(); b.trust = {}; b.consist = {}; b.stopRows = []; b.stopName = null; b.msgs = []; b.tflInfo = null; b.filter = { before: null, after: null, op: null }; b.viaAt = { before: null, after: null }; b.panel = null; b.others = []; }
   let key = null;
   try { key = train ? decodeURIComponent(train) : null; } catch { /* bad link */ }
   const leaving = b.train && !key;
@@ -405,7 +405,8 @@ async function refresh() {
       }
       // Timetabled stops of the trains Darwin has, to spot an altered stopping pattern (not waited for)
       const need = calls.filter((x) => b.ldb[x.key]?.s && !b.tt.has(x.key)).slice(0, 60);
-      if (need.length) Promise.all(need.map((x) => service(x.uid, x.date).then((v) => b.tt.set(x.key, v?.calls || null)).catch(() => {}))).then(() => { if (crs === b.crs) render(); });
+      if (need.length) Promise.all(need.map((x) => service(x.uid, x.date).then((v) => b.tt.set(x.key, v?.calls || null)).catch(() => {}))).then(() => { if (crs === b.crs) { render(); checkEnds(crs, calls); } });
+      else checkEnds(crs, calls);
     }).catch(() => {}));
   }
   // Arrivals: Darwin's messages for the station come with its departures
@@ -480,10 +481,34 @@ function bannersHtml() {
   return `<details class="bd-notes"><summary><span class="bd-notes-ic">${WARN_I}</span><span>${out.length} ${out.length === 1 ? 'notice' : 'notices'} for this station</span><span class="bd-notes-chev" aria-hidden="true"></span></summary>${out.join('')}</details>`;
 }
 
-/** TRUST cancelled the train from this station onwards: it still gets here, and ends here. */
+/** The train still gets here and ends here: TRUST cancelled it from this station onwards, or Darwin cancels its
+ *  departure while the station before still has it calling here (checkEnds). */
 function endsHere(x) {
+  if (b.ends?.has(x.key)) return true;
   const t = b.trust[x.key];
   return !!(t?.x && t.cx && (state.stationByCrs.get(b.crs)?.sx || []).includes(t.cx));
+}
+
+/** Darwin cancelled departures here (a few, near now): does the previous stop's board still show the train calling
+ *  here? Then it terminates here rather than being cancelled. */
+async function checkEnds(crs, calls) {
+  b.ends ??= new Set();
+  b.endsChecked ??= new Set();
+  const now = wallNow();
+  const todo = calls.filter((x) => b.ldb[x.key]?.x && !x.flags.includes('C') && !b.endsChecked.has(x.key) && b.tt.get(x.key)).slice(0, 6);
+  let found = false;
+  await Promise.all(todo.map(async (x) => {
+    b.endsChecked.add(x.key);
+    const tt = b.tt.get(x.key).filter((c) => !c.isPass && c.crs);
+    const here = tt.findIndex((c) => c.crs === crs && c.depW === x.depW);
+    const prev = here > 0 ? tt[here - 1] : null;
+    if (!prev || prev.depW === null || prev.depW < now - 2 * H + 2 * 60_000 || prev.depW > now + 4 * H) return;
+    const got = await ldbDepartures(prev.crs, prev.depW - 60_000, prev.depW + 60_000).catch(() => null);
+    const sv = got && matchService(got.services, prev.depW, x.dest, destCrsOf);
+    const row = sv && !sv.x && (sv.cp || []).find((r) => r[0] === crs);
+    if (row && !row[5]) { b.ends.add(x.key); found = true; }
+  }));
+  if (found && crs === b.crs) render();
 }
 
 /** What to show under the scheduled time: {text, cls, late, x}. */

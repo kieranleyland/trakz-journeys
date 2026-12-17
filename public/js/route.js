@@ -2615,6 +2615,8 @@ const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && 
  *  destination already names where it now ends, so it can't be the one crossed out). */
 /** TRUST cancelled the train from where this leg starts: it gets there and ends there. */
 const legEndsHere = (l) => {
+  // Darwin: departure cancelled, arrival here not (seen from the station before)
+  if (stopEntries(route.live[liveKey(l)]?.s, l.from).get(l.from)?.dx) return true;
   const t = route.trust.get(l.dep.key);
   return !!(t?.x && t.cx && (state.stationByCrs.get(l.from)?.sx || []).includes(t.cx));
 };
