@@ -1238,13 +1238,11 @@ function connCard(j, i, now) {
   const plus = (() => { const d = Math.round((dateWallMs(wallDate(j.arrW)) - dateWallMs(wallDate(j.depW))) / 86_400_000); return d > 0 ? `<sup class="cx-plus" title="Arrives ${d === 1 ? 'the next day' : `${d} days later`}">+${d}</sup>` : ''; })();
   const late = lives.find((l) => !l.x && ((l.dep ?? 0) >= 5 || (l.arr ?? 0) >= 5 || l.delayed));
   // One band of what to know, as the mockup: cancelled (red), else connection or line trouble, else a delay with its reason (amber)
-  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
-  const XC = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
   const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
-  const band = cancelled ? `<div class="lx-band bad">${XC}<span>Trip is not possible${reason ? `: ${esc(reason)}` : ''}</span></div>`
+  const band = cancelled ? xNote(['Trip is not possible', reason].filter(Boolean).join(' · '), 'lx-note')
     : warn ? `<div class="lx-band">${WARN}<span>${esc(warn)}</span></div>`
     : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
-    : late ? `<div class="lx-band">${CLOCK}<span>Delay${reason ? `: ${esc(reason)}` : `: expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`}</span></div>` : '';
+    : late ? xNote(reason || `Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
   return `
     <li class="conn cx lx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" data-key="${esc(tripKey(j))}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
       <div class="lx-top">
@@ -1256,6 +1254,8 @@ function connCard(j, i, now) {
       ${band}
     </li>`;
 }
+/** A delay or cancellation as one red line with a ! in a circle (as the departures board). */
+const xNote = (t, cls = '') => `<div class="x-note ${cls}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
 /** "1h 54m", "46m" */
 const durMid = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 
@@ -2025,7 +2025,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const midX = stops.map((c) => allX || !!ents.get(c.crs)?.x);
   const bus = l.dep.flags?.includes('B');
   const n = svc ? stops.length : null;
-  const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? `${lv.x ? 'Cancelled' : 'Delay'}: ${lv.reason}` : lv.x ? 'Cancelled' : '';
+  const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? (lv.x ? `Cancelled · ${lv.reason}` : lv.reason) : lv.x ? 'Cancelled' : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
   return `<section class="db-leg jl cat-${trainCat(l.dep)}">
@@ -2034,7 +2034,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
       <div class="jl-titles"><p class="jl-title">${esc(svcOp(l.dep))}${bus ? ' rail replacement bus' : ''} to ${destHtml(l.dep.dest, lv.x ? null : terminates(route.live[liveKey(l)]?.s))}</p>${b ? `<p class="jl-sub">${occIcons(b)}<span>${OCC[b.level]}</span></p>` : ''}</div>
     </div>
     ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
-    ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
+    ${msg ? `<button class="db-msg x-note" data-info="${k}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
     <button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>
     ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX || allX })}
     <div class="db-ride">
@@ -2393,7 +2393,7 @@ function detailHtml(j) {
     ${live ? `<div class="lt-bar"><button type="button" class="lt-btn" data-act="lt-refresh" aria-label="Refresh live times">${REFRESH}</button><span><b>Live tracking</b><small>${route.liveAt ? `Updated ${fmtWall(route.liveAt)}` : 'Timetable times'}</small></span>
       <button type="button" class="lt-btn lt-bell ${tripAlertsOn(tripKey(j)) ? 'on' : ''}" data-act="lt-alerts" aria-pressed="${tripAlertsOn(tripKey(j))}">${BELL}<span>${tripAlertsOn(tripKey(j)) ? 'Notifications on' : 'Notify me'}</span></button></div>
       ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
-    ${lives.some((x) => x.x) || ts.missed.size ? `<div class="db-alert db-notpossible"><span class="db-ic">${ICON.xcircle}</span><div><p><b>Trip is not possible</b></p></div></div>` : ''}
+    ${lives.some((x) => x.x) || ts.missed.size ? xNote('Trip is not possible', 'jd-note') : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
     ${tightAt(j) ? `<div class="conn-tight db-tightband"><span class="db-ic" aria-hidden="true">!</span><span>${esc(tightText(tightAt(j)))}. National Rail allows ${Math.round(changeTime(tightAt(j).at, 0, null, null, true) / 60_000)} min here.</span></div>` : ''}
     ${altOf(j) ? `<div class="db-altband"><span class="db-altic">${ALT_I}</span><span>Alternative connection</span><button type="button" class="db-help" data-act="althelp" aria-expanded="${!!route.altHelp}" aria-label="What is an alternative connection?">?</button></div>
@@ -2698,7 +2698,7 @@ function termBand(l, lv) {
   if (!term || term.here) return '';
   const tail = sv.cp.slice(sv.cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[1]);
   const list = tail.length > 1 ? `${tail.slice(0, -1).join(', ')} and ${tail.at(-1)}` : tail[0];
-  return `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Terminates at ${esc(term.name)}</b>${list ? ` Not going on to ${esc(list)}.` : ''}${sv.r ? ` ${esc(shortReason(sv.r))}.` : ''}</span></div>`;
+  return xNote(`Terminates at ${term.name}${list ? `, not going on to ${list}` : ''}${sv.r ? ` · ${shortReason(sv.r)}` : ''}`, 'jd-note');
 }
 
 function infoHtml(j, k) {
@@ -2722,8 +2722,8 @@ function infoHtml(j, k) {
   // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
   const pat = lv.x ? null : legPattern(l);
   const bands = [
-    lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>${legEndsHere(l) ? 'Terminates here' : j.board ? 'Cancelled' : 'Trip is not possible'}</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
-      : lv.reason ? `<div class="jd-band warn"><span class="db-ic">${ICON.alert}</span><span><b>Delay</b>: ${esc(lv.reason)}</span></div>` : '',
+    lv.x ? xNote([legEndsHere(l) ? 'Terminates here' : j.board ? 'Cancelled' : 'Trip is not possible', lv.reason].filter(Boolean).join(' · '), 'jd-note')
+      : lv.reason ? xNote(lv.reason, 'jd-note') : '',
     // Ends short of its destination: where, the stops it no longer goes on to, and Darwin's reason
     termBand(l, lv),
     pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
