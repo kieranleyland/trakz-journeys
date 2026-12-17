@@ -225,6 +225,8 @@ const UNIT_PLAN = {
   }])),
   // Merseyrail Accessibility Data (open licence, attribution Merseyrail): 777s have wheelchair spaces in both middle coaches
   ME: { '777': { 4: { pos: { 1: ['access'], 2: ['access'] } } } },
+  // Northern Trains Accessibility Data (OGL v3): only the 323's middle coach is the same either way round
+  NT: { '323': { 3: { pos: { 1: ['access', 'atoilet'] } } } },
   XC: {
     '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S' }, every: XC_SOCKETS } },
     '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S', 3: 'S' }, every: XC_SOCKETS } },
