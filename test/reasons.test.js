@@ -49,3 +49,15 @@ test('Lumo plan', () => {
 test('Lumo West Coast plan', () => {
   assert.deepEqual(coachLayout('LD', '', 6, 'G'), ['access', 'atoilet']);
 });
+import { ga755 } from '../public/js/fleet.js';
+test('Greater Anglia 755', () => {
+  assert.deepEqual(ga755('755/3', 3).middle, ['access', 'atoilet']);
+  assert.equal(ga755('755/4', 4).middle, null);
+  assert.equal(ga755('745', 12), null);
+});
+test('Greater Anglia 745 plan', () => {
+  assert.deepEqual(coachLayout('LE', '745/1', 12, 'C'), ['buffet', 'access', 'atoilet']);
+  assert.deepEqual(coachLayout('LE', '745/0', 12, 'M'), ['quiet']);
+  assert.deepEqual(coachLayout('LE', '720/5', 10, 'C'), []);
+  assert.deepEqual(coachLayout('GW', '800/3', 9, 'L'), ['first', 'access', 'atoilet']);
+});

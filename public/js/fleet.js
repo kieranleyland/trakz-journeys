@@ -69,7 +69,13 @@ const LD10 = { ...LD5, G: LD5.A, L: LD5.E };
 //   Lumo West Coast: Lumo West Coast seat plan V1 (6 coaches A-E and G, coach A at the London end). Wheelchair spaces
 //     and accessible toilets A and G.
 const LD6 = { A: ['access', 'atoilet'], G: ['access', 'atoilet'] };
+//   Greater Anglia 745 (12 coaches A-M, no I): Stadler's Greater Anglia diagrams for the 745/0 Intercity and the
+//     745/1 Stansted Express, which have the same coach positions. First class A and B, cafe bar, wheelchair area
+//     and accessible toilet C, cycle spaces D, quiet coach M. Greater Anglia's only 12 coach trains are 745s.
+const STN = { A: ['first'], B: ['first'], C: ['buffet', 'access', 'atoilet'], D: ['bike'], M: ['quiet'] };
 const LAYOUT = {
+  'LE745': { 12: STN },
+  'LE': { 12: STN },
   // Lumo runs only class 803s
   'LD': { 5: LD5, 6: LD6, 10: LD10 },
   // Hull Trains runs only class 802s
@@ -91,10 +97,12 @@ const LAYOUT = {
   // GWR's only 5, 9 and 10 coach trains are Intercity Express trains
   'GW': { 5: GW5, 9: GW9, 10: GW10 },
 };
+/** The plans for an operator and fleet: by sub-class ("745/1"), else class, else the operator's only fleet. */
+const layoutFor = (atoc, fleetId) => LAYOUT[`${atoc}${String(fleetId || '').slice(0, 5)}`] || LAYOUT[`${atoc}${fleetClass(fleetId)}`] || LAYOUT[atoc];
 /** Features at one coach from the operator's seating plan, or []. */
 export function coachLayout(atoc, fleetId, coaches, letter) {
   const k = String(letter || '').toUpperCase();
-  return (LAYOUT[`${atoc}${fleetClass(fleetId)}`] || LAYOUT[atoc])?.[coaches]?.[k] || [];
+  return layoutFor(atoc, fleetId)?.[coaches]?.[k] || [];
 }
 
 // Avanti's coach letters from the north end (its "Where to stand" poster: coach A is at the north end)
@@ -112,7 +120,7 @@ export const avantiFleetFor = (coaches) => ({ 9: '390', 11: '390', 5: '805', 10:
 
 /** The whole letter plan for an operator, fleet and coach count: [[letter, features]] in letter order, or null. */
 export function layoutPlan(atoc, fleetId, coaches) {
-  const m = (LAYOUT[`${atoc}${fleetClass(fleetId)}`] || LAYOUT[atoc])?.[coaches];
+  const m = layoutFor(atoc, fleetId)?.[coaches];
   return m ? Object.entries(m).sort(([a], [b]) => a.localeCompare(b)) : null;
 }
 
@@ -148,3 +156,19 @@ const GC_SOUTH_FIRST = { '180': { 5: 'BCDEF', 10: 'BCDEFGHIJK' }, '221': { 5: 'E
 /** Hull Trains coach letters, Hull end first, or []. */
 export const htLetters = (coaches) => ({ 5: 'ABCDE', 10: 'ABCDEGHJKL' }[coaches] || '').split('').filter(Boolean);
 export const gcLetters = (fleetId, coaches) => (GC_SOUTH_FIRST[fleetClass(fleetId)]?.[coaches] || '').split('').filter(Boolean);
+
+// Greater Anglia class 755 (Stadler's Greater Anglia diagrams). Passenger coaches only (the engine car isn't one).
+//   755/3: wheelchair area, accessible toilet and toilets in the middle coach (the same whichever way round);
+//     cycle spaces in one end coach.
+//   755/4: cycle spaces in one end coach; wheelchair area, accessible toilet and toilets in the coach next to it.
+/** GA 755 unit facts: { middle: features of the middle coach or null, words: [[feature, words]] }, or null. */
+export function ga755(fleetId, cars) {
+  const f = String(fleetId || '');
+  if (/^755\/3/.test(f) || (fleetClass(f) === '755' && cars === 3)) {
+    return { middle: ['access', 'atoilet'], words: [['access', 'Wheelchair area and accessible toilet in the middle coach'], ['bike', 'Cycle spaces in one of the end coaches']] };
+  }
+  if (/^755\/4/.test(f) || (fleetClass(f) === '755' && cars === 4)) {
+    return { middle: null, words: [['bike', 'Cycle spaces in one of the end coaches'], ['access', 'Wheelchair area, accessible toilet and toilets in the coach next to the cycle spaces']] };
+  }
+  return null;
+}

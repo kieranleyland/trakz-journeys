@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, tfwUnitFacts, gcLetters, htLetters } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, tfwUnitFacts, gcLetters, htLetters, ga755 } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2572,12 +2572,15 @@ function coachesHtml(l, lv) {
     const front = south ? gcL : [...gcL].reverse();
     coaches.forEach((x, i) => { x[0] = front[i]; });
   }
+  // Features known for a coach from its unit's type (filled once the coaches are grouped by unit)
+  const unitExtra = new Map();
   const featsAt = ([num, , , toilet]) => {
     const f = new Set(coachLayout(l.dep.atoc, fleetId, coaches.length, num));
     const pc = planCars && planCars.length === coaches.length ? planCars[Number(num) - 1] : null;
     if (pc?.[1]) f.add('access');
     if (pc?.[2]) f.add('bike');
     if (toilet && /access/i.test(toilet)) f.add('access');
+    for (const k of unitExtra.get(num) || []) f.add(k);
     return ['first', 'premium', 'access', 'bike', 'buffet', 'shop', 'atoilet', 'quiet'].filter((k) => f.has(k));
   };
   const car = ([num, c, load, toilet, status], i) => `
@@ -2598,6 +2601,11 @@ function coachesHtml(l, lv) {
     at += len;
   }
   if (at < coaches.length) groups.push({ no: '', from: at, to: coaches.length });
+  // A Greater Anglia 755/3 from the live allocation: its middle coach has the wheelchair area and accessible toilet
+  if (l.dep.atoc === 'LE' && !usePlan) for (const g of groups) {
+    const m = ga755(g.fleet, g.to - g.from)?.middle;
+    if (m && g.to - g.from === 3) unitExtra.set(coaches[g.from + 1][0], m);
+  }
   // A train that divides: each unit's part, from the units the other part is given (consist feed)
   const svcC = route.svc.get(l.dep.key);
   const dv = (svcC?.as || []).find(([k]) => k === 'D');
@@ -2637,6 +2645,7 @@ function coachesHtml(l, lv) {
     return `<section class="db-unitfeat">
       <h3>Unit ${esc(g.no)}</h3>
       <p class="db-small">${partFor ? `To ${esc(partFor(g))} · ` : ''}${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
+      ${l.dep.atoc === 'LE' && !usePlan && ga755(u?.[1], g.to - g.from) ? `<ul class="db-feats">${ga755(u?.[1], g.to - g.from).words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${l.dep.atoc === 'AW' && tfwUnitFacts(u?.[1], g.to - g.from).length ? `<ul class="db-feats">${tfwUnitFacts(u?.[1], g.to - g.from).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From Transport for Wales' fleet specification.</p>` : ''}
     </section>`;
   }).join('');
