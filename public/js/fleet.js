@@ -192,40 +192,37 @@ export function ga755(fleetId, cars) {
   return null;
 }
 
-// Per unit, for operators whose plans have no coach letters we can place. Only positions that are the same whichever
-// way round go on the coach strip (pos: coach index in the unit -> features); otherwise just what the unit has on
-// board (feats: feature keys, or [key, words]), with no guessed positions. cls: coach index -> class where it's the
-// same either way round (S standard, M first and standard).
-//   South Western Railway: SWR's train accessibility diagrams.
-const SOME_SOCKETS = ['power', 'Plug sockets at some seats'];
-const SW_INTER = ['first', 'access', 'atoilet', 'toilet', 'power'];
-//   CrossCountry: CrossCountry's Voyager and Turbostar seating plans ("Plug socket available" at some seats).
-const XC_ENDS = { 0: ['access', 'atoilet'] };
+// Per unit, for operators whose plans have no coach letters we can place: only what is certain for a coach whichever
+// way round the unit is. pos: coach index in the unit -> features; cls: coach index -> class (S standard, M first and
+// standard); every: what every coach of the unit has ([key, words]).
+//   South Western Railway: SWR's train accessibility diagrams ("Plug sockets are available at every set of seats").
+//   CrossCountry: CrossCountry's Voyager and Turbostar seating plans ("Plug socket available" at seats in every coach).
 //   GWR: GWR Facilities Guide May 2023 ("Wi-Fi: Yes" for each of these classes).
-const GW_WIFI = { pos: {}, feats: ['wifi'] };
+const SOCKETS = [['power', 'Plug sockets']];
+const XC_ENDS = { 0: ['access', 'atoilet'] };
+const XC_SOCKETS = [['power', 'Plug sockets at some seats']];
+const GW_WIFI = { pos: {}, every: [['wifi', 'Free Wi-Fi']] };
 const UNIT_PLAN = {
   SW: {
-    '450': { 4: { pos: { 0: ['first'], 3: ['first'] }, cls: { 0: 'M', 1: 'S', 2: 'S', 3: 'M' }, feats: SW_INTER } },
-    '458': { 4: { pos: {}, feats: SW_INTER } },
-    '444': { 5: { pos: {}, cls: { 1: 'S', 2: 'S', 3: 'S' }, feats: SW_INTER } },
-    '159': { 3: { pos: {}, cls: { 1: 'S' }, feats: ['first', 'access', 'atoilet', 'toilet', ['power', 'Plug sockets at some first class seats']] } },
-    '158': { 2: { pos: {}, feats: ['first', 'access', 'atoilet', 'toilet', ['power', 'Plug sockets at some first class seats']] } },
+    '450': { 4: { pos: { 0: ['first'], 3: ['first'] }, cls: { 0: 'M', 1: 'S', 2: 'S', 3: 'M' }, every: SOCKETS } },
+    '458': { 4: { pos: {}, every: SOCKETS } },
+    '444': { 5: { pos: {}, cls: { 1: 'S', 2: 'S', 3: 'S' }, every: SOCKETS } },
+    '159': { 3: { pos: {}, cls: { 1: 'S' } } },
     '701': {
-      5: { pos: { 2: ['access', 'atoilet'] }, feats: ['access', 'atoilet', ['power', 'Plug sockets at every seat']] },
-      10: { pos: { 2: ['access', 'atoilet'], 7: ['access', 'atoilet'] }, feats: ['access', 'atoilet', ['power', 'Plug sockets at every seat']] },
+      5: { pos: { 2: ['access', 'atoilet'] }, cls: { 0: 'S', 1: 'S', 2: 'S', 3: 'S', 4: 'S' }, every: [['power', 'Plug sockets at every seat']] },
+      10: { pos: { 2: ['access', 'atoilet'], 7: ['access', 'atoilet'] }, cls: Object.fromEntries([...Array(10).keys()].map((i) => [i, 'S'])), every: [['power', 'Plug sockets at every seat']] },
     },
   },
   XC: {
-    '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S' }, feats: ['first', 'access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] } },
-    '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S', 3: 'S' }, feats: ['first', 'access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] } },
-    '170': { 2: { pos: {}, feats: ['access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] }, 3: { pos: {}, feats: ['access', 'atoilet', 'toilet', 'bike', SOME_SOCKETS] } },
+    '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S' }, every: XC_SOCKETS } },
+    '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S', 3: 'S' }, every: XC_SOCKETS } },
+    '170': { 2: { pos: {}, every: XC_SOCKETS }, 3: { pos: {}, every: XC_SOCKETS } },
   },
   GW: Object.fromEntries(['800', '802', '387', '165', '166', '158', '150', '769', '255'].map((c) => [c, { any: GW_WIFI }])),
 };
-const SRC = { SW: "South Western Railway's accessibility diagrams", XC: "CrossCountry's seating plans", GW: "GWR's facilities guide" };
-/** Unit facts for an operator, fleet and unit length: { pos, feats: [[key, words]], src }, or null. */
+/** What's certain per coach for an operator, fleet and unit length: { pos, cls, every }, or null. */
 export function unitPlan(atoc, fleetId, cars) {
   const byCars = UNIT_PLAN[atoc]?.[fleetClass(fleetId)];
   const p = byCars?.[cars] || byCars?.any;
-  return p ? { pos: p.pos, cls: p.cls || {}, feats: p.feats.map((f) => (Array.isArray(f) ? f : [f, FEAT_NAME[f]])), src: SRC[atoc] } : null;
+  return p ? { pos: p.pos || {}, cls: p.cls || {}, every: p.every || [] } : null;
 }

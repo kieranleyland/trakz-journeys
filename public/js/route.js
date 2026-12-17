@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, tfwUnitFacts, gcLetters, htLetters, ga755, unitPlan } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, gcLetters, htLetters, ga755, unitPlan } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2608,8 +2608,13 @@ function coachesHtml(l, lv) {
     const m = ga755(g.fleet, g.to - g.from)?.middle;
     if (m && g.to - g.from === 3) unitExtra.set(coaches[g.from + 1][0], m);
   }
-  // SWR and CrossCountry units from the live allocation: features at positions that are the same whichever way round
+  // Per coach: its unit and class, and what every coach of that unit has
+  const coachUnit = new Map();
+  const coachEvery = new Map();
+  for (const g of groups) for (let i = g.from; i < g.to; i++) coachUnit.set(coaches[i][0], g);
+  // SWR, CrossCountry and GWR units from the live allocation: what's certain whichever way round
   if (!usePlan) for (const g of groups) {
+    for (let i = g.from; i < g.to; i++) coachEvery.set(coaches[i][0], unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.every || []);
     for (const [i, f] of Object.entries(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.pos || {})) if (coaches[g.from + Number(i)]) unitExtra.set(coaches[g.from + Number(i)][0], f);
     for (const [i, c] of Object.entries(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.cls || {})) {
       const x = coaches[g.from + Number(i)];
@@ -2649,32 +2654,23 @@ function coachesHtml(l, lv) {
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
     </div>`).join('');
-  // Per unit: what this type of train has on board (typical for the class)
-  const unitInfo = groups.filter((g) => g.no).map((g) => {
-    const u = order.find((x) => x[0] === g.no);
-    return `<section class="db-unitfeat">
-      <h3>Unit ${esc(g.no)}</h3>
-      <p class="db-small">${partFor ? `To ${esc(partFor(g))} · ` : ''}${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
-      ${(l.dep.atoc === 'LE' || (l.dep.atoc === 'CC' && fleetClass(u?.[1]) === '720')) && !usePlan && ga755(u?.[1], g.to - g.from) ? `<ul class="db-feats">${ga755(u?.[1], g.to - g.from).words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${!usePlan && unitPlan(l.dep.atoc, u?.[1], g.to - g.from) ? `<ul class="db-feats">${unitPlan(l.dep.atoc, u?.[1], g.to - g.from).feats.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From ${esc(unitPlan(l.dep.atoc, u?.[1], g.to - g.from).src)}.</p>` : ''}
-      ${l.dep.atoc === 'AW' && tfwUnitFacts(u?.[1], g.to - g.from).length ? `<ul class="db-feats">${tfwUnitFacts(u?.[1], g.to - g.from).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From Transport for Wales' fleet specification.</p>` : ''}
-    </section>`;
-  }).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
   const known = Boolean(fm.length || planCars);
-  const list = known || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
+  const list = known || coaches.some((x) => x[1] && x[1] !== '?') || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
     <section class="db-carriage">
       <h3>Coach ${esc(num || String(i + 1))}</h3>
+      ${coachUnit.get(num)?.no ? `<p class="db-small">${fleetClass(coachUnit.get(num).fleet) ? `Class ${esc(fleetClass(coachUnit.get(num).fleet))} · ` : ''}Unit ${esc(coachUnit.get(num).no)}${partFor ? ` · to ${esc(partFor(coachUnit.get(num)))}` : ''}</p>` : ''}
       <ul class="db-feats">
-        ${known && c !== '?' ? `<li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/2' : '2'}</span>${clsName(c)}</li>` : ''}
-        ${!(known && c !== '?') && featsAt([num, c, load, toilet]).includes('first') ? featLine('first', 'First class') : ''}
+        ${c && c !== '?' ? `<li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/2' : '2'}</span>${clsName(c)}</li>` : ''}
+        ${!(c && c !== '?') && featsAt([num, c, load, toilet]).includes('first') ? featLine('first', 'First class') : ''}
         ${featsAt([num, c, load, toilet]).includes('access') ? featLine('access', 'Wheelchair spaces') : ''}
-        ${!(known && c !== '?') && featsAt([num, c, load, toilet]).includes('premium') ? featLine('premium', 'First or Standard Premium') : ''}
+        ${!(c && c !== '?') && featsAt([num, c, load, toilet]).includes('premium') ? featLine('premium', 'First or Standard Premium') : ''}
         ${featsAt([num, c, load, toilet]).includes('buffet') ? featLine('buffet', 'Café bar') : ''}
         ${featsAt([num, c, load, toilet]).includes('shop') ? featLine('shop', 'Shop') : ''}
         ${featsAt([num, c, load, toilet]).includes('quiet') ? featLine('quiet', l.dep.atoc === 'VT' ? 'Quiet coach' : 'Quieter coach') : ''}
         ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'bike') ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
         ${hasToilet(toilet, status) || featsAt([num, c, load, toilet]).includes('atoilet') ? featLine('toilet', `${/access/i.test(toilet || '') || featsAt([num, c, load, toilet]).includes('atoilet') ? 'Accessible toilet' : 'Toilet'}${/^NotInService$/i.test(status || '') ? ' <span class="late">(out of order)</span>' : ''}`) : ''}
+        ${(coachEvery.get(num) || []).map(([k, t]) => featLine(k, esc(t))).join('')}
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
@@ -2685,11 +2681,8 @@ function coachesHtml(l, lv) {
   const FWORD = { first: 'First class', premium: 'First or Standard Premium', access: 'Wheelchair spaces', bike: 'Bike spaces', buffet: 'Café bar', shop: 'Shop', atoilet: 'Accessible toilet', quiet: 'Quiet coach' };
   const planBox = plan ? `<section class="db-unitfeat db-plan"><h3>By coach letter</h3><p class="db-small">From the operator's seating plan. Coach letters are shown by the doors.</p><ul class="db-feats">${plan.map(([k, f]) => `<li><b class="db-plk">${esc(k)}</b>${f.map((x) => `<span class="db-ic">${FEAT_ICON[x]}</span>${FWORD[x]}`).join(' · ')}</li>`).join('')}</ul></section>` : '';
   const inPlan = (ks) => coaches.some((x) => featsAt(x).some((k) => ks.includes(k))) || Boolean(plan?.some(([, f]) => f.some((k) => ks.includes(k))));
-  // No allocation: Greater Anglia's and c2c's only 5 coach trains are 720s (10 or 15 coaches: two or three of them)
-  const g720 = !units.length && !usePlan && ['LE', 'CC'].includes(l.dep.atoc) && coaches.length % 5 === 0 && coaches.length <= 15 ? ga755('720', 5) : null;
-  const box720 = g720 ? `<section class="db-unitfeat"><h3>Class 720${coaches.length > 5 ? `, ${coaches.length / 5} units of 5 coaches` : ''}</h3><ul class="db-feats">${g720.words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}${coaches.length > 5 ? ' (each unit)' : ''}</li>`).join('')}</ul></section>` : '';
-  const facBox = planBox + box720 + onBoardHtml(l, coaches.some((x) => (x[1] === 'F' || x[1] === 'M') && known) || inPlan(['first', 'premium']), inPlan(['buffet', 'shop']));
-  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${unitInfo}${list}`;
+  const facBox = planBox + onBoardHtml(l, coaches.some((x) => (x[1] === 'F' || x[1] === 'M') && known) || inPlan(['first', 'premium']), inPlan(['buffet', 'shop']));
+  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */

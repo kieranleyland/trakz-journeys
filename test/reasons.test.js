@@ -70,7 +70,7 @@ test('SWR unit plans', () => {
   assert.deepEqual(unitPlan('SW', '450', 4).pos, { 0: ['first'], 3: ['first'] });
   assert.deepEqual(Object.keys(unitPlan('SW', '701/1', 10).pos), ['2', '7']);
   assert.equal(unitPlan('SW', '444', 4), null);
-  assert.ok(unitPlan('SW', '159', 3).feats.length);
+  assert.deepEqual(unitPlan('SW', '159', 3).cls, { 1: 'S' });
 });
 test('TPE plans', () => {
   assert.deepEqual(coachLayout('TP', '', 3, 'C'), ['first', 'access', 'atoilet']);
@@ -86,7 +86,7 @@ test('CrossCountry unit plans', () => {
   assert.equal(unitPlan('SW', '220', 4), null);
 });
 test('Unit features, no guessed positions', () => {
-  assert.deepEqual(unitPlan('SW', '450', 4).feats.map(([k]) => k), ['first', 'access', 'atoilet', 'toilet', 'power']);
-  assert.deepEqual(unitPlan('GW', '165/1', 3).feats, [['wifi', 'Free Wi-Fi']]);
+  assert.deepEqual(unitPlan('SW', '450', 4).every, [['power', 'Plug sockets']]);
+  assert.deepEqual(unitPlan('GW', '165/1', 3).every, [['wifi', 'Free Wi-Fi']]);
   assert.equal(unitPlan('GW', '230', 3), null);
 });
