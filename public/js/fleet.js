@@ -218,11 +218,20 @@ const UNIT_PLAN = {
     '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S', 3: 'S' }, every: XC_SOCKETS } },
     '170': { 2: { pos: {}, every: XC_SOCKETS }, 3: { pos: {}, every: XC_SOCKETS } },
   },
+  //   West Midlands Trains: WMT Fleet Accessibility Data (Rail Data Marketplace, open licence), accessible boarding
+  //     points, accessible toilets and wheelchair spaces by carriage number. Only coaches that are the same either way
+  //     round: the middle coach of a 323, 730/0 and 730/2, every coach's boarding points on a 730, and the 139's one car.
+  LM: {
+    '139': { 1: { pos: { 0: ['access'] }, every: [['access', 'Accessible boarding point']] } },
+    '323': { 3: { pos: { 1: ['access', 'atoilet'] } } },
+    '730/0': { 3: { pos: { 1: ['access', 'atoilet'] }, every: [['access', '2 accessible boarding points']] } },
+    '730/2': { 5: { pos: { 2: ['access', 'atoilet'] }, every: [['access', '2 accessible boarding points']] } },
+  },
   GW: Object.fromEntries(['800', '802', '387', '165', '166', '158', '150', '769', '255'].map((c) => [c, { any: GW_WIFI }])),
 };
 /** What's certain per coach for an operator, fleet and unit length: { pos, cls, every }, or null. */
 export function unitPlan(atoc, fleetId, cars) {
-  const byCars = UNIT_PLAN[atoc]?.[fleetClass(fleetId)];
+  const byCars = UNIT_PLAN[atoc]?.[String(fleetId || '').slice(0, 5)] || UNIT_PLAN[atoc]?.[fleetClass(fleetId)];
   const p = byCars?.[cars] || byCars?.any;
   return p ? { pos: p.pos || {}, cls: p.cls || {}, every: p.every || [] } : null;
 }
