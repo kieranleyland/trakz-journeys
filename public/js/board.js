@@ -10,6 +10,7 @@ import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode, TT_X }
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
+import { trustReason } from './reasons.js';
 import { openWhen, whenDialog } from './when.js';
 
 const H = 3_600_000;
@@ -497,7 +498,7 @@ function status(x) {
     if (l.delayed) return { text: 'Delayed', cls: 'late', reason: l.reason };
     return { text: fmtWall(sched + (l.late || 0) * 60_000), cls: lateCls(l.late || 0), late: l.late || 0, reason: (l.late || 0) >= 5 ? l.reason : null, done: l.done };
   }
-  if (t?.x) return { text: 'Cancelled', cls: 'bad', x: true };
+  if (t?.x) return { text: 'Cancelled', cls: 'bad', x: true, reason: trustReason(t.cr) };
   if (t && Number.isFinite(t.v)) return { text: fmtWall(sched + Math.max(0, t.v) * 60_000), cls: lateCls(t.v), late: t.v };
   return null;
 }
