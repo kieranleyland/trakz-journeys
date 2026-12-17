@@ -2618,6 +2618,15 @@ const headDestHtml = (l, lv) => {
   return term ? destHtml(l.dep.dest, term) : endsHtml(headDest(l));
 };
 
+function termBand(l, lv) {
+  const sv = route.live[liveKey(l)]?.s;
+  const term = lv.x ? null : terminates(sv);
+  if (!term || term.here) return '';
+  const tail = sv.cp.slice(sv.cp.findLastIndex((r) => !r[5]) + 1).map((r) => r[1]);
+  const list = tail.length > 1 ? `${tail.slice(0, -1).join(', ')} and ${tail.at(-1)}` : tail[0];
+  return `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Terminates at ${esc(term.name)}</b>${list ? ` Not going on to ${esc(list)}.` : ''}${sv.r ? ` ${esc(sv.r)}.` : ''}</span></div>`;
+}
+
 function infoHtml(j, k) {
   const l = j.legs[k];
   const svc = route.svc.get(l.dep.key);
@@ -2641,6 +2650,8 @@ function infoHtml(j, k) {
   const bands = [
     lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Trip is not possible</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
       : lv.reason ? `<div class="jd-band warn"><span class="db-ic">${ICON.alert}</span><span><b>Delay</b>: ${esc(lv.reason)}</span></div>` : '',
+    // Ends short of its destination: where, the stops it no longer goes on to, and Darwin's reason
+    termBand(l, lv),
     pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(route.live[liveKey(l)].s.r)}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');
   const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
