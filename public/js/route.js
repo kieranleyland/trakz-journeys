@@ -8,7 +8,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
-import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel, terminates } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
@@ -1965,7 +1965,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   return `<section class="db-leg jl cat-${trainCat(l.dep)}">
     <div class="jl-head">
       <span class="db-badge jl-badge cat-${trainCat(l.dep)}">${esc(svcName(l.dep))}</span>
-      <div class="jl-titles"><p class="jl-title">${esc(svcOp(l.dep))}${bus ? ' rail replacement bus' : ''} to ${esc(l.dep.dest)}</p>${b ? `<p class="jl-sub">${occIcons(b)}<span>${OCC[b.level]}</span></p>` : ''}</div>
+      <div class="jl-titles"><p class="jl-title">${esc(svcOp(l.dep))}${bus ? ' rail replacement bus' : ''} to ${destHtml(l.dep.dest, lv.x ? null : terminates(route.live[liveKey(l)]?.s))}</p>${b ? `<p class="jl-sub">${occIcons(b)}<span>${OCC[b.level]}</span></p>` : ''}</div>
     </div>
     ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
     ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
@@ -2578,6 +2578,13 @@ const patternHtml = (p, tag = 'p') => (p ? `<${tag} class="db-msg static db-pat 
  * Station names with "and" in them (Pontypool and New Inn) stay whole.
  */
 /** Two or more ends of a train ("Weymouth and Poole"), one per line, with an (i): it divides on the way, or for arrivals (joins) its parts join on the way. */
+/** A train ending short of where it was going (Darwin cancels its last stops): the timetabled destination
+ *  struck through with the new one under it; else the destination as usual. */
+export function destHtml(orig, term, joins = false) {
+  if (!term) return endsHtml(orig, joins);
+  return `<span class="dest-cut"><s>${esc(orig)}</s><span class="dest-new">${term.here ? 'Terminates here' : esc(term.name)}</span></span>`;
+}
+
 export function endsHtml(text, joins = false) {
   const names = endsHtml.names ??= new Set([...state.stationByCrs.values()].map((s) => s.n));
   const bits = String(text || '').split(' and ');
@@ -2613,7 +2620,7 @@ function infoHtml(j, k) {
   const strip = coachStrip(l);
   const head = `<header class="db-head jd-head">
       <button class="db-iconbtn" data-act="info-back" aria-label="Back to connection details">${ICON.chevL}</button>
-      <div class="jd-titles"><span class="jd-date">${esc(svcOp(l.dep))}</span><h2>${esc(l.dep.hc || '')} ${fmtWall(l.dep.depW)} to ${endsHtml(headDest(l))}</h2><span class="jd-sum">${strip.cars ? `${strip.cars} coaches · ` : ''}${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</span></div>
+      <div class="jd-titles"><span class="jd-date">${esc(svcOp(l.dep))}</span><h2>${esc(l.dep.hc || '')} ${fmtWall(l.dep.depW)} to ${destHtml(headDest(l), lv.x ? null : terminates(route.live[liveKey(l)]?.s))}</h2><span class="jd-sum">${strip.cars ? `${strip.cars} coaches · ` : ''}${route.liveAt ? (wallNow() - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable'}</span></div>
       <button class="jd-map narrow-only" data-tab="${tab === 'map' ? 'journey' : 'map'}" aria-pressed="${tab === 'map'}" aria-label="${tab === 'map' ? 'Hide the map' : 'Show on map'}">${ICON.map}</button>
     </header>
     ${tab === 'coaches' ? '<div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="false">Stops</button><button role="tab" data-tab="coaches" aria-selected="true">Coach sequence</button></div>' : strip.html}`;
@@ -2627,7 +2634,7 @@ function infoHtml(j, k) {
   const bands = [
     lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Trip is not possible</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
       : lv.reason ? `<div class="jd-band warn"><span class="db-ic">${ICON.alert}</span><span><b>Delay</b>: ${esc(lv.reason)}</span></div>` : '',
-    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
+    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(route.live[liveKey(l)].s.r)}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');
   const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;

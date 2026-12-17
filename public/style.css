@@ -2492,3 +2492,9 @@ html[data-design="lists"] .db-calls li.fork > .db-forkbtn { align-self: start; }
 html[data-design="lists"] .db-legs .jl .db-istop.x { grid-template-rows: auto auto; }
 html[data-design="lists"] .db-legs .jl .db-istop.x .db-iline { grid-row: 1; }
 html[data-design="lists"] .db-legs .jl .db-istop.x .db-stopnote { margin: 8px 0 2px; }
+
+/* Ends short of its destination: the timetabled place struck through, where it now ends under it */
+.dest-cut { display: inline-flex; flex-direction: column; vertical-align: top; }
+.dest-cut s { color: var(--md-on-surface-variant); text-decoration-thickness: 1.5px; }
+.dest-cut .dest-new { color: var(--late); font-weight: 600; }
+.bd-dest .dest-cut { display: flex; }

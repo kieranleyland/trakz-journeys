@@ -8,7 +8,7 @@ import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode, TT_X } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
-import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
+import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, destHtml, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { trustReason } from './reasons.js';
 import { openWhen, whenDialog } from './when.js';
@@ -562,16 +562,18 @@ function rowHtml(x, i) {
   const bands = [];
   if (st?.x) bands.push(`<div class="bd-band bad">${XC_I}<span>${xWords(x, l?.s)}</span>${l?.reason || st.reason ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${l?.reason || st.reason ? `<div class="bd-why bad" hidden>${esc(l?.reason || st.reason)}</div>` : ''}`);
   else {
-    if (termAt) bands.push(`<div class="bd-band">${WARN_I}<span>${termAt.here ? 'Terminates here' : `Terminates at ${esc(termAt.name)}`}</span></div>`);
+    // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
+    const tWhy = termAt ? l?.reason : null;
+    if (termAt) bands.push(`<div class="bd-band">${WARN_I}<span>${termAt.here ? 'Terminates here' : `Terminates at ${esc(termAt.name)}`}</span>${tWhy ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${tWhy ? `<div class="bd-why" hidden>${esc(tWhy)}</div>` : ''}`);
     if (pc) bands.push(`<div class="bd-band ${pc.x ? 'bad2' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
-    if (st?.reason) bands.push(`<div class="bd-band">${CLOCK_I}<span>Delay: ${esc(st.reason)}</span></div>`);
+    if (st?.reason && st.reason !== tWhy) bands.push(`<div class="bd-band">${CLOCK_I}<span>Delay: ${esc(st.reason)}</span></div>`);
   }
   return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-op"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-opn">${esc(opName)}</span><span class="bd-hc">${esc(x.hc || '')}</span>${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}</span>
-        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : endsHtml(other, rm !== 'dep')}</span>
+        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : (termAt ? destHtml(other, termAt) : endsHtml(other, rm !== 'dep'))}</span>
         ${lvl ? `<span class="bd-occ">${occ(lvl)}<span>${OCC_WORD[lvl]}</span></span>` : ''}
         ${rm === 'arr' && !passing && !has(x.depW) ? '<span class="bd-term">Terminates here</span>' : ''}
       </span>
