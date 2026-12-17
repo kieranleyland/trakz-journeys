@@ -226,3 +226,11 @@ export function unitPlan(atoc, fleetId, cars) {
   const p = byCars?.[cars] || byCars?.any;
   return p ? { pos: p.pos || {}, cls: p.cls || {}, every: p.every || [] } : null;
 }
+
+// Whole operator, as the operator states it. Greater Anglia: "All trains have air conditioning, wifi, power sockets,
+// bicycle space, disabled access and toilets." every: what every coach has; train: what the train has somewhere.
+const OPERATOR = {
+  LE: { every: [['ac', 'Air conditioning'], ['wifi', 'Free Wi-Fi'], ['power', 'Plug sockets']], train: [['bike', 'Bike spaces'], ['access', 'Wheelchair access'], ['toilet', 'Toilets']] },
+};
+/** Operator-wide features: { every, train }, each [[key, words]]. */
+export const operatorFeats = (atoc) => OPERATOR[atoc] || { every: [], train: [] };

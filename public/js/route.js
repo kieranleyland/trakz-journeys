@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, gcLetters, htLetters, ga755, unitPlan } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, gcLetters, htLetters, ga755, unitPlan, operatorFeats } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2497,9 +2497,10 @@ function avantiNorthFirst(l, sv) {
 /** What the timetable lists on board (first class, catering, bike reservations), and which coach positions aren't published. */
 function onBoardHtml(l, firstShown, buffetShown = false) {
   const fac = facilities(route.svc.get(l.dep.key));
-  if (!fac.length) return '';
+  const op = operatorFeats(l.dep.atoc).train;
+  if (!fac.length && !op.length) return '';
   const hidden = [!firstShown && fac.some(([k]) => k === 'first') ? 'first class' : '', !buffetShown && fac.some(([k]) => k === 'buffet') ? 'the buffet' : ''].filter(Boolean);
-  return `<section class="db-unitfeat db-onboard"><h3>On this train</h3><ul class="db-feats">${fac.map(([k, t]) => `<li><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>${hidden.length ? `<p class="db-small">Which coach ${hidden.join(' and ')} ${hidden.length > 1 ? 'are' : 'is'} in isn't published for this train.</p>` : ''}</section>`;
+  return `<section class="db-unitfeat db-onboard"><h3>On this train</h3><ul class="db-feats">${fac.map(([k, t]) => `<li><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</li>`).join('')}${op.filter(([k]) => !fac.some(([f]) => f === k)).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>${hidden.length ? `<p class="db-small">Which coach ${hidden.join(' and ')} ${hidden.length > 1 ? 'are' : 'is'} in isn't published for this train.</p>` : ''}</section>`;
 }
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
 function coachesHtml(l, lv) {
@@ -2611,10 +2612,12 @@ function coachesHtml(l, lv) {
   // Per coach: its unit and class, and what every coach of that unit has
   const coachUnit = new Map();
   const coachEvery = new Map();
+  const opEvery = operatorFeats(l.dep.atoc).every;
+  for (const x of coaches) coachEvery.set(x[0], opEvery);
   for (const g of groups) for (let i = g.from; i < g.to; i++) coachUnit.set(coaches[i][0], g);
   // SWR, CrossCountry and GWR units from the live allocation: what's certain whichever way round
   if (!usePlan) for (const g of groups) {
-    for (let i = g.from; i < g.to; i++) coachEvery.set(coaches[i][0], unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.every || []);
+    for (let i = g.from; i < g.to; i++) coachEvery.set(coaches[i][0], [...opEvery, ...(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.every || []).filter(([k]) => !opEvery.some(([o]) => o === k))]);
     for (const [i, f] of Object.entries(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.pos || {})) if (coaches[g.from + Number(i)]) unitExtra.set(coaches[g.from + Number(i)][0], f);
     for (const [i, c] of Object.entries(unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.cls || {})) {
       const x = coaches[g.from + Number(i)];
@@ -2656,7 +2659,7 @@ function coachesHtml(l, lv) {
     </div>`).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
   const known = Boolean(fm.length || planCars);
-  const list = known || coaches.some((x) => x[1] && x[1] !== '?') || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
+  const list = known || opEvery.length || coaches.some((x) => x[1] && x[1] !== '?') || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
     <section class="db-carriage">
       <h3>Coach ${esc(num || String(i + 1))}</h3>
       ${coachUnit.get(num)?.no ? `<p class="db-small">${fleetClass(coachUnit.get(num).fleet) ? `Class ${esc(fleetClass(coachUnit.get(num).fleet))} · ` : ''}Unit ${esc(coachUnit.get(num).no)}${partFor ? ` · to ${esc(partFor(coachUnit.get(num)))}` : ''}</p>` : ''}
