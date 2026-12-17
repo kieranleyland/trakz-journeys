@@ -2476,6 +2476,13 @@ function emrCapacityHtml(p, live) {
     </section>`;
 }
 
+/** What the timetable lists on board (first class, catering, bike reservations), and which coach positions aren't published. */
+function onBoardHtml(l, firstShown) {
+  const fac = facilities(route.svc.get(l.dep.key));
+  if (!fac.length) return '';
+  const hidden = [!firstShown && fac.some(([k]) => k === 'first') ? 'first class' : '', fac.some(([k]) => k === 'buffet') ? 'the buffet' : ''].filter(Boolean);
+  return `<section class="db-unitfeat db-onboard"><h3>On this train</h3><ul class="db-feats">${fac.map(([k, t]) => `<li><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>${hidden.length ? `<p class="db-small">Which coach ${hidden.join(' and ')} ${hidden.length > 1 ? 'are' : 'is'} in isn't published for this train.</p>` : ''}</section>`;
+}
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
 function coachesHtml(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
@@ -2514,10 +2521,12 @@ function coachesHtml(l, lv) {
   const notes = '';
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
     <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
-  if (!n) return `${top}${notes}${emrNote}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
+  if (!n) return `${top}${notes}${emrNote}${onBoardHtml(l, false)}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
   const coaches = fm.length ? fm : planCars && planCars.length === n
     ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : 'None'])
-    : Array.from({ length: n }, (_, i) => [String(i + 1), useTp ? '?' : 'S', null, null]);
+    : Array.from({ length: n }, (_, i) => [String(i + 1), '?', null, null]);
+  // A coach has a toilet when Darwin names its type, or gives it a working / out-of-order status
+  const hasToilet = (toilet, status) => (toilet && !/^(None|Unknown)$/i.test(toilet)) || /^(Not)?InService$/i.test(status || '');
   const clsName = (c) => (c === 'F' ? 'First class' : c === 'M' ? 'First and Standard' : 'Standard class');
   const clsShort = (c) => (c === 'F' ? '1st' : c === 'M' ? '1st/Std' : c === '?' ? '' : 'Std');
   const loadText = (v) => (v === null || v === undefined ? '' : v >= 80 ? 'Very busy' : v >= 50 ? 'Busy' : v >= 25 ? 'Some seats taken' : 'Quiet');
@@ -2533,12 +2542,12 @@ function coachesHtml(l, lv) {
     if (toilet && /access/i.test(toilet)) f.add('access');
     return ['access', 'bike'].filter((k) => f.has(k));
   };
-  const car = ([num, c, load, toilet], i) => `
+  const car = ([num, c, load, toilet, status], i) => `
     <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' ? 'first' : ''}" role="listitem">
       <small>${esc(num || String(i + 1))}</small>
       <span>${clsShort(c)}</span>
       ${load !== null && load !== undefined ? `<i class="${loadCls(load)}" style="--v:${Math.max(6, Math.min(100, load))}%"></i>` : ''}
-      <em class="db-cfeat">${featsAt([num, c, load, toilet]).map((k) => `<b title="${FEAT_NAME[k]}">${FEAT_ICON[k]}</b>`).join('')}</em>
+      <em class="db-cfeat">${[...featsAt([num, c, load, toilet]), ...(hasToilet(toilet, status) && !/access/i.test(toilet || '') ? ['toilet'] : [])].map((k) => `<b title="${k === 'toilet' ? 'Toilet' : FEAT_NAME[k]}">${FEAT_ICON[k]}</b>`).join('')}</em>
     </div>`;
   // Group the coaches by unit (front first), with each unit's number underneath
   const order = sv?.rf ? [...units].reverse() : units;
@@ -2593,19 +2602,21 @@ function coachesHtml(l, lv) {
     </section>`;
   }).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${FEAT_ICON[icon]}</span>${text}</li>`;
-  const list = fm.length || planCars ? coaches.map(([num, c, load, toilet], i) => `
+  const known = Boolean(fm.length || planCars);
+  const list = known || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
     <section class="db-carriage">
       <h3>Coach ${esc(num || String(i + 1))}</h3>
       <ul class="db-feats">
-        <li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</li>
+        ${known && c !== '?' ? `<li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</li>` : ''}
         ${featsAt([num, c, load, toilet]).includes('access') ? featLine('access', 'Wheelchair spaces') : ''}
-        ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', 'Bike spaces (reservation may be needed)') : ''}
-        ${toilet && toilet !== 'None' ? featLine('toilet', /access/i.test(toilet) ? 'Accessible toilet' : 'Toilet') : ''}
+        ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'bike') ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
+        ${hasToilet(toilet, status) ? featLine('toilet', `${/access/i.test(toilet || '') ? 'Accessible toilet' : 'Toilet'}${/^NotInService$/i.test(status || '') ? ' <span class="late">(out of order)</span>' : ''}`) : ''}
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${unitInfo}${list}`;
+  const facBox = onBoardHtml(l, coaches.some(([, c]) => c === 'F' || c === 'M') && known);
+  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${unitInfo}${list}`;
 }
 
 /** Journey information for one train: every stop with scheduled and live times. */
