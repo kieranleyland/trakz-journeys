@@ -2563,11 +2563,11 @@ function coachesHtml(l, lv) {
     coaches.forEach((x, i) => { x[0] = front[i]; });
   }
   // Grand Central 180s usually run coach B at the south end: B first going to London, F (or K) first going north.
-  // Hull Trains: coach A at the Hull end, so going to London the far (London) end leads
-  const gcL = fm.length ? [] : l.dep.atoc === 'GC' ? gcLetters(fleetId, coaches.length) : l.dep.atoc === 'HT' ? [...htLetters(coaches.length)].reverse() : [];
+  // Hull Trains: coach A at the Hull end, so going to London the far (London) end leads. Lumo: coach A at the London end.
+  const gcL = fm.length ? [] : l.dep.atoc === 'GC' ? gcLetters(fleetId, coaches.length) : l.dep.atoc === 'HT' ? [...htLetters(coaches.length)].reverse() : l.dep.atoc === 'LD' ? ({ 5: [...'ABCDE'], 6: [...'ABCDEG'] }[coaches.length] || []) : [];
   if (gcL.length) {
     const calls = route.svc.get(l.dep.key)?.calls || [];
-    let south = calls.at(-1)?.crs === 'KGX';
+    let south = ['KGX', 'EUS'].includes(calls.at(-1)?.crs);
     if (sv?.rf) south = !south;
     const front = south ? gcL : [...gcL].reverse();
     coaches.forEach((x, i) => { x[0] = front[i]; });

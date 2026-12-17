@@ -43,3 +43,9 @@ test('Hull Trains plan', () => {
   assert.equal(htLetters(10).join(''), 'ABCDEGHJKL');
   assert.deepEqual(coachLayout('HT', '', 5, 'E'), ['first', 'access', 'atoilet']);
 });
+test('Lumo plan', () => {
+  assert.deepEqual(coachLayout('LD', '', 5, 'A'), ['access', 'atoilet']);
+});
+test('Lumo West Coast plan', () => {
+  assert.deepEqual(coachLayout('LD', '', 6, 'G'), ['access', 'atoilet']);
+});

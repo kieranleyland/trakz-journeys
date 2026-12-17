@@ -62,7 +62,16 @@ const GC221 = { A: ['access', 'bike', 'atoilet'], B: ['atoilet'], C: ['atoilet']
 //     and E, first class E (and part of D).
 const HT5 = { A: ['access', 'atoilet'], B: ['bike'], D: ['first', 'bike', 'atoilet'], E: ['first', 'access', 'atoilet'] };
 const HT10 = { ...HT5, G: HT5.A, H: HT5.B, K: HT5.D, L: HT5.E };
+//   Lumo class 803: Lumo seat plan V10 (5 coaches A-E, coach A at the London end; 10 coaches G-L as A-E, but which
+//     unit leads isn't shown). Wheelchair spaces A; accessible toilets A and E. No bike spaces or first class.
+const LD5 = { A: ['access', 'atoilet'], E: ['atoilet'] };
+const LD10 = { ...LD5, G: LD5.A, L: LD5.E };
+//   Lumo West Coast: Lumo West Coast seat plan V1 (6 coaches A-E and G, coach A at the London end). Wheelchair spaces
+//     and accessible toilets A and G.
+const LD6 = { A: ['access', 'atoilet'], G: ['access', 'atoilet'] };
 const LAYOUT = {
+  // Lumo runs only class 803s
+  'LD': { 5: LD5, 6: LD6, 10: LD10 },
   // Hull Trains runs only class 802s
   'HT': { 5: HT5, 10: HT10 },
   'GC221': { 5: GC221 },
