@@ -189,3 +189,6 @@ export function dayAssoc(date) {
   if (!assocDays.has(date)) assocDays.set(date, aheadIndex(date).then((i) => (i >= 0 ? {} : getJSON(`/tt/${date}/assoc.json`))).catch(() => ({})));
   return assocDays.get(date);
 }
+
+/** Reason shown for a train cancelled in the day's timetable (no reason is published with these). */
+export const TT_X = 'This train is cancelled in the timetable for this day';

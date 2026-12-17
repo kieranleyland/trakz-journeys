@@ -6,7 +6,7 @@ import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOf
 import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
-import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode } from './timetable.js';
+import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode, TT_X } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
@@ -482,7 +482,7 @@ function bannersHtml() {
 /** What to show under the scheduled time: {text, cls, late, x}. */
 function status(x) {
   const sched = timeOf(x);
-  if (x.flags.includes('C')) return { text: 'Cancelled', cls: 'bad', x: true };
+  if (x.flags.includes('C')) return { text: 'Cancelled', cls: 'bad', x: true, reason: TT_X };
   const m = rowMode(x);
   const l = m === 'dep' ? b.ldb[x.key] : null;
   if (l?.x) return { text: 'Cancelled', cls: 'bad', x: true, reason: l.reason };
