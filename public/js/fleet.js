@@ -73,7 +73,21 @@ const LD6 = { A: ['access', 'atoilet'], G: ['access', 'atoilet'] };
 //     745/1 Stansted Express, which have the same coach positions. First class A and B, cafe bar, wheelchair area
 //     and accessible toilet C, cycle spaces D, quiet coach M. Greater Anglia's only 12 coach trains are 745s.
 const STN = { A: ['first'], B: ['first'], C: ['buffet', 'access', 'atoilet'], D: ['bike'], M: ['quiet'] };
+//   TransPennine Express class 185: TPE's seating plan (coaches A-C; a second unit E-G). Bicycle storage A; first
+//     class, wheelchair area and accessible toilet C (or G); a toilet in B (or F). TPE's only 3 and 6 coach trains.
+const TP185 = { A: ['bike'], C: ['first', 'access', 'atoilet'] };
+const TP185X2 = { ...TP185, E: TP185.A, G: TP185.C };
+//   TPE Nova 1 (class 802): TPE's seating plan (coaches A-E). First class, wheelchair spaces and accessible toilet E;
+//     bicycle storage B and D; toilets A, C and D.
+const TP802 = { B: ['bike'], D: ['bike'], E: ['first', 'access', 'atoilet'] };
+//   TPE Nova 2 (class 397): TPE's seating plan (coaches A-E). First class, wheelchair spaces and accessible toilet E;
+//     bicycle storage A; toilets A and C.
+const TP397 = { A: ['bike'], E: ['first', 'access', 'atoilet'] };
 const LAYOUT = {
+  'TP185': { 3: TP185, 6: TP185X2 },
+  'TP802': { 5: TP802 },
+  'TP397': { 5: TP397 },
+  'TP': { 3: TP185, 6: TP185X2 },
   'LE745': { 12: STN },
   'LE': { 12: STN },
   // Lumo runs only class 803s
@@ -176,4 +190,40 @@ export function ga755(fleetId, cars) {
     return { middle: null, words: [['bike', 'Cycle spaces in one of the end coaches'], ['access', 'Wheelchair area, accessible toilet and toilets in the coach next to the cycle spaces']] };
   }
   return null;
+}
+
+// Per unit, for operators whose plans have no coach letters we can place: only positions that are the same whichever
+// way round go on the coach strip (pos: coach index in the unit -> features); the rest is said in words.
+//   South Western Railway: SWR's train accessibility diagrams.
+const SWR = "South Western Railway's accessibility diagrams";
+const XC = "CrossCountry's seating plans";
+const XC_ENDS = { 0: ['access', 'atoilet'] };
+const UNIT_PLAN = {
+  SW: {
+    '450': { 4: { pos: { 0: ['first'], 3: ['first'] }, words: [['first', 'First class at the cab end of both end coaches'], ['access', 'Wheelchair spaces and accessible toilet in one of the middle coaches'], ['toilet', 'A toilet in the other middle coach']] } },
+    '458': { 4: { pos: {}, words: [['access', 'Wheelchair spaces and accessible toilet in one of the middle coaches'], ['toilet', 'A toilet in the other middle coach']] } },
+    '444': { 5: { pos: {}, words: [['first', 'First class in one of the end coaches'], ['access', 'Wheelchair spaces and accessible toilet in the coach next to first class'], ['toilet', 'Toilets in the three middle coaches; none in the end coach without first class']] } },
+    '159': { 3: { pos: {}, words: [['first', 'First class, wheelchair spaces and accessible toilet in one of the end coaches'], ['toilet', 'Toilets in the other two coaches']] } },
+    '158': { 2: { pos: {}, words: [['first', 'First class, wheelchair spaces and accessible toilet in one coach'], ['toilet', 'A toilet in the other coach']] } },
+    '701': {
+      5: { pos: { 2: ['access', 'atoilet'] }, words: [['access', 'Wheelchair spaces and accessible toilet in the middle coach'], ['toilet', 'No other toilets · standard class only']] },
+      10: { pos: { 2: ['access', 'atoilet'], 7: ['access', 'atoilet'] }, words: [['access', 'Wheelchair spaces and accessible toilets in the third coach from each end'], ['toilet', 'No other toilets · standard class only']] },
+    },
+  },
+  //   CrossCountry Voyagers (coaches A, B, C, D, F; a 220 has no B) and Turbostars (A, B, C; a 2 coach one A and C).
+  //     Both end coaches of a Voyager have a wheelchair space and accessible toilet; first class is in coach A. The
+  //     feed gives every 221 as 221/1, so for 221s only what CrossCountry's two Voyager plans agree on is shown.
+  XC: {
+    '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, words: [['first', 'First class in one of the end coaches (coach A)'], ['access', 'Wheelchair space and accessible toilet in both end coaches'], ['bike', 'Bike storage in the coach next to the end coach without first class (coach D)'], ['toilet', 'A toilet in the coach next to first class (coach C)']] } },
+    '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, words: [['first', 'First class in one of the end coaches (coach A)'], ['access', 'Wheelchair space and accessible toilet in both end coaches'], ['bike', 'Bike storage in coach D or F, at the end without first class, depending on the unit'], ['toilet', 'Toilets in coaches B and C, next to first class']] } },
+    '170': {
+      3: { pos: {}, words: [['access', 'Wheelchair spaces, bike storage and accessible toilet in one of the end coaches (coach C)'], ['toilet', 'A toilet in the other end coach (coach A)']] },
+      2: { pos: {}, words: [['access', 'Wheelchair spaces, bike storage and accessible toilet in one coach (coach C)'], ['toilet', 'A toilet in the other coach (coach A)']] },
+    },
+  },
+};
+/** Unit facts for an operator, fleet and unit length: { pos, words, src }, or null. */
+export function unitPlan(atoc, fleetId, cars) {
+  const p = UNIT_PLAN[atoc]?.[fleetClass(fleetId)]?.[cars];
+  return p ? { ...p, src: atoc === 'XC' ? XC : SWR } : null;
 }
