@@ -1796,12 +1796,13 @@ const band = (mins, icon, text, cls = '') => `<div class="db-transfer ${cls}"><d
 const walkText = (s) => (s.m ? `${s.m < 1000 ? `${Math.round(s.m / 10) * 10}m` : `${(s.m / 1000).toFixed(1)}km`} by foot (approx. ${Math.max(1, s.mins)}min)` : `Walk to ${esc(s.to)} (approx. ${Math.max(1, s.mins)}min)`);
 
 /** Stops in between, as rows on the timeline: times on the left, a ring on the line, the name. */
-function stopRows(list, colour) {
-  return list.map((x) => `<div class="db-istop">
+function stopRows(list, colour, xs = []) {
+  return list.map((x, i) => `<div class="db-istop ${xs[i] ? 'x' : ''}">
       <div class="db-tc">${x.arrW !== null && x.arrW !== undefined ? `<span>${fmtWall(x.arrW)}</span>` : ''}${x.depW !== null && x.depW !== undefined && x.depW !== x.arrW ? `<span>${fmtWall(x.depW)}</span>` : ''}</div>
       <div class="db-iline" aria-hidden="true" style="${colour ? `--lc:${esc(colour)}` : ''}"><i></i></div>
       <div class="db-iname">${esc(x.name)}</div>
       ${x.plat ? `<span class="db-ipl">Pl. ${esc(x.plat)}</span>` : '<span></span>'}
+      ${xs[i] ? `<div class="db-stopnote bad">${ICON.xcircle}<span>Stop cancelled</span></div>` : ''}
     </div>`).join('');
 }
 
@@ -1950,6 +1951,11 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
     const i1 = calls.findIndex((x, n) => n > i0 && x.crs === l.to);
     if (i0 >= 0 && i1 > i0) stops = calls.slice(i0 + 1, i1);
   }
+  // Stops the train won't call at: Darwin's word for each, or all of them when the whole train is cancelled
+  // (timetable or TRUST, or Darwin cancels both ends of the leg and lists nothing running between)
+  const ents = stopEntries(route.live[liveKey(l)]?.s, l.from);
+  const allX = lv.whole || (lv.depX && lv.arrX && !stops.some((c) => ents.get(c.crs) && !ents.get(c.crs).x));
+  const midX = stops.map((c) => allX || !!ents.get(c.crs)?.x);
   const bus = l.dep.flags?.includes('B');
   const n = svc ? stops.length : null;
   const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : lv.x ? 'Cancelled' : '';
@@ -1963,7 +1969,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
     ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
     ${msg ? `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
     <button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>
-    ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX })}
+    ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX || allX })}
     <div class="db-ride">
       <div class="db-tc db-dur"></div>
       <div class="db-line ${bus ? 'bus' : ''}" aria-hidden="true"></div>
@@ -1976,8 +1982,8 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
       </div>
     </div>
-    ${open && svc ? stopRows(stops) : ''}
-    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: lastLeg, x: lv.arrX, note: lastLeg ? 'Your stop' : 'Get off here' })}
+    ${open && svc ? stopRows(stops, undefined, midX) : ''}
+    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: lastLeg, x: lv.arrX || allX, note: lastLeg ? 'Your stop' : 'Get off here' })}
   </section>`;
 }
 

@@ -2481,3 +2481,7 @@ html[data-design="lists"] .db-fcurve-j { top: var(--mid); bottom: 0; }
 html[data-design="lists"] .db-calls li.fork { align-items: start; }
 html[data-design="lists"] .db-calls li.fork > .db-dot { align-self: start; margin-top: 15px; }
 html[data-design="lists"] .db-calls li.fork > .db-forkbtn { align-self: start; }
+
+/* A cancelled calling point in a leg's stop list: the note sits under the name, the line runs on beside it */
+.db-istop.x .db-iline, .db-istop.x .db-tc { grid-row: 1 / span 2; }
+.db-istop.x .db-stopnote { margin: 0 0 10px; }
