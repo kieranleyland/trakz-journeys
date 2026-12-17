@@ -61,3 +61,7 @@ test('Greater Anglia 745 plan', () => {
   assert.deepEqual(coachLayout('LE', '720/5', 10, 'C'), []);
   assert.deepEqual(coachLayout('GW', '800/3', 9, 'L'), ['first', 'access', 'atoilet']);
 });
+test('Greater Anglia 720', () => {
+  assert.equal(ga755('720/5', 5).words.length, 2);
+  assert.equal(ga755('720/5', 10), null);
+});

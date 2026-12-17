@@ -2645,7 +2645,7 @@ function coachesHtml(l, lv) {
     return `<section class="db-unitfeat">
       <h3>Unit ${esc(g.no)}</h3>
       <p class="db-small">${partFor ? `To ${esc(partFor(g))} · ` : ''}${fleetClass(u?.[1]) ? `Class ${esc(fleetClass(u[1]))} · ` : ''}Coaches ${esc(coaches[g.from]?.[0] || String(g.from + 1))}–${esc(coaches[g.to - 1]?.[0] || String(g.to))}${u?.[3] ? ` · ${u[3]} seats` : ''}</p>
-      ${l.dep.atoc === 'LE' && !usePlan && ga755(u?.[1], g.to - g.from) ? `<ul class="db-feats">${ga755(u?.[1], g.to - g.from).words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${(l.dep.atoc === 'LE' || (l.dep.atoc === 'CC' && fleetClass(u?.[1]) === '720')) && !usePlan && ga755(u?.[1], g.to - g.from) ? `<ul class="db-feats">${ga755(u?.[1], g.to - g.from).words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${l.dep.atoc === 'AW' && tfwUnitFacts(u?.[1], g.to - g.from).length ? `<ul class="db-feats">${tfwUnitFacts(u?.[1], g.to - g.from).map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul><p class="db-small">From Transport for Wales' fleet specification.</p>` : ''}
     </section>`;
   }).join('');
@@ -2674,7 +2674,10 @@ function coachesHtml(l, lv) {
   const FWORD = { first: 'First class', premium: 'First or Standard Premium', access: 'Wheelchair spaces', bike: 'Bike spaces', buffet: 'Café bar', shop: 'Shop', atoilet: 'Accessible toilet', quiet: 'Quiet coach' };
   const planBox = plan ? `<section class="db-unitfeat db-plan"><h3>By coach letter</h3><p class="db-small">From the operator's seating plan. Coach letters are shown by the doors.</p><ul class="db-feats">${plan.map(([k, f]) => `<li><b class="db-plk">${esc(k)}</b>${f.map((x) => `<span class="db-ic">${FEAT_ICON[x]}</span>${FWORD[x]}`).join(' · ')}</li>`).join('')}</ul></section>` : '';
   const inPlan = (ks) => coaches.some((x) => featsAt(x).some((k) => ks.includes(k))) || Boolean(plan?.some(([, f]) => f.some((k) => ks.includes(k))));
-  const facBox = planBox + onBoardHtml(l, coaches.some((x) => (x[1] === 'F' || x[1] === 'M') && known) || inPlan(['first', 'premium']), inPlan(['buffet', 'shop']));
+  // No allocation: Greater Anglia's and c2c's only 5 coach trains are 720s (10 or 15 coaches: two or three of them)
+  const g720 = !units.length && !usePlan && ['LE', 'CC'].includes(l.dep.atoc) && coaches.length % 5 === 0 && coaches.length <= 15 ? ga755('720', 5) : null;
+  const box720 = g720 ? `<section class="db-unitfeat"><h3>Class 720${coaches.length > 5 ? `, ${coaches.length / 5} units of 5 coaches` : ''}</h3><ul class="db-feats">${g720.words.map(([k, t]) => `<li><span class="db-ic">${FEAT_ICON[k]}</span>${esc(t)}${coaches.length > 5 ? ' (each unit)' : ''}</li>`).join('')}</ul></section>` : '';
+  const facBox = planBox + box720 + onBoardHtml(l, coaches.some((x) => (x[1] === 'F' || x[1] === 'M') && known) || inPlan(['first', 'premium']), inPlan(['buffet', 'shop']));
   return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${unitInfo}${list}`;
 }
 

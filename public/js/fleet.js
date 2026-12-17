@@ -167,6 +167,11 @@ export function ga755(fleetId, cars) {
   if (/^755\/3/.test(f) || (fleetClass(f) === '755' && cars === 3)) {
     return { middle: ['access', 'atoilet'], words: [['access', 'Wheelchair area and accessible toilet in the middle coach'], ['bike', 'Cycle spaces in one of the end coaches']] };
   }
+  // 720 (Alstom's Greater Anglia diagram, 5 coaches; c2c's 720s have the same layout): wheelchair areas and accessible toilet in one end coach, cycle
+  // spaces and a toilet in the second coach from the other end
+  if (fleetClass(f) === '720' && cars === 5) {
+    return { middle: null, words: [['access', 'Wheelchair areas and accessible toilet in one of the end coaches'], ['bike', 'Cycle spaces and a toilet in the second coach from the other end']] };
+  }
   if (/^755\/4/.test(f) || (fleetClass(f) === '755' && cars === 4)) {
     return { middle: null, words: [['bike', 'Cycle spaces in one of the end coaches'], ['access', 'Wheelchair area, accessible toilet and toilets in the coach next to the cycle spaces']] };
   }
