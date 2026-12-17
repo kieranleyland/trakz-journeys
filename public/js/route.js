@@ -325,6 +325,7 @@ async function search(fit = false) {
     if (seq !== route.seq) return;
     route.finding = false;
     render();
+    moveRowChanges(seq).catch(() => {});
   } catch (err) {
     if (seq !== route.seq) return;
     route.loading = false;
@@ -769,6 +770,35 @@ async function loadStops(j) {
   // Live times for the new change station (Darwin's board there)
   if (moved) refreshLive().then(() => { if (route.detail === tripKey(j) && route.info === null) render(); }).catch(() => {});
   if ((ls.length || moved) && route.detail === tripKey(j) && route.info === null) render();
+}
+
+/**
+ * The results cards too: load the trains either side of each train-to-train change (first 8 journeys) and
+ * move the change where the connection is longest, then fetch live times for the new change stations.
+ */
+async function moveRowChanges(seq) {
+  const rows = route.rows.filter((j) => j.legs.length > 1).slice(0, 8);
+  const need = new Map();
+  for (const j of rows) {
+    j.legs.forEach((l, k) => {
+      const nb = [j.legs[k - 1], j.legs[k + 1]].some((m) => m && m.kind !== 'tube' && m.dep);
+      if (l.kind !== 'tube' && l.dep?.uid && nb && !route.svc.has(l.dep.key)) need.set(l.dep.key, l.dep);
+    });
+  }
+  await Promise.all([...need.values()].map((d) => service(d.uid, d.date).then((svc) => svc && route.svc.set(d.key, svc)).catch(() => {})));
+  if (seq !== route.seq) return;
+  let moved = false;
+  for (const j of rows) {
+    const was = tripKey(j);
+    if (bestChanges(j)) { moved = true; if (route.detail === was) route.detail = tripKey(j); }
+  }
+  if (!moved) return;
+  // The same trains found twice with different change stations are now one journey
+  const seen = new Set();
+  route.rows = route.rows.filter((j) => { const k = tripKey(j); if (seen.has(k)) return false; seen.add(k); return true; });
+  render();
+  await refreshLive().catch(() => {});
+  if (seq === route.seq) render();
 }
 
 /**
