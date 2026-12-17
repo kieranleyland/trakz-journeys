@@ -2774,7 +2774,7 @@ function termBand(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
   const term = lv.x ? null : terminates(sv);
   // The header already shows the new destination (the old one crossed out): only the reason, when there is one
-  if (!term || term.here || !sv.r) return '';
+  if (!term || term.here || !sv.r || lv.reason) return '';
   return xNote(shortReason(sv.r), 'jd-note');
 }
 
@@ -2802,7 +2802,7 @@ function infoHtml(j, k) {
   const bands = [
     lv.x ? xNote([legEndsHere(l) ? 'Terminates here' : j.board ? 'Cancelled' : 'Trip is not possible', lv.reason].filter(Boolean).join(' · '), 'jd-note')
       : lv.reason ? xNote(lv.reason, 'jd-note') : '',
-    // Ends short of its destination: where, the stops it no longer goes on to, and Darwin's reason
+    // Ends short of its destination: Darwin's reason, unless it's already shown above
     termBand(l, lv),
     pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');

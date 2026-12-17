@@ -2555,7 +2555,9 @@ html[data-theme="dark"] .bd-ni { background: #FFB4AB; color: #3A1A17; }
 html[data-theme="dark"] .x-note { color: #FFB4AB; }
 html[data-theme="dark"] .x-ni { background: #FFB4AB; color: #3A1A17; }
 .x-note.lx-note { padding: 4px 14px 14px; }
-.x-note.jd-note { padding: 12px 16px 4px; }
+.x-note.jd-note { padding: 8px 20px; }
+.x-note.jd-note:first-child { padding-top: 24px; }
+.x-note.jd-note:not(:has(+ .x-note.jd-note)) { padding-bottom: 24px; }
 button.db-msg.x-note, html[data-design="lists"] button.db-msg.x-note { background: none; border: 0; box-shadow: none; color: #B3261E; padding-left: 0; align-items: center; }
 html[data-theme="dark"] button.db-msg.x-note { color: #FFB4AB; }
 /* Operator's plan by coach letter */
