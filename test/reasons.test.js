@@ -27,3 +27,7 @@ test('operator coach plans', () => {
   assert.deepEqual(coachLayout('VT', '390', 11, 'K'), ['first', 'access']);
   assert.equal(avantiLetters('', 7).join(''), 'ABCDEHJ');
 });
+test('Chiltern Explorer plan', () => {
+  assert.deepEqual(coachLayout('CH', '68', 5, 'E'), ['first', 'access', 'atoilet']);
+  assert.deepEqual(coachLayout('CH', '168', 5, 'E'), []);
+});

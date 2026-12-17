@@ -2551,7 +2551,10 @@ function coachesHtml(l, lv) {
   const loadCls = (v) => (v >= 80 ? 'late' : v >= 50 ? 'warn' : 'ok');
   // Wheelchair spaces sit by the accessible toilet (Darwin, per coach); bikes and wheelchairs from the
   // operator's seating plan where it publishes one
-  const fleetId = units[0]?.[1] || (l.dep.atoc === 'VT' ? avantiFleetFor(coaches.length) : '');
+  // Chiltern's Explorer sets: the class 68 locomotive may be at either end of the allocation
+  // With no allocation, a Chiltern train with first class in the timetable is an Explorer (its units are standard only)
+  const chExplorer = l.dep.atoc === 'CH' && (units.some((u) => fleetClass(u[1]) === '68') || (!units.length && facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'first')));
+  const fleetId = (chExplorer ? '68' : units[0]?.[1]) || (l.dep.atoc === 'VT' ? avantiFleetFor(coaches.length) : '');
   // Avanti sends no coach letters: letter the coaches from the direction of travel (coach A is at the north end)
   const vtOrder = !fm.length && l.dep.atoc === 'VT' ? avantiNorthFirst(l, sv) : null;
   const vtLetters = vtOrder === null ? null : avantiLetters(fleetId, coaches.length);

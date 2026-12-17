@@ -47,7 +47,11 @@ const EV7 = { A: ['access', 'quiet'], B: ['bike'], D: ['shop'], H: ['premium', '
 const GW5 = { A: ['quiet', 'atoilet'], B: ['bike'], D: ['first'], E: ['first', 'access', 'atoilet'] };
 const GW9 = { A: ['quiet', 'access', 'atoilet'], B: ['bike'], J: ['bike'], K: ['first'], L: ['first', 'access', 'atoilet'] };
 const GW10 = { ...GW5, G: GW5.A, H: GW5.B, K: GW5.D, L: GW5.E };
+//   Chiltern Explorer (class 68 + five Mk3 coaches): Chiltern's Explorer seat map (bikes in B; first class,
+//     wheelchair area and accessible toilet in E). Only matched when the allocation says class 68.
+const CH_EXPLORER = { B: ['bike'], E: ['first', 'access', 'atoilet'] };
 const LAYOUT = {
+  'CH68': { 5: CH_EXPLORER },
   'GW800': { 5: GW5, 9: GW9, 10: GW10 },
   'GW802': { 5: GW5, 9: GW9, 10: GW10 },
   'VT390': { 9: PEN9, 11: PEN11 },
