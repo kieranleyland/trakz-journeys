@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2476,11 +2476,29 @@ function emrCapacityHtml(p, live) {
     </section>`;
 }
 
+/**
+ * Whether an Avanti train runs north end (coach A) first from this stop: true heading away from London (or from
+ * Birmingham to Scotland), false heading to London or Birmingham. West of Chester (Holyhead and Wrexham trains
+ * reverse there) and where Darwin says the formation is reversed, the other way round. null when unknown.
+ */
+function avantiNorthFirst(l, sv) {
+  const calls = route.svc.get(l.dep.key)?.calls || [];
+  if (calls.length < 2) return null;
+  const at = calls.findIndex((c) => c.crs === l.from);
+  const o = calls[0].crs, d = calls.at(-1).crs;
+  const south = d === 'EUS' || (['BHM', 'WVH', 'BHI'].includes(d) && o !== 'EUS');
+  let north = !south;
+  const ctr = calls.findIndex((c) => c.crs === 'CTR');
+  // Past the Chester reversal: after Chester going away from London, before it coming towards London
+  if (ctr >= 0 && at >= 0 && ctr !== at && (south ? at < ctr : at > ctr) && ctr !== 0 && ctr !== calls.length - 1) north = !north;
+  if (sv?.rf) north = !north;
+  return north;
+}
 /** What the timetable lists on board (first class, catering, bike reservations), and which coach positions aren't published. */
-function onBoardHtml(l, firstShown) {
+function onBoardHtml(l, firstShown, buffetShown = false) {
   const fac = facilities(route.svc.get(l.dep.key));
   if (!fac.length) return '';
-  const hidden = [!firstShown && fac.some(([k]) => k === 'first') ? 'first class' : '', fac.some(([k]) => k === 'buffet') ? 'the buffet' : ''].filter(Boolean);
+  const hidden = [!firstShown && fac.some(([k]) => k === 'first') ? 'first class' : '', !buffetShown && fac.some(([k]) => k === 'buffet') ? 'the buffet' : ''].filter(Boolean);
   return `<section class="db-unitfeat db-onboard"><h3>On this train</h3><ul class="db-feats">${fac.map(([k, t]) => `<li><span class="db-ic db-facic">${FAC_ICON[k]}</span>${esc(t)}</li>`).join('')}</ul>${hidden.length ? `<p class="db-small">Which coach ${hidden.join(' and ')} ${hidden.length > 1 ? 'are' : 'is'} in isn't published for this train.</p>` : ''}</section>`;
 }
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
@@ -2533,19 +2551,26 @@ function coachesHtml(l, lv) {
   const loadCls = (v) => (v >= 80 ? 'late' : v >= 50 ? 'warn' : 'ok');
   // Wheelchair spaces sit by the accessible toilet (Darwin, per coach); bikes and wheelchairs from the
   // operator's seating plan where it publishes one
-  const fleetId = units[0]?.[1] || '';
+  const fleetId = units[0]?.[1] || (l.dep.atoc === 'VT' ? avantiFleetFor(coaches.length) : '');
+  // Avanti sends no coach letters: letter the coaches from the direction of travel (coach A is at the north end)
+  const vtOrder = !fm.length && l.dep.atoc === 'VT' ? avantiNorthFirst(l, sv) : null;
+  const vtLetters = vtOrder === null ? null : avantiLetters(fleetId, coaches.length);
+  if (vtLetters) {
+    const front = vtOrder ? vtLetters : [...vtLetters].reverse();
+    coaches.forEach((x, i) => { x[0] = front[i]; });
+  }
   const featsAt = ([num, , , toilet]) => {
     const f = new Set(coachLayout(l.dep.atoc, fleetId, coaches.length, num));
     const pc = planCars && planCars.length === coaches.length ? planCars[Number(num) - 1] : null;
     if (pc?.[1]) f.add('access');
     if (pc?.[2]) f.add('bike');
     if (toilet && /access/i.test(toilet)) f.add('access');
-    return ['access', 'bike'].filter((k) => f.has(k));
+    return ['first', 'premium', 'access', 'bike', 'buffet', 'shop', 'atoilet', 'quiet'].filter((k) => f.has(k));
   };
   const car = ([num, c, load, toilet, status], i) => `
-    <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' ? 'first' : ''}" role="listitem">
+    <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' || (c === '?' && featsAt([num, c, load, toilet]).includes('first')) ? 'first' : ''}" role="listitem">
       <small>${esc(num || String(i + 1))}</small>
-      <span>${clsShort(c)}</span>
+      <span>${c === '?' && featsAt([num, c, load, toilet]).includes('first') ? '1st' : clsShort(c)}</span>
       ${load !== null && load !== undefined ? `<i class="${loadCls(load)}" style="--v:${Math.max(6, Math.min(100, load))}%"></i>` : ''}
       <em class="db-cfeat">${[...featsAt([num, c, load, toilet]), ...(hasToilet(toilet, status) && !/access/i.test(toilet || '') ? ['toilet'] : [])].map((k) => `<b title="${k === 'toilet' ? 'Toilet' : FEAT_NAME[k]}">${FEAT_ICON[k]}</b>`).join('')}</em>
     </div>`;
@@ -2608,14 +2633,19 @@ function coachesHtml(l, lv) {
       <h3>Coach ${esc(num || String(i + 1))}</h3>
       <ul class="db-feats">
         ${known && c !== '?' ? `<li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/S' : 'S'}</span>${clsName(c)}</li>` : ''}
+        ${!(known && c !== '?') && featsAt([num, c, load, toilet]).includes('first') ? featLine('first', 'First class') : ''}
         ${featsAt([num, c, load, toilet]).includes('access') ? featLine('access', 'Wheelchair spaces') : ''}
+        ${!(known && c !== '?') && featsAt([num, c, load, toilet]).includes('premium') ? featLine('premium', 'First or Standard Premium') : ''}
+        ${featsAt([num, c, load, toilet]).includes('buffet') ? featLine('buffet', 'Café bar') : ''}
+        ${featsAt([num, c, load, toilet]).includes('shop') ? featLine('shop', 'Shop') : ''}
+        ${featsAt([num, c, load, toilet]).includes('quiet') ? featLine('quiet', l.dep.atoc === 'VT' ? 'Quiet coach' : 'Quieter coach') : ''}
         ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'bike') ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
-        ${hasToilet(toilet, status) ? featLine('toilet', `${/access/i.test(toilet || '') ? 'Accessible toilet' : 'Toilet'}${/^NotInService$/i.test(status || '') ? ' <span class="late">(out of order)</span>' : ''}`) : ''}
+        ${hasToilet(toilet, status) || featsAt([num, c, load, toilet]).includes('atoilet') ? featLine('toilet', `${/access/i.test(toilet || '') || featsAt([num, c, load, toilet]).includes('atoilet') ? 'Accessible toilet' : 'Toilet'}${/^NotInService$/i.test(status || '') ? ' <span class="late">(out of order)</span>' : ''}`) : ''}
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
-    </section>`).join('') : '';
+    </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  const facBox = onBoardHtml(l, coaches.some(([, c]) => c === 'F' || c === 'M') && known);
+  const facBox = onBoardHtml(l, coaches.some((x) => ((x[1] === 'F' || x[1] === 'M') && known) || featsAt(x).includes('first')), coaches.some((x) => featsAt(x).some((k) => k === 'buffet' || k === 'shop')));
   return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${facBox}${unitInfo}${list}`;
 }
 

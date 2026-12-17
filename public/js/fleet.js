@@ -13,24 +13,61 @@ export const FEAT_ICON = {
   first: I('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>'),
   seat: I('<path d="M7 3v10h10M7 13l-2 8M17 13v8M7 9h7"/>'),
   busy: I('<circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'),
+  buffet: I('<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3c-1 1.2 1 2 0 3.5M11.5 3c-1 1.2 1 2 0 3.5"/>'),
+  shop: I('<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>'),
+  premium: I('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>'),
+  atoilet: I('<path d="M7 3h4v8H7zM5 11h14a7 7 0 0 1-7 7l1 3H8l1-3"/><circle cx="18" cy="4" r="1.4"/>'),
 };
 export const FEAT_NAME = {
   wifi: 'Free Wi-Fi', power: 'Plug sockets', usb: 'USB charging', ac: 'Air conditioning', bike: 'Bike spaces',
-  access: 'Wheelchair spaces', toilet: 'Toilets', quiet: 'Quiet coach',
+  access: 'Wheelchair spaces', toilet: 'Toilets', quiet: 'Quieter coach', first: 'First class', buffet: 'Café bar',
+  atoilet: 'Accessible toilet', shop: 'Shop', premium: 'First or Standard Premium',
 };
 /** Class number from a fleet id ("720/5" -> "720"). */
 export const fleetClass = (id) => (String(id || '').match(/^\d{2,3}/) || [''])[0];
 
-// Where bikes and wheelchairs go, by coach letter, from operators' published seating plans
-// (operator + class -> coach count -> letter -> features). Only fleets with a published plan.
-//   Avanti Pendolino: avantiwestcoast.co.uk Pendolino page and seating plan (bikes A; wheelchairs B, D, J)
-//   LNER Azuma: lner.co.uk Azuma seat maps (wheelchair spaces)
+// Where bikes, wheelchairs, first class, the café bar and accessible toilets are, by coach letter, from operators'
+// published seating plans (operator + class -> coach count -> letter -> features). Only fleets with a published plan.
+//   Avanti Pendolino and Evero: avantiwestcoast.co.uk seating plans 2026 (Pendolino 9 and 11 coach; Evero 5, 7 and
+//     10 coach). premium: "First or Standard Premium" coaches; quiet: Quiet Coach.
+//   LNER Azuma: "Azuma Coach Layouts, 5, 9 and 10 coach trains" (LNER2710 seat maps V3). first: first class
+//     (K and D are part first, part standard); bikes: bike storage; quiet: the 9 coach train's Quieter Coach.
+//   LNER Intercity 225 (class 91 + Mk4): "Intercity 225 Coach Layouts, 7 coach train" (LNER3262). No bike storage shown.
+const AZ5 = { E: ['first', 'access', 'atoilet'], D: ['first', 'bike'], B: ['buffet'], A: ['atoilet'] };
+const AZ9 = { M: ['first', 'access', 'atoilet'], L: ['first'], K: ['first', 'bike'], H: ['quiet'], G: ['buffet'], A: ['access', 'atoilet'] };
+const AZ10 = { M: ['first', 'access', 'atoilet'], K: ['first', 'bike'], G: ['buffet'], F: ['atoilet'], ...AZ5 };
+const IC7 = { L: ['first', 'access', 'atoilet'], K: ['first'], H: ['buffet'], F: ['access', 'atoilet'] };
+const PEN9 = { A: ['bike', 'quiet'], B: ['access'], C: ['shop'], D: ['access'], H: ['premium'], J: ['premium'], K: ['first', 'access'] };
+const PEN11 = { ...PEN9 };
+const EV5 = { A: ['access', 'quiet'], B: ['bike', 'shop'], D: ['bike'], J: ['first', 'access'] };
+const EV10 = { ...EV5, L: ['access', 'quiet'], M: ['bike', 'shop'], P: ['bike'], K: ['first', 'access'] };
+const EV7 = { A: ['access', 'quiet'], B: ['bike'], D: ['shop'], H: ['premium', 'bike'], J: ['first', 'access'] };
 const LAYOUT = {
-  'VT390': { 9: { A: ['bike'], B: ['access'] }, 11: { A: ['bike'], B: ['access'], D: ['access'], J: ['access'] } },
-  'GR800': { 5: { E: ['access'] }, 9: { A: ['access'], M: ['access'] }, 10: { E: ['access'], M: ['access'] } },
-  'GR801': { 5: { E: ['access'] }, 9: { A: ['access'], M: ['access'] }, 10: { E: ['access'], M: ['access'] } },
+  'VT390': { 9: PEN9, 11: PEN11 },
+  'VT805': { 5: EV5, 10: EV10 },
+  'VT807': { 7: EV7 },
+  'GR800': { 5: AZ5, 9: AZ9, 10: AZ10 },
+  'GR801': { 5: AZ5, 9: AZ9, 10: AZ10 },
+  'GR91': { 7: IC7 },
+  'GR82': { 7: IC7 },
+  // No fleet given: LNER's only 5 and 10 coach trains are Azumas, its only 7 coach trains Intercity 225s
+  'GR': { 5: AZ5, 7: IC7, 10: AZ10 },
 };
 /** Features at one coach from the operator's seating plan, or []. */
 export function coachLayout(atoc, fleetId, coaches, letter) {
-  return LAYOUT[`${atoc}${fleetClass(fleetId)}`]?.[coaches]?.[String(letter || '').toUpperCase()] || [];
+  const k = String(letter || '').toUpperCase();
+  return (LAYOUT[`${atoc}${fleetClass(fleetId)}`] || LAYOUT[atoc])?.[coaches]?.[k] || [];
 }
+
+// Avanti's coach letters from the north end (its "Where to stand" poster: coach A is at the north end)
+const AVANTI_LETTERS = { '390': { 9: 'ABCDEFHJK', 11: 'ABCDEFUGHJK' }, '805': { 5: 'ABCDJ', 10: 'ABCDJLMNPK' }, '807': { 7: 'ABCDEHJ' } };
+/** Avanti coach letters, north end first, for a fleet and coach count, or null. */
+export function avantiLetters(fleetId, coaches) {
+  const byCount = AVANTI_LETTERS[fleetClass(fleetId)] || null;
+  if (byCount) return byCount[coaches] ? [...byCount[coaches]] : null;
+  // No fleet given: the coach count alone says which train (9 and 11 Pendolino, 5 and 10 Evero 805, 7 Evero 807)
+  const any = Object.values(AVANTI_LETTERS).find((m) => m[coaches]);
+  return any ? [...any[coaches]] : null;
+}
+/** Avanti layout for a coach count when no fleet is given. */
+export const avantiFleetFor = (coaches) => ({ 9: '390', 11: '390', 5: '805', 10: '805', 7: '807' }[coaches] || '');
