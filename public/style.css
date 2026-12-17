@@ -2530,3 +2530,13 @@ html[data-design="lists"] .db-legs .db-outline.jl-info { margin: 4px 0 14px; }
 /* Cancelled departure: no banner, just a red line saying why under the struck-through row */
 .bd-xline { padding: 0 16px 12px; font: 600 16px/1.35 var(--font); color: #B3261E; }
 html[data-theme="dark"] .bd-xline { color: #FFB4AB; }
+
+/* Planner top: From and To search bars like the departures station bar, no page title */
+.jp-top { padding: calc(14px + env(safe-area-inset-top)) 16px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--band); border-bottom: 1px solid var(--line2, var(--md-outline-variant)); }
+.jp-top .bd-sicon { display: block; }
+.jp-top .bd-station input, .jp-top .bd-station input:focus { padding-left: 34px; }
+.jp-top .bd-station input::placeholder { color: var(--md-on-surface-variant); font-weight: 600; }
+.jp-top .bd-titlebar + .bd-titlebar { border-top: 1px solid var(--line2, var(--md-outline-variant)); padding-top: 4px; }
+.jp-top .jp-topswap svg { width: 20px; height: 20px; }
+html[data-design="lists"] .cxc { padding: 2px 12px; }
+html[data-design="lists"] .cxc > .cxc-when:first-child { margin-top: 0; }

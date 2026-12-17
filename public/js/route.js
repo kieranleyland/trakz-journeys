@@ -1287,12 +1287,7 @@ function formHtml() {
     const off = MODES.some(([k]) => !o.modes?.[k]);
     return `
     <div class="jp-form cxc">
-      <div class="cxc-fields">
-        <label class="bd-field">${stationInput('from', a, 'From')}</label>
-        ${v ? `<button type="button" class="cxc-via" data-optdirect="via"><span class="cxc-viaic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M12 9.5v5"/></svg></span>${esc(stopsText())}</button>` : ''}
-        <label class="bd-field">${stationInput('to', b, 'To')}</label>
-        <button type="button" class="jp-dbswap cxc-swap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
-      </div>
+      ${v ? `<div class="cxc-fields"><button type="button" class="cxc-via" data-optdirect="via"><span class="cxc-viaic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M12 9.5v5"/></svg></span>${esc(stopsText())}</button></div>` : ''}
       <button type="button" class="cxc-when" data-whendlg><span class="bd-oi">${F_CAL}</span>${esc(when)}</button>
     </div>
     <div class="cxc-chips" role="toolbar" aria-label="Search options">
@@ -1307,11 +1302,6 @@ function formHtml() {
   }
   return `
     <div class="jp-form bd-form jp-dbform">
-      <div class="jp-dbfields">
-        <label class="bd-field">${stationInput('from', a, 'From')}</label>
-        <label class="bd-field">${stationInput('to', b, 'To')}</label>
-        <button type="button" class="jp-dbswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button>
-      </div>
       ${opt('when', F_CAL, 'Date/Time', when)}
       
       ${opt('opts', F_SLIDERS, 'Options', optsText)}
@@ -3084,6 +3074,17 @@ function renderJourney(el, j) {
     return;
 }
 
+const PIN_I = '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const DOT_I = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>';
+/** The planner's top: two search bars, as the departures station bar (From, then To), no page title. */
+function planTop(extra = '') {
+  const a = state.stationByCrs.get(route.from), b = state.stationByCrs.get(route.to);
+  return `<header class="jp-top">
+    <div class="bd-titlebar"><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${DOT_I}</span>${stationInput('from', a, 'From')}</label><span class="narrow-only">${modeBtn()}</span>${extra}</div>
+    <div class="bd-titlebar"><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${PIN_I}</span>${stationInput('to', b, 'To')}</label><button type="button" class="db-iconbtn jp-topswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button></div>
+  </header>`;
+}
+
 /** The planner: the form, and the connections under it once searched. */
 function renderSearch(el) {
   const ready = route.showResults && route.from && route.to && route.from !== route.to;
@@ -3091,7 +3092,7 @@ function renderSearch(el) {
   const fav = ready && favRoutes().some((r) => r.from === route.from && r.to === route.to && (r.via || null) === (route.via || null));
   const mins = route.liveAt ? Math.round((wallNow() - route.liveAt) / 60_000) : null;
   el.innerHTML = `
-    ${kindHeader('route', ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : '')}
+    ${planTop(ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : '')}
     <div class="db-search ${ready ? 'cx-results' : ''}"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results">${ready && route.alt && route.alt.from === route.from && route.alt.to === route.to ? `<div class="lt-orig"><div><b>Alternative connections</b><span>From ${esc(name(route.from))}</span><small>Original connection: ${esc(route.alt.orig)}</small></div><button type="button" class="db-iconbtn" data-act="alt-x" aria-label="Close alternatives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
     <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
