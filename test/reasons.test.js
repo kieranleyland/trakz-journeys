@@ -96,3 +96,9 @@ test('West Midlands Trains accessibility', () => {
   assert.deepEqual(unitPlan('LM', '323', 3).pos, { 1: ['access', 'atoilet'] });
   assert.equal(unitPlan('LM', '350/1', 4), null);
 });
+
+test('GWR accessibility: only end coaches that match both ways', () => {
+  assert.deepEqual(unitPlan('GW', '800/3', 9).pos, { 0: ['access', 'atoilet'], 8: ['access', 'atoilet'] });
+  assert.deepEqual(unitPlan('GW', '802/0', 5).pos, { 0: ['atoilet'], 4: ['atoilet'] });
+  assert.deepEqual(unitPlan('GW', '165/1', 3).pos, {});
+});

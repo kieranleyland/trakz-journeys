@@ -227,7 +227,17 @@ const UNIT_PLAN = {
     '730/0': { 3: { pos: { 1: ['access', 'atoilet'] }, every: [['access', '2 accessible boarding points']] } },
     '730/2': { 5: { pos: { 2: ['access', 'atoilet'] }, every: [['access', '2 accessible boarding points']] } },
   },
-  GW: Object.fromEntries(['800', '802', '387', '165', '166', '158', '150', '769', '255'].map((c) => [c, { any: GW_WIFI }])),
+  // GWR Fleet Accessibility Data (Dec 2025, open licence). Only what is the same at both ends of a unit, since the
+  // feeds don't say which way it faces: 9-car IETs have an accessible toilet, boarding point and 2 wheelchair
+  // spaces in both end coaches; 5-car IETs an accessible toilet in both end coaches (wheelchair spaces at one end only).
+  GW: {
+    ...Object.fromEntries(['387', '165', '166', '158', '150', '769', '255'].map((c) => [c, { any: GW_WIFI }])),
+    ...Object.fromEntries(['800', '802'].map((c) => [c, {
+      5: { pos: { 0: ['atoilet'], 4: ['atoilet'] }, every: GW_WIFI.every },
+      9: { pos: { 0: ['access', 'atoilet'], 8: ['access', 'atoilet'] }, every: GW_WIFI.every },
+      any: GW_WIFI,
+    }])),
+  },
 };
 /** What's certain per coach for an operator, fleet and unit length: { pos, cls, every }, or null. */
 export function unitPlan(atoc, fleetId, cars) {
