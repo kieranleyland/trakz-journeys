@@ -2507,3 +2507,9 @@ html[data-design="lists"] .db-legs .jl .db-istop.x .db-stopnote { margin: 8px 0 
 .jd-band.bad .db-ic svg { width: 24px; height: 24px; margin-top: 0; }
 .jd-band.bad .ico-x circle { fill: var(--late); }
 .jd-band.bad .ico-x path { stroke: var(--md-error-container); }
+
+/* Board banners at the destination's size (16px) */
+.bd-band { font: 600 16px/1.35 var(--font); min-height: 44px; padding: 6px 4px 6px 14px; gap: 10px; }
+.bd-band svg { width: 18px; height: 18px; }
+.bd-why { font: 400 16px/1.45 var(--font); }
+.bd-band .bd-beta { font-size: 11px; }
