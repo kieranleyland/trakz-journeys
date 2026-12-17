@@ -1199,7 +1199,7 @@ function busyOf(l) {
 }
 
 /** Person icons, filled to the level (1 low, 2 medium in orange, 3 high in red), as in travel-planner apps. */
-const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}" title="${OCC[b.level]}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
+const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}${b.usual?.op ? ` (usually, from ${b.usual.op} passenger counts)` : ''}" title="${OCC[b.level]}${b.usual?.op ? ` · usually, from ${b.usual.op} passenger counts` : ''}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
 
 /** Badges for one leg, as in the connections overview: trains by kind, Tube / bus / tram lines in their colours, walks as a figure. */
