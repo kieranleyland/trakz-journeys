@@ -2613,8 +2613,13 @@ const liveDest = (l) => { const sv = route.live[liveKey(l)]?.s; return sv?.d && 
 
 /** Train page header destination: ending short, the timetabled destination struck through (Darwin's own
  *  destination already names where it now ends, so it can't be the one crossed out). */
+/** TRUST cancelled the train from where this leg starts: it gets there and ends there. */
+const legEndsHere = (l) => {
+  const t = route.trust.get(l.dep.key);
+  return !!(t?.x && t.cx && (state.stationByCrs.get(l.from)?.sx || []).includes(t.cx));
+};
 const headDestHtml = (l, lv) => {
-  const term = lv.x ? null : terminates(route.live[liveKey(l)]?.s);
+  const term = legEndsHere(l) ? { here: true } : lv.x ? null : terminates(route.live[liveKey(l)]?.s);
   return term ? destHtml(l.dep.dest, term) : endsHtml(headDest(l));
 };
 
@@ -2648,7 +2653,7 @@ function infoHtml(j, k) {
   // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
   const pat = lv.x ? null : legPattern(l);
   const bands = [
-    lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>Trip is not possible</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
+    lv.x ? `<div class="jd-band bad"><span class="db-ic">${ICON.xcircle}</span><span><b>${legEndsHere(l) ? 'Terminates here' : j.board ? 'Service cancelled' : 'Trip is not possible'}</b>${lv.reason ? `: ${esc(lv.reason)}` : ''}</span></div>`
       : lv.reason ? `<div class="jd-band warn"><span class="db-ic">${ICON.alert}</span><span><b>Delay</b>: ${esc(lv.reason)}</span></div>` : '',
     // Ends short of its destination: where, the stops it no longer goes on to, and Darwin's reason
     termBand(l, lv),

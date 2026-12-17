@@ -480,13 +480,19 @@ function bannersHtml() {
   return `<details class="bd-notes"><summary><span class="bd-notes-ic">${WARN_I}</span><span>${out.length} ${out.length === 1 ? 'notice' : 'notices'} for this station</span><span class="bd-notes-chev" aria-hidden="true"></span></summary>${out.join('')}</details>`;
 }
 
+/** TRUST cancelled the train from this station onwards: it still gets here, and ends here. */
+function endsHere(x) {
+  const t = b.trust[x.key];
+  return !!(t?.x && t.cx && (state.stationByCrs.get(b.crs)?.sx || []).includes(t.cx));
+}
+
 /** What to show under the scheduled time: {text, cls, late, x}. */
 function status(x) {
   const sched = timeOf(x);
   if (x.flags.includes('C')) return { text: 'Cancelled', cls: 'bad', x: true, reason: TT_X };
   const m = rowMode(x);
   const l = m === 'dep' ? b.ldb[x.key] : null;
-  if (l?.x) return { text: 'Cancelled', cls: 'bad', x: true, reason: l.reason };
+  if (l?.x) return { text: 'Cancelled', cls: 'bad', x: true, reason: l.reason, ends: endsHere(x) };
   const t = b.trust[x.key];
   const sx = state.stationByCrs.get(b.crs)?.sx || [];
   for (const s of sx) {
@@ -498,7 +504,8 @@ function status(x) {
     if (l.delayed) return { text: 'Delayed', cls: 'late', reason: l.reason };
     return { text: fmtWall(sched + (l.late || 0) * 60_000), cls: lateCls(l.late || 0), late: l.late || 0, reason: (l.late || 0) >= 5 ? l.reason : null, done: l.done };
   }
-  if (t?.x) return { text: 'Cancelled', cls: 'bad', x: true, reason: trustReason(t.cr) };
+  // Arriving here: a train cancelled from here onwards still arrives
+  if (t?.x && !(m === 'arr' && endsHere(x))) return { text: 'Cancelled', cls: 'bad', x: true, reason: trustReason(t.cr), ends: m === 'dep' && endsHere(x) };
   if (t && Number.isFinite(t.v)) return { text: fmtWall(sched + Math.max(0, t.v) * 60_000), cls: lateCls(t.v), late: t.v };
   return null;
 }
@@ -538,8 +545,9 @@ const occ = (n) => (n ? `<span class="occ l${n}" role="img" aria-label="${OCC_NA
 
 /** Cancelled here while the train still runs elsewhere (Darwin lists other stops it still calls at). */
 const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] && !r[5]);
-/** Whole train cancelled (timetable, or Darwin: every listed stop cancelled): "Trip is not possible"; only this stop: "Stop cancelled". */
-const xWords = (x, s) => (x.flags.includes('C') || (s && !stopOnlyX(s)) ? 'Trip is not possible' : s ? 'Stop cancelled' : 'Cancelled');
+/** Ends here (cancelled from here on, TRUST): "Terminates here"; whole train cancelled (timetable, or Darwin:
+ *  every listed stop cancelled): "Service cancelled"; only this stop: "Stop cancelled". */
+const xWords = (x, s, st) => (st?.ends ? 'Terminates here' : x.flags.includes('C') || (s && !stopOnlyX(s)) ? 'Service cancelled' : s ? 'Stop cancelled' : 'Cancelled');
 
 function rowHtml(x, i) {
   const st = status(x);
@@ -556,11 +564,14 @@ function rowHtml(x, i) {
   const gone = nowMode() && isPast(x);
   const lvl = busyLevel(l?.s, x);
   const termAt = rm === 'dep' && !st?.x ? terminates(l?.s) : null;
+  // Arrivals: a train going on from here that now ends short (Darwin), or ends here (TRUST)
+  const la = rm === 'arr' && has(x.depW) ? b.ldb[x.key] : null;
+  const arrTerm = rm === 'arr' && has(x.depW) ? (endsHere(x) ? { here: true } : la && !la.x ? terminates(la.s) : null) : null;
   const pc = rm === 'dep' && !st?.x ? patternChange(l?.s, b.crs, b.tt.get(x.key)) : null;
   const opName = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : x.flags.includes('B') ? 'Rail replacement bus' : (operatorName(x.atoc) || svcName(x));
   // Bands across the card, as the mockup: red for a cancelled train (with why), grey for what else to know
   const bands = [];
-  if (st?.x) bands.push(`<div class="bd-band bad">${XC_I}<span>${xWords(x, l?.s)}</span>${l?.reason || st.reason ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${l?.reason || st.reason ? `<div class="bd-why bad" hidden>${esc(l?.reason || st.reason)}</div>` : ''}`);
+  if (st?.x) bands.push(`<div class="bd-band bad">${XC_I}<span>${xWords(x, l?.s, st)}</span>${l?.reason || st.reason ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${l?.reason || st.reason ? `<div class="bd-why bad" hidden>${esc(l?.reason || st.reason)}</div>` : ''}`);
   else {
     // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
     const tWhy = termAt ? l?.reason : null;
@@ -568,12 +579,13 @@ function rowHtml(x, i) {
     if (pc) bands.push(`<div class="bd-band ${pc.x ? 'bad2' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
     if (st?.reason && st.reason !== tWhy) bands.push(`<div class="bd-band">${CLOCK_I}<span>Delay: ${esc(st.reason)}</span></div>`);
   }
-  return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
+  return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${st?.ends ? 'ends' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
       <span class="bd-t"><b class="${st?.x ? 'struck' : ''}">${fmtWall(timeOf(x))}</b>${st && !st.x ? `<em class="${st.cls} ${/\d/.test(st.text) ? '' : 'word'}">${esc(st.text)}</em>` : ''}</span>
       <span class="bd-mid">
         <span class="bd-op"><span class="bd-mode cat-${cat}">${svcIcon(x)}</span><span class="bd-opn">${esc(opName)}</span><span class="bd-hc">${esc(x.hc || '')}</span>${passing ? '<span class="bd-tag">Passes</span>' : ''}${gone && !st?.x ? `<span class="bd-tag">${passing ? 'Passed' : rm === 'dep' ? 'Departed' : 'Arrived'}</span>` : ''}</span>
-        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : (termAt ? destHtml(other, termAt) : endsHtml(other, rm !== 'dep'))}</span>
+        <span class="bd-dest">${passing ? `${esc(x.origin)} to ${esc(x.dest)}` : (st?.ends ? destHtml(other, { here: true }) : termAt ? destHtml(other, termAt) : endsHtml(other, rm !== 'dep'))}</span>
+        ${arrTerm ? `<span class="bd-to">to ${destHtml(x.dest, arrTerm)}</span>` : ''}
         ${lvl ? `<span class="bd-occ">${occ(lvl)}<span>${OCC_WORD[lvl]}</span></span>` : ''}
         ${rm === 'arr' && !passing && !has(x.depW) ? '<span class="bd-term">Terminates here</span>' : ''}
       </span>

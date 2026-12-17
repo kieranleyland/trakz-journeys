@@ -2498,3 +2498,13 @@ html[data-design="lists"] .db-legs .jl .db-istop.x .db-stopnote { margin: 8px 0 
 .dest-cut s { color: var(--md-on-surface-variant); text-decoration-thickness: 1.5px; }
 .dest-cut .dest-new { color: var(--late); font-weight: 600; }
 .bd-dest .dest-cut { display: flex; }
+.bd-row.x.ends .bd-dest { text-decoration: none; }
+.bd-to { display: flex; gap: 6px; font: 500 15px/20px var(--font); color: var(--md-on-surface-variant); }
+
+/* Train page: cancelled banners as boxes, the same as a stop's "Stop cancelled" note */
+.jd-band.bad { margin: 12px 16px 0; padding: 10px 14px; border-radius: 8px; gap: 12px; align-items: center; background: var(--md-error-container); color: var(--late); font: 500 16px/22px var(--font); }
+.jd-band.bad b { font-weight: 600; }
+.jd-band.bad .db-ic svg { width: 24px; height: 24px; margin-top: 0; }
+.jd-band.bad .ico-x circle { fill: var(--late); }
+.jd-band.bad .ico-x path { stroke: var(--md-error-container); }
+.jd-band.bad + .db-infotop, .jd-band.bad + .jd-band { margin-top: 12px; }
