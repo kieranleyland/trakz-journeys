@@ -2,7 +2,7 @@
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
-import { stationCalls, service, ttDates, dayAssoc, partKey, partDate, TT_X } from './timetable.js';
+import { stationCalls, service, ttDates, dayAssoc, partKey, partDate } from './timetable.js';
 import { trustReason } from './reasons.js';
 import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
@@ -1052,7 +1052,7 @@ function legLive(l) {
     arr: typeof lv?.arrLate === 'number' ? lv.arrLate : null,
     plat: e?.plat || l.dep.plat || '',
     platChanged: !!(e?.plat && l.dep.plat && e.plat !== l.dep.plat),
-    reason: e?.reason || (planX ? TT_X : trustX ? trustReason(route.trust.get(l.dep.key)?.cr) || '' : ''),
+    reason: e?.reason || (planX ? '' : trustX ? trustReason(route.trust.get(l.dep.key)?.cr) || '' : ''),
     done: !!e?.done,
     notices: trainNotices(lv?.s),
   };

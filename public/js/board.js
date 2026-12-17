@@ -6,7 +6,7 @@ import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOf
 import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
-import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode, TT_X } from './timetable.js';
+import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
 import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, destHtml, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
@@ -515,7 +515,7 @@ async function checkEnds(crs, calls) {
 /** What to show under the scheduled time: {text, cls, late, x}. */
 function status(x) {
   const sched = timeOf(x);
-  if (x.flags.includes('C')) return { text: 'Cancelled', cls: 'bad', x: true, reason: TT_X };
+  if (x.flags.includes('C')) return { text: 'Cancelled', cls: 'bad', x: true };
   const m = rowMode(x);
   const l = m === 'dep' ? b.ldb[x.key] : null;
   if (l?.x) return { text: 'Cancelled', cls: 'bad', x: true, reason: l.reason, ends: endsHere(x) };
@@ -573,6 +573,8 @@ const occ = (n) => (n ? `<span class="occ l${n}" role="img" aria-label="${OCC_NA
 const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] && !r[5]);
 /** Ends here (cancelled from here on, TRUST): "Terminates here"; whole train cancelled (timetable, or Darwin:
  *  every listed stop cancelled): "Service cancelled"; only this stop: "Stop cancelled". */
+/** A delay or cancellation reason as one red line under the destination, with a ! in a circle. */
+const noteLine = (t) => `<div class="bd-note"><span class="bd-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
 const xWords = (x, s, st) => (st?.ends ? 'Terminates here' : x.flags.includes('C') || (s && !stopOnlyX(s)) ? '' : s ? 'Stop cancelled' : '');
 
 function rowHtml(x, i) {
@@ -600,14 +602,14 @@ function rowHtml(x, i) {
   // Cancelled: the time and destination are struck through; one red line says what and why
   if (st?.x) {
     const w = xWords(x, l?.s, st), why = l?.reason || st.reason || '';
-    bands.push(`<div class="bd-xline">${esc([w, why].filter(Boolean).join(' · ') || 'Cancelled')}</div>`);
+    bands.push(noteLine([w, why].filter(Boolean).join(' · ') || 'Cancelled'));
   }
   else {
     // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
     const tWhy = termAt ? l?.reason : null;
     if (termAt) bands.push(`<div class="bd-band">${WARN_I}<span>${termAt.here ? 'Terminates here' : `Terminates at ${esc(termAt.name)}`}</span>${tWhy ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${tWhy ? `<div class="bd-why" hidden>${esc(tWhy)}</div>` : ''}`);
     if (pc) bands.push(`<div class="bd-band ${pc.x ? 'bad2' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
-    if (st?.reason && st.reason !== tWhy) bands.push(`<div class="bd-band">${CLOCK_I}<span>Delay: ${esc(st.reason)}</span></div>`);
+    if (st?.reason && st.reason !== tWhy) bands.push(noteLine(st.reason));
   }
   return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${st?.ends ? 'ends' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
@@ -627,7 +629,6 @@ function rowHtml(x, i) {
 const OCC_WORD = ['', 'Quiet', 'Some seats free', 'Busy', 'Very busy'];
 const XC_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
 const WARN_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
-const CLOCK_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 const INFO_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg>';
 
 const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
