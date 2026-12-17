@@ -50,7 +50,16 @@ const GW10 = { ...GW5, G: GW5.A, H: GW5.B, K: GW5.D, L: GW5.E };
 //   Chiltern Explorer (class 68 + five Mk3 coaches): Chiltern's Explorer seat map (bikes in B; first class,
 //     wheelchair area and accessible toilet in E). Only matched when the allocation says class 68.
 const CH_EXPLORER = { B: ['bike'], E: ['first', 'access', 'atoilet'] };
+//   Grand Central class 180 Adelante: GC's seating plan (5 coaches B-F; 10 coaches add G-K). Buffet C, first class E,
+//     wheelchair spaces E and F, accessible toilet F. "Usually coach B at the south end and F/K at the north end."
+const GC5 = { C: ['buffet'], E: ['first', 'access'], F: ['access', 'atoilet'] };
+const GC10 = { ...GC5, H: GC5.C, J: GC5.E, K: GC5.F };
+//   Grand Central class 221: GC's seating plan (5 coaches A-E). Bikes and a wheelchair space A, accessible toilets
+//     A, B, C and E, buffet D, first class and a wheelchair space E. "Usually Coach E at the South end and A at the North."
+const GC221 = { A: ['access', 'bike', 'atoilet'], B: ['atoilet'], C: ['atoilet'], D: ['buffet'], E: ['first', 'access', 'atoilet'] };
 const LAYOUT = {
+  'GC221': { 5: GC221 },
+  'GC180': { 5: GC5, 10: GC10 },
   'CH68': { 5: CH_EXPLORER },
   'GW800': { 5: GW5, 9: GW9, 10: GW10 },
   'GW802': { 5: GW5, 9: GW9, 10: GW10 },
@@ -117,3 +126,7 @@ export function tfwUnitFacts(fleetId, cars) {
     f.cyc ? ['bike', f.flex ? `Flexible space for ${f.cyc} cycles` : n(f.cyc, 'cycle space', 'cycle spaces')] : null,
   ].filter(Boolean);
 }
+
+/** Grand Central coach letters, south end first (180: coach B usually south; 221: coach E usually south), or []. */
+const GC_SOUTH_FIRST = { '180': { 5: 'BCDEF', 10: 'BCDEFGHIJK' }, '221': { 5: 'EDCBA' } };
+export const gcLetters = (fleetId, coaches) => (GC_SOUTH_FIRST[fleetClass(fleetId)]?.[coaches] || '').split('').filter(Boolean);

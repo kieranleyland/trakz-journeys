@@ -31,3 +31,10 @@ test('Chiltern Explorer plan', () => {
   assert.deepEqual(coachLayout('CH', '68', 5, 'E'), ['first', 'access', 'atoilet']);
   assert.deepEqual(coachLayout('CH', '168', 5, 'E'), []);
 });
+import { gcLetters } from '../public/js/fleet.js';
+test('Grand Central Adelante plan', () => {
+  assert.equal(gcLetters('180', 5).join(''), 'BCDEF');
+  assert.equal(gcLetters('221', 5).join(''), 'EDCBA');
+  assert.deepEqual(gcLetters('158', 2), []);
+  assert.deepEqual(coachLayout('GC', '180', 10, 'K'), ['access', 'atoilet']);
+});

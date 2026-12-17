@@ -13,7 +13,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, tfwUnitFacts } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, layoutPlan, tfwUnitFacts, gcLetters } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
@@ -2560,6 +2560,15 @@ function coachesHtml(l, lv) {
   const vtLetters = vtOrder === null ? null : avantiLetters(fleetId, coaches.length);
   if (vtLetters) {
     const front = vtOrder ? vtLetters : [...vtLetters].reverse();
+    coaches.forEach((x, i) => { x[0] = front[i]; });
+  }
+  // Grand Central 180s usually run coach B at the south end: B first going to London, F (or K) first going north
+  const gcL = !fm.length && l.dep.atoc === 'GC' ? gcLetters(fleetId, coaches.length) : [];
+  if (gcL.length) {
+    const calls = route.svc.get(l.dep.key)?.calls || [];
+    let south = calls.at(-1)?.crs === 'KGX';
+    if (sv?.rf) south = !south;
+    const front = south ? gcL : [...gcL].reverse();
     coaches.forEach((x, i) => { x[0] = front[i]; });
   }
   const featsAt = ([num, , , toilet]) => {
