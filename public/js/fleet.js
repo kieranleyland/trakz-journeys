@@ -205,7 +205,11 @@ const GW_WIFI = { pos: {}, every: [['wifi', 'Free Wi-Fi']] };
 const UNIT_PLAN = {
   SW: {
     '450': { 4: { pos: { 0: ['first'], 3: ['first'] }, cls: { 0: 'M', 1: 'S', 2: 'S', 3: 'M' }, every: SOCKETS } },
-    '458': { 4: { pos: {}, every: SOCKETS } },
+    // SWR Rolling Stock Accessibility Data (open licence): only positions that are the same either way round
+    '458': { 4: { pos: {}, every: SOCKETS }, 5: { pos: { 2: ['access', 'atoilet'] } } },
+    '455': { 4: { pos: { 0: ['access'], 3: ['access'] } } },
+    '484': { 2: { pos: { 0: ['access'], 1: ['access'] } } },
+    '707': { 5: { pos: { 2: ['access'] } } },
     '444': { 5: { pos: {}, cls: { 1: 'S', 2: 'S', 3: 'S' }, every: SOCKETS } },
     '159': { 3: { pos: {}, cls: { 1: 'S' } } },
     '701': {
@@ -213,6 +217,12 @@ const UNIT_PLAN = {
       10: { pos: { 2: ['access', 'atoilet'], 7: ['access', 'atoilet'] }, cls: Object.fromEntries([...Array(10).keys()].map((i) => [i, 'S'])), every: [['power', 'Plug sockets at every seat']] },
     },
   },
+  // GTR Fleet Accessibility (open licence), Thameslink, Southern, Great Northern and Gatwick Express: only positions
+  // that are the same either way round (the 700s' accessible toilet is in one of the two middle coaches, so not shown)
+  ...Object.fromEntries(['TL', 'SN', 'GN', 'GX'].map((op) => [op, {
+    '377': { 3: { pos: { 1: ['access', 'atoilet'] } }, 5: { pos: { 2: ['access', 'atoilet'] } } },
+    '700': { 8: { pos: { 3: ['access'], 4: ['access'] } }, 12: { pos: { 5: ['access'], 6: ['access'] } } },
+  }])),
   XC: {
     '220': { 4: { pos: { ...XC_ENDS, 3: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S' }, every: XC_SOCKETS } },
     '221': { 5: { pos: { ...XC_ENDS, 4: XC_ENDS[0] }, cls: { 1: 'S', 2: 'S', 3: 'S' }, every: XC_SOCKETS } },

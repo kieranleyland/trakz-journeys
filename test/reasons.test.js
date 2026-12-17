@@ -102,3 +102,13 @@ test('GWR accessibility: only end coaches that match both ways', () => {
   assert.deepEqual(unitPlan('GW', '802/0', 5).pos, { 0: ['atoilet'], 4: ['atoilet'] });
   assert.deepEqual(unitPlan('GW', '165/1', 3).pos, {});
 });
+
+test('SWR and GTR accessibility: only positions that match both ways', () => {
+  assert.deepEqual(unitPlan('SW', '458/5', 5).pos, { 2: ['access', 'atoilet'] });
+  assert.deepEqual(unitPlan('SW', '455/8', 4).pos, { 0: ['access'], 3: ['access'] });
+  assert.deepEqual(unitPlan('SW', '450/0', 4).pos, { 0: ['first'], 3: ['first'] });
+  assert.deepEqual(unitPlan('TL', '700/1', 12).pos, { 5: ['access'], 6: ['access'] });
+  assert.deepEqual(unitPlan('SN', '377/1', 3).pos, { 1: ['access', 'atoilet'] });
+  assert.equal(unitPlan('SN', '377/4', 4), null);
+  assert.equal(unitPlan('GN', '717/0', 6), null);
+});
