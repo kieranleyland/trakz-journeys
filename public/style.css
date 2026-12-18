@@ -2721,3 +2721,13 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .sv-route i { font-style: normal; color: var(--md-on-surface-variant); }
 .sv-card .jd-bars { margin-top: 4px; }
 .jp-sw.done .sv-card { opacity: .6; }
+
+/* Saved journeys in progress: the leg you're on */
+.sv-now { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font: 400 13px/1.35 var(--font); color: var(--md-on-surface); text-align: left; }
+.sv-now b { font-weight: 700; color: var(--accent); margin-right: 4px; }
+.sv-bars .jd-bar { position: relative; }
+.sv-bars .jd-bar b { position: relative; font: inherit; }
+.sv-bars .jd-bar.past { opacity: .4; }
+.sv-bars .jd-bar.cur { box-shadow: 0 0 0 2px var(--md-surface, #fff), 0 0 0 4px var(--accent); z-index: 1; }
+.sv-bars .jd-bar .sv-fill { position: absolute; inset: 0 auto 0 0; background: rgba(255, 255, 255, .35); }
+.sv-bars { overflow: visible; padding: 4px; margin: 4px -4px 0; }

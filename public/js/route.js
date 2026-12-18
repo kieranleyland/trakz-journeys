@@ -1725,8 +1725,24 @@ function savedCard(t, i, now) {
   const status = t.arrW <= now ? 'Arrived' : t.depW <= now ? 'Travelling now' : mins <= 120 ? `Leaves in ${mins} min` : '';
   const first = t.legs[0];
   const plat = first.kind !== 'tube' ? first.dep?.plat : '';
+  // While travelling: the leg you're on (or the next one to catch), by the timetable
+  const on = t.depW <= now && t.arrW > now;
+  const legW = (l) => (l.kind === 'tube' ? [l.depW, l.arrW] : [l.dep.depW, l.arr.arrW]);
+  const cur = on ? t.legs.findIndex((l) => now < legW(l)[1]) : -1;
+  const state = (k) => (cur < 0 ? '' : k < cur ? ' past' : k === cur ? ' cur' : '');
+  const fill = (l) => { const [a, b] = legW(l); return Math.max(0, Math.min(100, ((now - a) / Math.max(1, b - a)) * 100)); };
   let bars = '';
-  try { bars = t.legs.map((l) => (l.kind === 'tube' ? `<span class="jd-bar line" style="flex-grow:${Math.max(1, l.arrW - l.depW)}">${l.t?.walk ? 'Walk' : 'Tube'}</span>` : `<span class="jd-bar cat-${trainCat(l.dep)}" style="flex-grow:${Math.max(1, l.arr.arrW - l.dep.depW)}">${esc(svcName(l.dep))}</span>`)).join('<span class="jd-chg" aria-hidden="true"></span>'); } catch { bars = ''; }
+  try { bars = t.legs.map((l, k) => (l.kind === 'tube' ? `<span class="jd-bar line${state(k)}" style="flex-grow:${Math.max(1, l.arrW - l.depW)}">${k === cur ? `<i class="sv-fill" style="width:${fill(l).toFixed(0)}%"></i>` : ''}<b>${l.t?.walk ? 'Walk' : 'Tube'}</b></span>` : `<span class="jd-bar cat-${trainCat(l.dep)}${state(k)}" style="flex-grow:${Math.max(1, l.arr.arrW - l.dep.depW)}">${k === cur ? `<i class="sv-fill" style="width:${fill(l).toFixed(0)}%"></i>` : ''}<b>${esc(svcName(l.dep))}</b></span>`)).join('<span class="jd-chg" aria-hidden="true"></span>'); } catch { bars = ''; }
+  let nowLine = '';
+  if (cur >= 0) {
+    const l = t.legs[cur];
+    const [a, b] = legW(l);
+    const leg = t.legs.length > 1 ? `Leg ${cur + 1} of ${t.legs.length} · ` : '';
+    const what = l.kind === 'tube' ? `${l.t?.walk ? 'Walk' : 'Tube'} to ${esc(name(l.to))}` : `${esc([svcOp(l.dep), l.dep.hc].filter(Boolean).join(" "))} to ${esc(name(l.to))}`;
+    nowLine = now < a
+      ? `<span class="sv-now"><b>${leg}Next</b> ${what} · leaves ${esc(name(l.from))} ${fmtWall(a)}${l.dep?.plat ? ` · Pl. ${esc(l.dep.plat)}` : ''}</span>`
+      : `<span class="sv-now"><b>${leg}Now</b> ${what} · arrives ${fmtWall(b)}${l.arr?.plat ? ` · Pl. ${esc(l.arr.plat)}` : ''}</span>`;
+  }
   return `<li class="jp-sw ${t.arrW <= now ? 'done' : ''}"><div class="jp-sw-acts">
       <button type="button" data-sw-alert="${i}" aria-pressed="${alerts}">${BELL}<span>${alerts ? 'Turn off' : 'Notify me'}</span></button>
       <button type="button" data-sw-unsave="${i}">${BOOKMARK_X}<span>Remove</span></button>
@@ -1734,7 +1750,8 @@ function savedCard(t, i, now) {
       <span class="sv-top">${status ? `<span class="sv-status ${t.depW <= now && t.arrW > now ? 'now' : ''}">${status}</span>` : '<span></span>'}<span class="sv-icons">${alerts ? `<i class="jp-bell" title="Notifications on">${BELL}</i>` : ''}${plat ? `<span class="lx-pl">Pl. ${esc(plat)}</span>` : ''}</span></span>
       <span class="sv-times"><b>${fmtWall(t.depW)} – ${fmtWall(t.arrW)}</b><span>${durMid(t.arrW - t.depW)} · ${changesText(t.legs.length - 1)}</span></span>
       <span class="sv-route">${esc(name(first.from))} <i>→</i> ${esc(name(t.legs.at(-1).to))}</span>
-      ${bars ? `<span class="jd-bars">${bars}</span>` : ''}
+      ${nowLine}
+      ${bars ? `<span class="jd-bars sv-bars">${bars}</span>` : ''}
     </button></li>`;
 }
 function tripsHtml() {
