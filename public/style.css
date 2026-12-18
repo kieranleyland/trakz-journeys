@@ -2772,3 +2772,6 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .jd-band.warn .ico-x circle { fill: currentColor; }
 .jd-band.warn .ico-x path { stroke: var(--band-amber, #FCEFD2); }
 button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn { background: var(--band-amber, #FCEFD2) !important; color: var(--band-amber-ink, #5A3B00) !important; padding-left: 14px; }
+.jd-repay { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: var(--md-on-surface); padding: 10px 16px; height: auto; }
+.jd-repay span:first-child { display: flex; flex-direction: column; text-align: left; }
+.jd-repay small { color: var(--md-on-surface-variant); font-weight: 500; }

@@ -2,7 +2,7 @@
 // you link (functions/api/profile). Each setting carries the time it last changed; the newest copy wins.
 import { storage } from './util.js';
 
-export const KEYS = ['trakz.trips', 'trakz.favRoutes', 'trakz.recentRoutes', 'trakz.tripAlerts', 'trakz.routeOpts', 'trakz.mode', 'trakz.design', 'trakz.exitInfo'];
+export const KEYS = ['trakz.trips', 'trakz.favRoutes', 'trakz.recentRoutes', 'trakz.tripAlerts', 'trakz.routeOpts', 'trakz.mode', 'trakz.design', 'trakz.exitInfo', 'trakz.delayRepay'];
 const TOKEN = 'trakz.profile';
 const STAMPS = 'trakz.profileAt'; // { key: when it last changed here }
 const LAST = 'trakz.profileSynced';

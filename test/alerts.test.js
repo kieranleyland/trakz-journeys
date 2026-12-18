@@ -72,6 +72,6 @@ test('train notices: toilets out of use and operator notices', async () => {
   assert.equal(n[0].text, 'No toilets in use on this train');
   assert.equal(n.at(-1).text, 'Catering is not available on this train');
   const some = trainNotices({ fm: [['A', 'S', null, 'Standard', 'InService'], ['B', 'S', null, 'Accessible', 'NotInService']] });
-  assert.deepEqual(some.map((x) => x.text), ['Reduced toilet facilities: 1 of 2 toilets out of use', 'Accessible toilet out of use']);
+  assert.deepEqual(some.map((x) => x.text), ['Reduced toilet facilities', 'Accessible toilet out of use']);
   assert.deepEqual(trainNotices({ fm: [['A', 'S', null, 'Standard', 'Unknown']] }), []);
 });

@@ -15,7 +15,7 @@ const okToken = (t) => typeof t === 'string' && /^[0-9a-f]{40}$/.test(t);
 const TTL = 180 * 86_400;
 const MAX = 200_000; // bytes
 /** The settings a profile carries, and nothing else. */
-export const KEYS = ['trakz.trips', 'trakz.favRoutes', 'trakz.recentRoutes', 'trakz.tripAlerts', 'trakz.routeOpts', 'trakz.mode', 'trakz.design', 'trakz.exitInfo'];
+export const KEYS = ['trakz.trips', 'trakz.favRoutes', 'trakz.recentRoutes', 'trakz.tripAlerts', 'trakz.routeOpts', 'trakz.mode', 'trakz.design', 'trakz.exitInfo', 'trakz.delayRepay'];
 
 /** Only known keys, each { v, at } with a time. */
 export function clean(data) {

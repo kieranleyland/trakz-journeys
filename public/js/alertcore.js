@@ -56,7 +56,7 @@ export function trainNotices(s) {
   const off = loos.filter((c) => /^notinservice$/i.test(c[4]));
   const acc = loos.filter((c) => /^accessible$/i.test(c[3]));
   if (loos.length && off.length === loos.length) out.push({ id: 'wc', text: 'No toilets in use on this train' });
-  else if (off.length) out.push({ id: 'wc', text: `Reduced toilet facilities: ${off.length} of ${loos.length} toilets out of use` });
+  else if (off.length) out.push({ id: 'wc', text: 'Reduced toilet facilities' });
   if (acc.length && acc.every((c) => /^notinservice$/i.test(c[4])) && off.length < loos.length) out.push({ id: 'wca', text: 'Accessible toilet out of use' });
   for (const t of s.aa || []) {
     let h = 0;

@@ -1868,6 +1868,8 @@ function settingsHtml() {
     ${NATIVE && typeof NATIVE.checkUpdate === 'function' ? '<div class="jp-watch"><b>App updates</b><span>Trakz looks for a new build each time you open it.</span><button type="button" class="bd-btn" data-act="app-update">Check for updates</button></div>' : ''}
     <div class="jp-watch"><b>Experimental: where to get off</b><span>Which side the doors open, and whether the way out is at the front, middle or rear of the train, at the stop you get off. Worked out from OpenStreetMap, so only where stations are mapped well, and it can be wrong: check the signs.</span>
       <div class="st-modes" role="radiogroup" aria-label="Where to get off">${[[false, 'Off'], [true, 'On']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${exitOn() === v}" data-exit-pick="${v}">${label}</button>`).join('')}</div></div>
+    <div class="jp-watch"><b>Experimental: Delay Repay</b><span>On a saved journey arriving late, a button to the train company's Delay Repay page with what it pays for the delay. Check the claim on their site.</span>
+      <div class="st-modes" role="radiogroup" aria-label="Delay Repay">${[[false, 'Off'], [true, 'On']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${repayOn() === v}" data-repay-pick="${v}">${label}</button>`).join('')}</div></div>
     <div class="jp-watch"><b>About</b><span><a href="/privacy.html">Privacy</a> · <a href="/privacy.html#sources">Data sources</a> · <a href="https://github.com/kieranleyland/trakz-journeys" rel="noopener">Open source on GitHub</a></span></div>`;
 }
 /** Profile: your journeys, searches and settings on all your devices. */
@@ -1920,6 +1922,7 @@ function wireSettings(el) {
   wireWatch(el);
   wireProfile(el);
   el.querySelectorAll('[data-mode-pick]').forEach((b) => (b.onclick = () => { setMode(b.dataset.modePick); render(); }));
+  el.querySelectorAll('[data-repay-pick]').forEach((b) => (b.onclick = () => { storage.set('trakz.delayRepay', b.dataset.repayPick === 'true'); render(); }));
   el.querySelectorAll('[data-exit-pick]').forEach((b) => (b.onclick = () => { storage.set('trakz.exitInfo', b.dataset.exitPick === 'true'); render(); syncNative(); syncWatch(); }));
 }
 
@@ -2338,7 +2341,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const n = svc ? stops.length : null;
   const fullX = lv.x && wholeX(l, lv);
   // Cancelled outright: red. Runs, but not where you need it, or late: amber
-  const msg = lv.x ? (fullX ? ['Cancelled', lv.reason].filter(Boolean).join(' · ') : alteration(lv.reason))
+  const msg = lv.x ? (fullX ? lv.reason || 'Cancelled' : alteration(lv.reason))
     : lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
@@ -2865,19 +2868,18 @@ function detailHtml(j) {
 }
 
 /** Delay Repay: how late you get to your destination (live), and what the train company pays for it, from its own terms. */
+const repayOn = () => !!storage.get('trakz.delayRepay', false);
 function repayHtml(j, lives, ts) {
   const last = j.legs.at(-1);
+  if (!repayOn() || !savedTrips().some((t) => t.key === tripKey(j))) return '';
   const mins = lives.at(-1)?.arr;
   if (last.kind === 'tube' || ts.missed.size || lives.some((x) => x.x) || typeof mins !== 'number' || mins < 15) return '';
   const ops = [...new Set(j.legs.filter((l) => l.kind !== 'tube').map((l) => l.dep.atoc))];
-  const head = `${ts.step === 'end' ? 'Arrived' : 'Expected'} ${mins} min late at ${esc(name(last.to))}`;
-  const box = (body) => `<div class="db-repay"><span class="db-ic" aria-hidden="true">£</span><div><p><b>Delay Repay</b> · ${head}</p>${body}</div></div>`;
-  if (ops.length !== 1) return box('<p>You may be able to claim from the train company whose train delayed you.</p>');
-  const op = esc(operatorName(ops[0]) || ops[0]);
+  if (ops.length !== 1) return '';
   const r = delayRepay(ops[0], mins);
-  if (r === null) return '';
-  if (!r) return box(`<p>You may be able to claim from ${op}: check its Delay Repay terms.</p>`);
-  return box(`<p>${r.pays ? `${op} pays <b>${r.pays}</b> ticket for this delay.` : `${op} pays Delay Repay from ${r.from} minutes late.`} It goes by when you actually arrive.</p>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Claim from ${op}</a>` : ''}`);
+  if (!r?.url) return '';
+  const op = esc(operatorName(ops[0]) || ops[0]);
+  return `<div class="lt-altwrap"><a class="db-outline wide jd-repay" href="${esc(r.url)}" target="_blank" rel="noopener"><span><b>Delay Repay from ${op}</b><small>${mins} min late${r.pays ? ` · ${esc(r.pays)}` : ''}</small></span><span aria-hidden="true">›</span></a></div>`;
 }
 
 /** The journey at a glance: each ride as a bar in proportion, the changes between, start time, change stations and end time. */
@@ -3311,14 +3313,14 @@ function infoHtml(j, k) {
   const later = startsLater(l, lv, svc);
   const why = lv.reason || (route.live[liveKey(l)]?.s?.r ? shortReason(route.live[liveKey(l)].s.r) : '');
   const bands = later ? [warnNote(alteration(why), 'jd-note'), 
-    pat ? `<div class="jd-band ${pat.x ? 'warn' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
+    pat && !pat.x ? `<div class="jd-band info"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
     // Ends here: the header already says "Terminates here", so only the reason
     lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
       : lv.x ? xNote(j.board ? 'Cancelled' : 'Trip is not possible', 'jd-note') + (wholeX(l, lv) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '') : warnNote(alteration(lv.reason), 'jd-note'))
       : termBand(l, lv) ? '' : lv.reason ? warnNote(lv.reason, 'jd-note') : '',
     // Ends short of its destination: Darwin's reason, unless it's already shown above
     termBand(l, lv),
-    pat ? `<div class="jd-band ${pat.x ? 'warn' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
+    pat && !pat.x ? `<div class="jd-band info"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');
   const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
