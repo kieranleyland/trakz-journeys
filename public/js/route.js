@@ -1278,13 +1278,12 @@ function wholeX(l, lv) {
   if (lv.whole) return true;
   const sv = route.live[liveKey(l)]?.s;
   if (!sv) return lv.x;
-  if (sv.x) return true;
   const rows = [...(sv.pc || []), ...(sv.cp || [])].filter((r) => r[0]);
   return rows.length > 0 && rows.every((r) => r[5]) && !!lv.depX;
 }
 /** What a part-cancelled train's note says: "Service alteration - Shortage of train crew". */
 const alteration = (reason) => ['Service alteration', causeOnly(reason)].filter(Boolean).join(' - ');
-const xNote = (t, cls = '') => `<div class="x-note ${cls}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
+const xNote = (t, cls = '') => `<div class="x-note ${cls}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(causeOnly(t))}</span></div>`;
 /** "1h 54m", "46m" */
 const durMid = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 
@@ -2341,8 +2340,8 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const n = svc ? stops.length : null;
   const fullX = lv.x && wholeX(l, lv);
   // Cancelled outright: red. Runs, but not where you need it, or late: amber
-  const msg = lv.x ? (fullX ? lv.reason || 'Cancelled' : alteration(lv.reason))
-    : lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : '';
+  const msg = lv.x ? (fullX ? causeOnly(lv.reason) || 'Cancelled' : alteration(lv.reason))
+    : lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2) ? causeOnly(lv.reason) : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
   const door = svc && !lv.arrX && !allX ? arrivalNote(l.to, l.arr.plat, stops.length ? stops[stops.length - 1].crs : l.from) : '';

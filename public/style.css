@@ -2766,7 +2766,7 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .db-coaches i.new { background: none; border: 2px solid var(--accent); color: var(--accent); line-height: 14px; }
 /* Amber: the train runs, but late or altered (red is only for cancellations) */
 .x-note.warn, .x-note.warn.jd-note, .x-note.warn.lx-note { background: var(--band-amber, #FCEFD2) !important; color: var(--band-amber-ink, #5A3B00) !important; }
-.x-note.warn .x-ni { background: currentColor; color: var(--band-amber, #FCEFD2); }
+.x-note.warn .x-ni { background: var(--band-amber-ink, #5A3B00); color: var(--band-amber, #FCEFD2); }
 .x-note.lx-note.warn { padding: 10px 14px; }
 .jd-band.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
 .jd-band.warn .ico-x circle { fill: currentColor; }
@@ -2775,3 +2775,8 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .jd-repay { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: var(--md-on-surface); padding: 10px 16px; height: auto; }
 .jd-repay span:first-child { display: flex; flex-direction: column; text-align: left; }
 .jd-repay small { color: var(--md-on-surface-variant); font-weight: 500; }
+/* Results cards: the same coloured banners as the journey and train pages (red cancelled, amber runs late or altered) */
+.conn.lx .x-note.lx-note { margin: 0 -14px; padding: 12px 14px; align-items: center; background: var(--md-error-container); color: var(--late); }
+.conn.lx .x-note.lx-note + .x-note.lx-note { margin-top: -10px; border-top: 1px solid color-mix(in srgb, var(--late) 25%, transparent); }
+.conn.lx .x-note.lx-note:last-child { margin-bottom: -14px; }
+.conn.lx .x-note.lx-note.warn + .x-note.lx-note, .conn.lx .x-note.lx-note + .x-note.lx-note.warn { border-top: 0; }
