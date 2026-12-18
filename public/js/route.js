@@ -2815,7 +2815,7 @@ function repayHtml(j, lives, ts) {
   const r = delayRepay(ops[0], mins);
   if (r === null) return '';
   if (!r) return box(`<p>You may be able to claim from ${op}: check its Delay Repay terms.</p>`);
-  return box(`<p>${r.pays ? `${op} pays <b>${r.pays}</b> ticket for this delay.` : `${op} pays Delay Repay from ${r.from} minutes late.`} It goes by when you actually arrive.</p><a href="${esc(r.url)}" target="_blank" rel="noopener">Claim from ${op}</a>`);
+  return box(`<p>${r.pays ? `${op} pays <b>${r.pays}</b> ticket for this delay.` : `${op} pays Delay Repay from ${r.from} minutes late.`} It goes by when you actually arrive.</p>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Claim from ${op}</a>` : ''}`);
 }
 
 /** The journey at a glance: each ride as a bar in proportion, the changes between, start time, change stations and end time. */

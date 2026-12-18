@@ -2,6 +2,7 @@
 // bands: [minutes late from, % of a single ticket, % of a return ticket (the whole return)].
 // Operators whose page states the threshold but no table have no bands; ones we could not read are left out: nothing is assumed.
 const DR15 = [[15, 25, 12.5], [30, 50, 25], [60, 100, 50], [120, 100, 100]];
+const DR30 = [[30, 50, 25], [60, 100, 50], [120, 100, 100]];
 export const SCHEMES = {
   GW: { bands: DR15, url: 'https://www.gwr.com/help-and-support/refunds-and-compensation/delay-repay' },
   VT: { bands: DR15, url: 'https://www.avantiwestcoast.co.uk/help-and-support/delay-repay' },
@@ -15,8 +16,13 @@ export const SCHEMES = {
   LD: { bands: [[30, 50, 25], [60, 100, 50]], url: 'https://www.lumo.co.uk/help/delay-repay' },
   // Grand Central's own charter: a share of a single, or of the delayed half of a return
   GC: { bands: [[60, 50, 25], [120, 75, 37.5], [180, 100, 50]], url: 'https://www.grandcentralrail.com/help/refunds-and-compensation' },
-  SE: { from: 15, url: 'https://www.southeasternrailway.co.uk/help/refunds-and-compensation/delay-repay-compensation' },
-  CC: { from: 15, url: 'https://www.c2c-online.co.uk/help-feedback/delay-repay/' },
+  SE: { bands: DR15, url: 'https://www.southeasternrailway.co.uk/help/refunds-and-compensation/delay-repay-compensation' },
+  CC: { bands: DR15, url: 'https://www.c2c-online.co.uk/help-feedback/delay-repay/' },
+  // Supplied by the user (which scheme each operator is on, with the standard bands): their pages block automated reads
+  EM: { bands: DR15 }, LE: { bands: DR15 }, LM: { bands: DR15 }, NT: { bands: DR15 }, SN: { bands: DR15 }, GX: { bands: DR15 },
+  GR: { bands: DR30 }, XC: { bands: DR30 }, SR: { bands: DR30 }, CS: { bands: DR30 }, HX: { bands: DR30 },
+  // From 30 minutes on their own schemes, with no rates given
+  ME: { from: 30 }, XR: { from: 30 }, LO: { from: 30 },
 };
 
 const pct = (n) => `${n}%`;
