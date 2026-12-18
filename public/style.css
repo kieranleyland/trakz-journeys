@@ -2612,3 +2612,15 @@ html[data-theme="dark"] button.db-msg.x-note, html[data-theme="dark"] .x-note.jd
 .pg-home { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--md-on-surface); }
 .pg-home svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
 .bd-titlebar > .pg-home { margin-right: 4px; }
+/* Planner: To and stopover rows start where From does, right of the back arrow */
+.pg-home-sp { flex: none; width: 44px; margin-right: 4px; }
+.jp-viabar .cxc-via { width: auto; flex: 1; }
+/* Stopover row: icon and text on the same lines as From and To (icon centre 17px in, text 34px in) */
+.jp-top .jp-viabar .cxc-via { padding: 0 8px 0 7px; gap: 7px; }
+.jp-top .jp-viabar .cxc-viaic { display: grid; place-items: center; width: 20px; }
+/* Home on phones: no bottom bar (the shortcuts on the page do its job) */
+@media (max-width: 999px) {
+  body:has(.hm) .db-tabbar { display: none; }
+  body:has(.hm) { --tabbar-h: 0px; }
+  html[data-design="lists"] body:has(.hm) .jp-fab { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
