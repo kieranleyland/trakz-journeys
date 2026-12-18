@@ -3308,10 +3308,24 @@ function render() {
   renderSearch(el);
 }
 
+/** The train's full calling pattern (its stops and the line it runs along), fetched once whichever way its page
+ *  was opened (a tap, a reload, a notification); the page and its map are drawn again when it arrives. */
+const svcLoading = new Set();
+function ensureSvc(l) {
+  const key = l.dep?.key;
+  if (!key || route.svc.has(key) || svcLoading.has(key) || !l.dep.uid) return;
+  svcLoading.add(key);
+  service(l.dep.uid, l.dep.date)
+    .then((svc) => { if (svc) { route.svc.set(key, svc); return loadParts(svc, l.dep.date); } return null; })
+    .catch(() => {})
+    .finally(() => { svcLoading.delete(key); if (route.svc.has(key) && route.info !== null) render(); });
+}
+
 /** A journey (or one of its trains, or its map) in `el`. */
 function renderJourney(el, j) {
     const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
     if (route.info !== null && jj.legs[route.info]?.dep) {
+      ensureSvc(jj.legs[route.info]);
       el.innerHTML = infoHtml(jj, route.info);
       el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; if (route.infoTab === 'live') route.infoTab = 'journey'; render(); window.scrollTo(0, 0); };
       el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { route.infoTab = b.dataset.tab; render(); window.scrollTo(0, 0); }));

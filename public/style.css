@@ -2639,3 +2639,15 @@ html[data-theme="dark"] button.db-msg.x-note, html[data-theme="dark"] .x-note.jd
 .jd-stick { position: sticky; top: 0; z-index: 6; background: var(--band); }
 .jd-stick > .db-head { position: static; }
 .jd-stick > .jd-over, .jd-stick > .lt-bar { background: var(--band); }
+/* Bottom bar (phones): no tap flash and no box behind the icon; the chosen tab has a line above it, in the
+   app's accent, and its icon and label take that colour. Labels stay on one line. */
+html, a, button { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 999px) {
+  .db-tabbar { padding-top: 0; }
+  .db-tabbar a { position: relative; padding-top: 10px; gap: 4px; color: var(--md-on-surface-variant); font: 600 12px/16px var(--font); white-space: nowrap; }
+  .db-tabbar a span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .db-tabbar svg, html[data-design="lists"] .db-tabbar a.on svg, .db-tabbar a.on svg { width: 24px; height: 24px; padding: 0; background: none; }
+  .db-tabbar a.on, html[data-design="lists"] .db-tabbar a.on { color: var(--accent); background: none; font-weight: 800; }
+  .db-tabbar a.on::before { content: ''; position: absolute; top: 0; left: 20%; right: 20%; height: 3px; background: var(--accent); }
+  .db-tabbar a:active { opacity: .7; }
+}
