@@ -2601,6 +2601,8 @@ function partLinks(svc, crs, l, partsOnly = false) {
     const mode = k === 'J' ? 'arr' : 'dep';
     if (k === 'D') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Part of the train divides here and goes on as')}</div>`;
     if (k === 'J') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Joined here by', true)}</div>`;
+    if (k === 'd') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Until here part of the train', true)}</div>`;
+    if (k === 'j') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Joins here and continues as')}</div>`;
     return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(key)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
   }).join('');
 }
