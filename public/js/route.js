@@ -2,6 +2,7 @@
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
 import { setMode, currentMode, MODES as LOOKS } from './designs.js';
+import { profileOn, lastSynced, onProfileChange, syncNow, createProfile, linkCode, joinProfile, leaveProfile, deleteProfile } from './profile.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates, dayAssoc, partKey, partDate } from './timetable.js';
 import { trustReason } from './reasons.js';
@@ -1798,6 +1799,7 @@ function settingsHtml() {
   const mode = currentMode();
   return `
     <header class="db-head"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div class="db-titles"><h2>Settings</h2><p>Saved on this device</p></div></header>
+    ${profileHtml()}
     <div class="jp-watch"><b>Appearance</b><span>Auto follows your phone's light or dark setting.</span>
       <div class="st-modes" role="radiogroup" aria-label="Appearance">${LOOKS.map(([m, label]) => `<button type="button" role="radio" aria-checked="${mode === m}" data-mode-pick="${m}">${label}</button>`).join('')}</div></div>
     <div class="jp-watch">${storage.get('trakz.watchToken', null)
@@ -1807,8 +1809,55 @@ function settingsHtml() {
     ${NATIVE && typeof NATIVE.checkUpdate === 'function' ? '<div class="jp-watch"><b>App updates</b><span>Trakz looks for a new build each time you open it.</span><button type="button" class="bd-btn" data-act="app-update">Check for updates</button></div>' : ''}
     <div class="jp-watch"><b>About</b><span><a href="/privacy.html">Privacy</a> · <a href="/privacy.html#sources">Data sources</a> · <a href="https://github.com/kieranleyland/trakz-journeys" rel="noopener">Open source on GitHub</a></span></div>`;
 }
+/** Profile: your journeys, searches and settings on all your devices. */
+function profileHtml() {
+  const at = lastSynced();
+  if (!profileOn()) {
+    return `<div class="jp-watch pf"><b>Your profile</b><span>Keep your saved journeys, favourites, recent searches and settings the same on your phone, the app and your computer. No email or password: devices join with a code.</span>
+      <div class="pf-btns"><button type="button" class="bd-btn" data-act="pf-create">Create a profile</button><button type="button" class="bd-btn" data-act="pf-join">I have a code</button></div>
+      <form class="pf-join" hidden><label>Code from your other device<input inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required></label><button type="submit" class="bd-btn">Join</button></form>
+      <p class="pf-note" role="status"></p></div>`;
+  }
+  return `<div class="jp-watch pf"><b>Your profile</b><span>Synced${at ? ` at ${fmtClock(at)}` : ''}. Saved journeys, favourites, recent searches and settings are the same on every device you link.</span>
+    <div class="pf-btns"><button type="button" class="bd-btn" data-act="pf-link">Link another device</button><button type="button" class="bd-btn" data-act="pf-sync">Sync now</button></div>
+    <p class="jp-watch-code" hidden></p>
+    <div class="pf-btns"><button type="button" class="pf-link" data-act="pf-leave">Stop syncing on this device</button><button type="button" class="pf-link bad" data-act="pf-delete">Delete profile</button></div>
+    <p class="pf-note" role="status"></p></div>`;
+}
+const fmtClock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+function wireProfile(el) {
+  const note = (t) => { const p = el.querySelector('.pf-note'); if (p) p.textContent = t; };
+  const act = (name, fn) => el.querySelector(`[data-act="${name}"]`)?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try { await fn(e); } catch (err) { note(navigator.onLine ? err.message || 'Something went wrong. Try again.' : "You're offline. Try again when you're connected."); e.currentTarget.disabled = false; }
+  });
+  act('pf-create', async () => { await createProfile(); render(); });
+  act('pf-join', async (e) => { el.querySelector('.pf-join').hidden = false; el.querySelector('.pf-join input').focus(); e.currentTarget.disabled = false; });
+  el.querySelector('.pf-join')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const b = e.currentTarget.querySelector('button');
+    b.disabled = true;
+    try { await joinProfile(e.currentTarget.querySelector('input').value); emit('toast', 'This device is now on your profile'); render(); syncAll(); } catch (err) { note(err.message || 'Something went wrong. Try again.'); b.disabled = false; }
+  });
+  act('pf-link', async () => {
+    const code = await linkCode();
+    const p = el.querySelector('.jp-watch-code');
+    p.hidden = false;
+    p.innerHTML = `On your other device, open Trakz, go to <b>Settings → Your profile → I have a code</b> and enter<strong>${esc(code.slice(0, 3))} ${esc(code.slice(3))}</strong>The code works once, for 10 minutes.`;
+  });
+  act('pf-sync', async () => { await syncNow(); render(); emit('toast', 'Synced'); });
+  act('pf-leave', async () => { leaveProfile(); render(); });
+  act('pf-delete', async () => {
+    if (!confirm('Delete your profile? Every device keeps what it has now, but they stop syncing.')) { render(); return; }
+    await deleteProfile(); render();
+  });
+}
+/** After another device's changes arrive: show them, and pass them on to notifications and the watch. */
+function syncAll() { render(); syncPush(); syncNative(); syncWatch(); }
+onProfileChange(() => syncAll());
 function wireSettings(el) {
   wireWatch(el);
+  wireProfile(el);
   el.querySelectorAll('[data-mode-pick]').forEach((b) => (b.onclick = () => { setMode(b.dataset.modePick); render(); }));
 }
 

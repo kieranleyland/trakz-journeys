@@ -2691,3 +2691,13 @@ html[data-design="lists"] .db-legs .jl .db-istop .db-tc em { font-size: inherit;
 .jp-undo button { border: 0; background: none; color: var(--accent); font: 700 14px/20px var(--font); cursor: pointer; }
 /* Stops you are not riding through: live times in the same grey as the rest of the row */
 html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md-on-surface-variant); font-weight: 500; }
+/* Settings: profile */
+.pf-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pf-btns .bd-btn { margin-top: 0 !important; }
+.pf-join { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.pf-join label { flex: 1; display: flex; flex-direction: column; gap: 4px; font: 600 13px/18px var(--font); color: var(--md-on-surface-variant); }
+.pf-join input { padding: 10px 12px; border: 1px solid var(--md-outline-variant); background: var(--card); color: var(--md-on-surface); font: 700 20px/24px var(--font); letter-spacing: .1em; }
+.pf-link { border: 0; background: none; padding: 4px 0; color: var(--md-on-surface-variant); font: 600 13px/18px var(--font); text-decoration: underline; cursor: pointer; }
+.pf-link.bad { color: var(--late); margin-left: 12px; }
+.pf-note:empty { display: none; }
+.pf-note { margin: 8px 0 0; font: 500 13px/18px var(--font); color: var(--late); }
