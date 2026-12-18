@@ -266,5 +266,8 @@ export function unitPlan(atoc, fleetId, cars) {
 const ALL_ON = [['ac', 'Air conditioning'], ['wifi', 'Free Wi-Fi'], ['power', 'Plug sockets']];
 const OPERATOR = { LE: { every: ALL_ON } };
 UNIT_PLAN.CC = { '720': { any: { pos: {}, every: ALL_ON } } };
+// West Midlands Trains class 730/2 (London Northwestern): air conditioning, Wi-Fi, plug sockets, bicycle space,
+// toilets and accessible space. Every coach: the first three; the rest are placed by coach where the feed says
+UNIT_PLAN.LM['730/2'][5].every = [...ALL_ON, ...UNIT_PLAN.LM['730/2'][5].every];
 /** Operator-wide features: { every: [[key, words]] } for every coach. */
 export const operatorFeats = (atoc) => OPERATOR[atoc] || { every: [] };
