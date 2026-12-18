@@ -1,6 +1,8 @@
 // Journey alerts, shared by the app (while it's open) and the push server (when it's closed): where a saved
 // journey stands with the live times, and what to tell you about it. No DOM here.
-import { fmtWall } from './util.js';
+import { fmtWall, operatorName } from './util.js';
+/** The train as the notification names it: operator and headcode ("East Midlands Railway 1F35"). */
+const svc = (d) => [operatorName(d.atoc), d.hc].filter(Boolean).join(' ');
 import { shortReason } from './ldb.js';
 
 export const hm = (s) => (/^\d\d:\d\d$/.test(s || '') ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : null);
@@ -127,7 +129,7 @@ export function tripEvents(j, st, now, name) {
   const plat = (k) => st.lives[k].plat;
   const fromP = (p) => (p ? ` from platform ${p}` : '');
   const onP = (p) => (p ? ` on platform ${p}` : '');
-  const T = (l) => `${l.dep.hc} to ${l.dep.dest}`;
+  const T = (l) => `${svc(l.dep)} to ${l.dep.dest}`;
   const why = (lv) => (lv.reason ? ` Reason: ${lv.reason.charAt(0).toLowerCase()}${lv.reason.slice(1)}.` : '');
   const first = j.legs.find((l) => l.kind !== 'tube') || j.legs[0];
   const yours = `For your journey from ${name(j.legs[0].from)} to ${name(j.legs.at(-1).to)} at ${fmtWall(first.dep?.depW ?? j.depW)}`;
@@ -145,12 +147,12 @@ export function tripEvents(j, st, now, name) {
     const lv = st.lives[k];
     if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${yours}, the ${fmtWall(l.dep.depW)} ${T(l)} won't stop at ${name(l.from)} ${when(l.dep.depW) || ''}.${why(lv)}`.replace(' .', '.'));
     if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${yours}, the ${fmtWall(l.dep.depW)} ${T(l)} won't stop at ${name(l.to)} ${when(l.arr.arrW) || ''}.${why(lv)}`.replace(' .', '.'));
-    if (!lv.x && now < st.expArr(k)) for (const n of lv.notices || []) say(`n${k}${n.id}`, n.text, `${l.dep.hc}: ${n.text}`, `${fmtWall(l.dep.depW)} ${T(l)}.`);
+    if (!lv.x && now < st.expArr(k)) for (const n of lv.notices || []) say(`n${k}${n.id}`, n.text, `${svc(l.dep)}: ${n.text}`, `${fmtWall(l.dep.depW)} ${T(l)}.`);
     if (lv.x) return;
     // Arrival delays once the train is on its way (before then the departure delay says it)
-    if (now > st.expDep(k) && now < st.expArr(k) && (lv.arr ?? 0) >= 5) say(`a${k}`, Math.floor(lv.arr / 5), `${l.dep.hc}: arrival is delayed by ${lv.arr} min.`, `Arrival ${at(st.expArr(k))} instead of ${fmtWall(l.arr.arrW)} in ${name(l.to)}.${why(lv)}`);
+    if (now > st.expDep(k) && now < st.expArr(k) && (lv.arr ?? 0) >= 5) say(`a${k}`, Math.floor(lv.arr / 5), `${svc(l.dep)}: arrival is delayed by ${lv.arr} min.`, `Arrival ${at(st.expArr(k))} instead of ${fmtWall(l.arr.arrW)} in ${name(l.to)}.${why(lv)}`);
     if (now > st.expDep(k)) return;
-    if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `${l.dep.hc}: departure is delayed by ${lv.dep} min.`, `Departure ${at(st.expDep(k))} instead of ${fmtWall(l.dep.depW)} from ${name(l.from)}.${why(lv)}`);
+    if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `${svc(l.dep)}: departure is delayed by ${lv.dep} min.`, `Departure ${at(st.expDep(k))} instead of ${fmtWall(l.dep.depW)} from ${name(l.from)}.${why(lv)}`);
     if (lv.platChanged) say(`p${k}`, lv.plat, 'Your platform has changed', `${yours}, the ${T(l)} leaves ${name(l.from)} ${when(st.expDep(k)) || ''} from platform ${lv.plat} (instead of ${l.dep.plat}).`.replace(' from platform', ' from platform').replace('  ', ' '));
     if (st.missed.has(k)) say(`m${k}`, 1, "Your connection can't be made", `${yours}, the ${T(l)} leaves ${name(l.from)} at ${fmtWall(st.expDep(k))}, before you arrive at ${fmtWall(st.expArr(k - 1))}. Look for an alternative.`);
     else if (st.risk.has(k)) say(`r${k}`, 1, 'Your connection is at risk', `Only ${Math.max(0, Math.round((st.expDep(k) - st.expArr(k - 1)) / MIN))} min to change at ${name(l.from)} for the ${fmtWall(st.expDep(k))} ${T(l)}${fromP(plat(k))}.`);
@@ -163,7 +165,7 @@ export function tripEvents(j, st, now, name) {
       const arr = `Arrival at ${fmtWall(st.expArr(k))}${onP(l.arr.plat)}.`;
       const nx = j.legs[k + 1];
       const gap = nx && nx.kind !== 'tube' ? `, ${Math.max(0, Math.round((st.expDep(k + 1) - st.expArr(k)) / MIN))} min to change.` : '';
-      say(`c${k}`, 1, last ? `${l.dep.hc}: arriving at ${name(l.to)}` : `Change at ${name(l.to)}`, last ? arr : `${arr} ${nextText(k + 1)}${gap}`);
+      say(`c${k}`, 1, last ? `${svc(l.dep)}: arriving at ${name(l.to)}` : `Change at ${name(l.to)}`, last ? arr : `${arr} ${nextText(k + 1)}${gap}`);
     }
   });
   // The whole plan, kept on the lock screen from 10 min before the first train to arrival (replaced as times or
@@ -173,7 +175,7 @@ export function tripEvents(j, st, now, name) {
     j.legs.forEach((l, k) => {
       if (l.kind === 'tube') { lines.push(nextText(k).replace(/^Then /, '').replace(/\.$/, '')); return; }
       const at = k === 0 ? name(l.from) : `Change at ${name(l.from)}`;
-      lines.push(`${fmtWall(st.expDep(k))} ${at}${plat(k) ? `, Pl. ${plat(k)}` : ''}: ${l.dep.hc} to ${l.dep.dest}`);
+      lines.push(`${fmtWall(st.expDep(k))} ${at}${plat(k) ? `, Pl. ${plat(k)}` : ''}: ${svc(l.dep)} to ${l.dep.dest}`);
     });
     const last = j.legs.at(-1);
     lines.push(`${fmtWall(st.expArr(j.legs.length - 1))} Arrive ${name(last.to)}`);
