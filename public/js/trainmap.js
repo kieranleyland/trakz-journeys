@@ -251,6 +251,7 @@ async function updateTrain() {
   clearTimeout(trainTimer);
   if (!sp?.train || !wrap?.isConnected) return;
   let t = null;
+  let down = false;
   try {
     const q = new URLSearchParams({ uid: sp.train.uid, date: sp.train.date });
     // Trains the live map hasn't tied to the timetable (often freight): found by headcode near here
@@ -259,6 +260,7 @@ async function updateTrain() {
     const r = await fetch(`/api/train?${q}`);
     const d = await r.json();
     t = d.found ? d.train : null;
+    down = !!d.down;
   } catch { /* keep the last position */ }
   if (spec !== sp) return;
   const note = wrap.querySelector('.tm-note');
@@ -278,7 +280,7 @@ async function updateTrain() {
     note.hidden = false;
   } else {
     trainMarker?.remove();
-    note.textContent = sp.train.note || 'No live position for this train right now. It shows here once it is running.';
+    note.textContent = down ? "Live train positions aren't available right now (Network Rail's movement feed is down). Live times still update." : sp.train.note || 'No live position for this train right now. It shows here once it is running.';
     note.hidden = false;
   }
   trainTimer = setTimeout(updateTrain, 20_000);

@@ -28,5 +28,7 @@ export async function onRequestGet({ request }) {
       && (!a[12] || a[12] === uid) && km(a[2], a[3]) <= 60);
     if (hits.length === 1) return json({ found: true, byHeadcode: true, train: Object.fromEntries(FIELDS.map((k, i) => [k, hits[0][i] ?? null])) });
   }
-  return json({ found: false });
+  // No trains at all and the movement feed in error: positions are down everywhere, not just for this train
+  const down = !(data.trains || []).length && data.status?.feed?.state === 'error';
+  return json({ found: false, down });
 }
