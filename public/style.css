@@ -2720,7 +2720,7 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .sv-route { font: 600 15px/20px var(--font); }
 .sv-route i { font-style: normal; color: var(--md-on-surface-variant); }
 .sv-card .jd-bars { margin-top: 4px; }
-.jp-sw.done .sv-card { opacity: .6; }
+.jp-sw.done .sv-card > * { opacity: .6; } /* fade the content, not the card: the swipe buttons sit behind it */
 
 /* Saved journeys in progress: the leg you're on */
 .sv-now { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); font: 400 13px/1.35 var(--font); color: var(--md-on-surface); text-align: left; }
