@@ -1887,6 +1887,7 @@ function wireSettings(el) {
 async function syncWatch() {
   const token = storage.get('trakz.watchToken', null);
   if (!token) return;
+  await loadSides();
   const trips = slimTrips(savedTrips());
   try { await fetch('/api/watch/trips', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, trips }) }); } catch { /* next time */ }
 }
@@ -1896,13 +1897,14 @@ function slimTrips(list) {
     key: t.key, depW: t.depW, arrW: t.arrW,
     legs: t.legs.map((l) => (l.kind === 'tube'
       ? { kind: 'tube', from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), line: (l.t?.steps || []).filter((y) => y.kind === 'tube').map((y) => y.name).join(', ') || (l.t?.walk ? 'Walk' : ''), depW: l.depW, arrW: l.arrW }
-      : { from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), hc: l.dep.hc || '', dest: l.dep.dest || '', op: operatorName(l.dep.atoc) || '', depW: l.dep.depW, arrW: l.arr.arrW, plat: l.dep.plat || '', arrPlat: l.arr.plat || '', stay: !!l.stay })),
+      : { from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), hc: l.dep.hc || '', dest: l.dep.dest || '', op: operatorName(l.dep.atoc) || '', depW: l.dep.depW, arrW: l.arr.arrW, plat: l.dep.plat || '', arrPlat: l.arr.plat || '', stay: !!l.stay, doors: doorsAt(l) })),
   }));
 }
 /** Inside the Trakz Journeys Android app: the app follows your journeys and sends the notifications itself. */
 const NATIVE = typeof window !== 'undefined' && window.TrakzNative && typeof window.TrakzNative.setTrips === 'function' ? window.TrakzNative : null;
-function syncNative() {
+async function syncNative() {
   if (!NATIVE) return;
+  await loadSides();
   const on = storage.get('trakz.tripAlerts', {});
   try { NATIVE.setTrips(JSON.stringify({ trips: slimTrips(savedTrips().filter((t) => on[t.key])), minChange: route.opts.minChange || 5 })); } catch { /* old app */ }
 }
@@ -2006,7 +2008,7 @@ const altOf = (j) => !!j.alt || !!(route.alt && route.alt.from === route.from &&
 const ALT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" class="bg"/><path d="M6 10h8M11 7l3 3M18 14h-8M13 17l-3-3"/></svg>';
 const plain = (j) => ({
   key: tripKey(j), depW: j.depW, arrW: j.arrW, ...(j.alt ? { alt: true } : {}),
-  legs: j.legs.map((l) => (l.kind === 'tube' ? { ...l } : { from: l.from, to: l.to, dep: { ...l.dep }, arr: { ...l.arr } })),
+  legs: j.legs.map((l) => (l.kind === 'tube' ? { ...l } : { from: l.from, to: l.to, dep: { ...l.dep }, arr: { ...l.arr }, ...(prevCall(l) ? { prev: prevCall(l) } : {}) })),
 });
 
 const cleanStop = (n) => String(n || '').replace(/ (Underground|DLR|Rail|Elizabeth line) Station$/i, '').replace(/ Station$/i, '');
@@ -2638,17 +2640,38 @@ const platNo = (p) => String(p || '').trim().toUpperCase();
 // Which side the doors open, from OpenStreetMap: each platform's track bearing and the side the platform is on
 let sides = null, sidesP = null;
 const loadSides = () => (sidesP ??= fetch('/data/sides.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => { sides = x; }));
-function doorSide(crs, plat, prev) {
+/** 'left', 'right' or 'either' for a train arriving at crs, platform plat, from prev; '' when unclear. */
+function doorWord(crs, plat, prev) {
   const e = sides?.[crs]?.[platNo(plat)];
   const p = state.stationByCrs.get(prev), q = state.stationByCrs.get(crs);
   if (!e || !p?.la || !q?.la) return '';
-  if (e[1] === 'B') return 'Doors may open on either side';
+  if (e[1] === 'B') return 'either';
   const r = Math.PI / 180;
   const tb = Math.atan2((q.lo - p.lo) * Math.cos(((p.la + q.la) / 2) * r), q.la - p.la);
   const c = Math.cos(tb - e[0] * r);
   if (Math.abs(c) < 0.3) return '';
-  const side = (c > 0) === (e[1] === 'L') ? 'left' : 'right';
-  return `Doors open on the ${side}`;
+  return (c > 0) === (e[1] === 'L') ? 'left' : 'right';
+}
+function doorSide(crs, plat, prev) {
+  const w = doorWord(crs, plat, prev);
+  return w === 'either' ? 'Doors may open on either side' : w ? `Doors open on the ${w}` : '';
+}
+/** The station a train calls at just before l.to (from its calling pattern), if we have it. */
+function prevCall(l) {
+  if (l.prev) return l.prev;
+  const svc = l.dep && route.svc.get(l.dep.key);
+  if (!svc) return '';
+  const calls = svc.calls.filter((x) => !x.isPass && x.crs);
+  const i0 = calls.findIndex((x) => x.crs === l.from && x.depW === l.dep.depW);
+  const i1 = calls.findIndex((x, n) => n > i0 && x.crs === l.to);
+  return i0 >= 0 && i1 > i0 ? calls[i1 - 1].crs : '';
+}
+/** Door side for every platform at the stop you get off, so the app can follow a platform change. */
+function doorsAt(l) {
+  const prev = prevCall(l);
+  const out = {};
+  if (prev) for (const p of Object.keys(sides?.[l.to] || {})) { const w = doorWord(l.to, p, prev); if (w) out[p] = w; }
+  return out;
 }
 const samePlat = (l, next, nlv) => {
   const a = platNo(l.arr?.plat);
