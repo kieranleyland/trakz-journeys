@@ -1265,19 +1265,8 @@ function connCard(j, i, now) {
       </div>
       <div class="lx-legs">${j.legs.map(legBadges).join('<span class="lx-gap" aria-hidden="true"></span>')}</div>
       <div class="lx-from"><span>from ${esc(name(first.from))}</span>${l0.plat ? `<span class="lx-pl ${l0.platChanged ? 'changed' : ''}">Pl. ${esc(l0.plat)}</span>` : ''}</div>
-      ${exitLines(j)}
       ${band}
     </li>`;
-}
-/** Experimental: where to get off, on the results card: one line per place you leave a train. */
-function exitLines(j) {
-  if (!exitOn()) return '';
-  if (!sidesP) { loadSides().then(() => render()); return ''; }
-  const rows = j.legs.filter((l) => l.kind !== 'tube' && l.arr?.plat).map((l) => {
-    const t = arrivalNote(l.to, l.arr.plat, prevCall(l));
-    return t ? `<p><b>${esc(name(l.to))}</b> ${esc(t)}</p>` : '';
-  }).filter(Boolean);
-  return rows.length ? `<div class="lx-exit">${rows.join('')}</div>` : '';
 }
 /** A delay or cancellation as one red line with a ! in a circle (as the departures board). */
 /** A reason without where it happened ("Shortage of train crew at Guildford" -> "Shortage of train crew"). */

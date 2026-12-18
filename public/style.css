@@ -2775,6 +2775,3 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .jd-repay { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none; color: var(--md-on-surface); padding: 10px 16px; height: auto; }
 .jd-repay span:first-child { display: flex; flex-direction: column; text-align: left; }
 .jd-repay small { color: var(--md-on-surface-variant); font-weight: 500; }
-.lx-exit { margin-top: 6px; font: 500 12px/17px var(--font); color: var(--md-on-surface-variant); }
-.lx-exit p { margin: 0; }
-.lx-exit b { color: var(--md-on-surface); font-weight: 600; }
