@@ -2675,3 +2675,6 @@ html, a, button { -webkit-tap-highlight-color: transparent; }
 .tm-stop.open span em.full { display: block; }
 .tm-stop.open span em.key { display: none; }
 .tm-stop span.hid { display: none; }
+/* Live lists: the live time beside the timetable, in the same columns as the stops you get on and off at */
+html[data-design="lists"] .db-legs .jl .db-istop .db-tc span { display: grid; grid-template-columns: 46px 46px; gap: 6px; align-items: baseline; }
+html[data-design="lists"] .db-legs .jl .db-istop .db-tc em { font-size: inherit; }
