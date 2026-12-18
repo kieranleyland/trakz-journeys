@@ -2658,3 +2658,15 @@ html, a, button { -webkit-tap-highlight-color: transparent; }
 /* Bottom bar: three tabs of equal width */
 .db-tabbar a:not(.db-brand) { flex: 1 1 0; min-width: 0; }
 @media (min-width: 1000px) { .db-tabbar a:not(.db-brand) { flex: none; } }
+/* Home: settings button beside the greeting */
+.hm-top { display: flex; align-items: center; gap: 8px; }
+.hm-top .jp-hello { flex: 1; min-width: 0; }
+.hm-gear { flex: none; }
+.jp-fab { display: none !important; }
+/* Settings */
+.st-modes { display: flex; gap: 0; margin-top: 10px; border: 1px solid var(--md-outline-variant); align-self: stretch; }
+.st-modes button { flex: 1 1 0; padding: 10px 8px; border: 0; border-left: 1px solid var(--md-outline-variant); background: none; color: var(--md-on-surface); font: 600 14px/20px var(--font); cursor: pointer; }
+.st-modes button:first-child { border-left: 0; }
+.st-modes button[aria-checked="true"] { background: var(--md-on-surface); color: var(--card); }
+.jp-watch span a { color: var(--accent); }
+.hm-top + .hm-grid { margin-bottom: 24px; }

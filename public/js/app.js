@@ -78,7 +78,7 @@ function show() {
     if (isStop(code)) return ensurePlace(code) ? code : undefined;
     return state.stationByCrs.has(code.toUpperCase()) ? code.toUpperCase() : undefined;
   };
-  const page = kind === 'trips' ? 'trips' : kind === 'board' ? 'board' : !kind || kind === 'home' ? 'home' : 'search';
+  const page = kind === 'settings' ? 'settings' : kind === 'trips' ? 'trips' : kind === 'board' ? 'board' : !kind || kind === 'home' ? 'home' : 'search';
   const tab = page;
   document.querySelectorAll('.db-tabbar [data-page]').forEach((x) => x.classList.toggle('on', x.dataset.page.split(' ').includes(tab)));
   if (page === 'board') {

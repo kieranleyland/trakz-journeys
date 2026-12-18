@@ -1,6 +1,7 @@
 // Journey planner (laid out like a travel-planner app): search with via / arrive-by / options, connection
 // overview with live times, and a connection detail timeline. Direct trains and journeys with one change.
 import { state, emit } from './state.js';
+import { setMode, currentMode, MODES as LOOKS } from './designs.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates, dayAssoc, partKey, partDate } from './timetable.js';
 import { trustReason } from './reasons.js';
@@ -1577,7 +1578,13 @@ function homeHtml() {
   const here = lead?.from || favs[0]?.from || recent[0]?.from || null;
   const tile = (href, t, sub) => `<a class="hm-tile" href="${href}"><b>${t}</b><small>${sub}</small></a>`;
   return `<div class="hm hm-b">
-    <h1 class="jp-hello">${greeting()}</h1>
+    <div class="hm-top"><h1 class="jp-hello">${greeting()}</h1><a class="db-iconbtn hm-gear" href="#settings" aria-label="Settings" title="Settings">${GEAR_I}</a></div>
+    <nav class="hm-grid" aria-label="Shortcuts">
+      ${tile('#route', 'Plan a journey', here ? `From ${esc(name(here))}` : 'Anywhere to anywhere')}
+      ${tile(here ? `#board/${esc(here)}/dep` : '#board', 'Departures', here ? esc(name(here)) : 'Any station')}
+      ${tile('#trips', 'Saved journeys', savedN ? `${savedN} saved` : 'None saved')}
+      ${tile('https://trakz.pages.dev/#map', 'Live map', 'Trains running now')}
+    </nav>
     ${tripCard ? `<h3 class="hm-h">Your next saved journey</h3>${tripCard}` : ''}
     ${lead ? `<section class="hm-board" data-homeboard="${esc(`${lead.from}|${lead.to}`)}" aria-label="Next trains">
       <div class="hm-board-h"><b>${esc(name(lead.from))} <i>→</i> ${esc(name(lead.to))}</b><a href="#board/${esc(lead.from)}/dep">Next trains</a></div>
@@ -1585,15 +1592,8 @@ function homeHtml() {
       <p class="hm-alert" hidden></p>
     </section>` : ''}
     ${tripCard || lead ? '' : `<div class="jp-nosaved"><span class="hm-bigic">${ICON.info}</span><b>You have no saved journeys</b><span>Save a journey from its details page to follow it live here.</span></div>`}
-    <nav class="hm-grid" aria-label="Shortcuts">
-      ${tile('#route', 'Plan a journey', here ? `From ${esc(name(here))}` : 'Anywhere to anywhere')}
-      ${tile(here ? `#board/${esc(here)}/dep` : '#board', 'Departures', here ? esc(name(here)) : 'Any station')}
-      ${tile('#trips', 'My journeys', savedN ? `${savedN} saved` : 'None saved')}
-      ${tile('https://trakz.pages.dev/#map', 'Live map', 'Trains running now')}
-    </nav>
     ${favs.length ? `<h3 class="hm-h">Favourite journeys</h3><ul class="hm-list">${favs.map((r, i) => routeRow(r, 'fav', i, 'Next trains…')).join('')}</ul>` : ''}
     ${recent.length ? `<h3 class="hm-h">Recent searches</h3><ul class="hm-list">${recent.map((r, i) => routeRow(r, 'rec', i, r.via ? `via ${esc(name(r.via))}` : 'Search again')).join('')}</ul>` : ''}
-    <button type="button" class="jp-fab" data-act="mode" data-to="${document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'}" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'}">${document.documentElement.dataset.theme === 'dark' ? SUN : MOON}</button>
   </div>`;
 }
 
@@ -1716,12 +1716,27 @@ function tripsHtml() {
       <li><button class="jp-trip" data-trip="${i}">
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
         <small>${dayLabel(wallDate(t.depW))} · ${changesText(t.legs.length - 1)}${t.depW < now && t.arrW > now ? ' · <b class="ok">travelling now</b>' : ''}</small>
-      </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
+      </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}`;
+}
+
+const GEAR_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+/** Settings: light or dark, the watch link and app updates. */
+function settingsHtml() {
+  const mode = currentMode();
+  return `
+    <header class="db-head"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div class="db-titles"><h2>Settings</h2><p>Saved on this device</p></div></header>
+    <div class="jp-watch"><b>Appearance</b><span>Auto follows your phone's light or dark setting.</span>
+      <div class="st-modes" role="radiogroup" aria-label="Appearance">${LOOKS.map(([m, label]) => `<button type="button" role="radio" aria-checked="${mode === m}" data-mode-pick="${m}">${label}</button>`).join('')}</div></div>
     <div class="jp-watch">${storage.get('trakz.watchToken', null)
     ? '<b>Shown on your watch</b><span>Your saved journeys are sent to the Trakz watch app.</span><button type="button" class="bd-btn" data-act="watch-off">Unlink watch</button>'
     : '<b>On your watch</b><span>See these journeys in the Trakz app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button><a class="jp-watch-get" href="https://trakz-app.pages.dev/#watch">Get the watch app</a>'}
     <p class="jp-watch-code" hidden></p></div>
-    ${NATIVE && typeof NATIVE.checkUpdate === 'function' ? '<div class="jp-watch"><b>App updates</b><span>Trakz looks for a new build each time you open it.</span><button type="button" class="bd-btn" data-act="app-update">Check for updates</button></div>' : ''}`;
+    ${NATIVE && typeof NATIVE.checkUpdate === 'function' ? '<div class="jp-watch"><b>App updates</b><span>Trakz looks for a new build each time you open it.</span><button type="button" class="bd-btn" data-act="app-update">Check for updates</button></div>' : ''}
+    <div class="jp-watch"><b>About</b><span><a href="/privacy.html">Privacy</a> · <a href="/privacy.html#sources">Data sources</a> · <a href="https://github.com/kieranleyland/trakz-journeys" rel="noopener">Open source on GitHub</a></span></div>`;
+}
+function wireSettings(el) {
+  wireWatch(el);
+  el.querySelectorAll('[data-mode-pick]').forEach((b) => (b.onclick = () => { setMode(b.dataset.modePick); render(); }));
 }
 
 /** Your saved journeys, as the watch app shows them (sent when the list changes, and when the app opens). */
@@ -3295,9 +3310,13 @@ function render() {
     wireHome(el);
     return;
   }
+  if (route.page === 'settings') {
+    el.innerHTML = settingsHtml();
+    wireSettings(el);
+    return;
+  }
   if (route.page === 'trips') {
     el.innerHTML = tripsHtml();
-    wireWatch(el);
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
     const r = favRoutes()[Number(b.dataset.fav)];
     if (!r) return;
@@ -3384,7 +3403,7 @@ function renderSearch(el) {
     ${planTop(ready ? `<button class="db-iconbtn ${fav ? 'on' : ''}" data-act="fav" aria-pressed="${fav}" aria-label="${fav ? 'Remove from favourites' : 'Add to favourites'}">${STAR}</button>` : '')}
     <div class="db-search ${ready ? 'cx-results' : ''}"><div class="db-search-form">${formHtml()}</div>
     <div class="db-search-results">${ready && route.alt && route.alt.from === route.from && route.alt.to === route.to ? `<div class="lt-orig"><div><b>Alternative connections</b><span>From ${esc(name(route.from))}</span><small>Original connection: ${esc(route.alt.orig)}</small></div><button type="button" class="db-iconbtn" data-act="alt-x" aria-label="Close alternatives"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}${ready ? `<p class="cx-updated">${route.loading || route.finding ? 'Searching…' : mins === null ? 'Timetable' : mins < 1 ? 'Updated now' : `Updated ${mins} min${mins === 1 ? '' : 's'} ago`}</p><div class="jp-results">${listHtml()}</div>` : `<div class="jp-results">${startHtml()}</div>
-    <p class="fineprint">Any rail station, or any metro, tram or bus stop in the UK. Between stations: trains with live times, up to two changes, Tube across London and buses or trams across other cities. To or from a stop: journeys from Transitous. Times are UK time.</p>`}</div></div>`;
+    `}</div></div>`;
   wire(el);
   el.querySelector('[data-act="plan"]')?.addEventListener('click', () => el.querySelector('input')?.focus());
   el.querySelector('[data-act="alt-x"]')?.addEventListener('click', () => { route.alt = null; render(); });
