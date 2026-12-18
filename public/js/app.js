@@ -18,6 +18,23 @@ import { applyDesign, currentDesign, openDesigns, setMode, currentMode } from '.
   }
 }
 applyDesign(currentDesign().id);
+
+// Back in the Android app: close the page on top, then go to Home, and only then leave the app.
+// Every page opened on top of another is a pushed history entry; each one carries its depth.
+{
+  const depth = () => history.state?.trakzDepth || 0;
+  const push = history.pushState.bind(history);
+  const replace = history.replaceState.bind(history);
+  const tag = (st, d) => (st && typeof st === 'object' ? { ...st, trakzDepth: d } : d ? { value: st, trakzDepth: d } : st);
+  history.pushState = (st, t, u) => push(tag(st, depth() + 1), t, u);
+  history.replaceState = (st, t, u) => replace(tag(st, depth()), t, u);
+  window.trakzBack = () => {
+    if (depth() > 0) { history.back(); return true; }
+    const kind = location.hash.slice(1).split('?')[0].split('/')[0];
+    if (kind && kind !== 'home') { location.replace('#home'); return true; }
+    return false;
+  };
+}
 // ...and goes back with links to Trakz
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="https://trakz.pages.dev"]');
