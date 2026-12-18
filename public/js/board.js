@@ -599,7 +599,7 @@ function rowHtml(x, i) {
     // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
     const tWhy = termAt ? l?.reason : null;
     if (termAt) bands.push(`<div class="bd-band">${WARN_I}<span>${termAt.here ? 'Terminates here' : `Terminates at ${esc(termAt.name)}`}</span>${tWhy ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${tWhy ? `<div class="bd-why" hidden>${esc(tWhy)}</div>` : ''}`);
-    if (pc) bands.push(`<div class="bd-band ${pc.x ? 'bad2' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
+    if (pc) bands.push(`<div class="bd-band ${pc.x ? 'warn' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
     if (st?.reason && st.reason !== tWhy) bands.push(noteLine(st.reason));
   }
   return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${st?.ends ? 'ends' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">

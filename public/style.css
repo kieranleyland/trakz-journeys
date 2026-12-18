@@ -2780,3 +2780,4 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .conn.lx .x-note.lx-note + .x-note.lx-note { margin-top: -10px; border-top: 1px solid color-mix(in srgb, var(--late) 25%, transparent); }
 .conn.lx .x-note.lx-note:last-child { margin-bottom: -14px; }
 .conn.lx .x-note.lx-note.warn + .x-note.lx-note, .conn.lx .x-note.lx-note + .x-note.lx-note.warn { border-top: 0; }
+.bd-band.warn, html[data-theme="dark"] .bd-band.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
