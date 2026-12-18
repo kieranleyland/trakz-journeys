@@ -1712,8 +1712,9 @@ function tripsHtml() {
       </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
     <div class="jp-watch">${storage.get('trakz.watchToken', null)
     ? '<b>Shown on your watch</b><span>Your saved journeys are sent to the Trakz watch app.</span><button type="button" class="bd-btn" data-act="watch-off">Unlink watch</button>'
-    : '<b>On your watch</b><span>See these journeys in the Trakz app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button>'}
-    <p class="jp-watch-code" hidden></p></div>`;
+    : '<b>On your watch</b><span>See these journeys in the Trakz app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button><a class="jp-watch-get" href="https://trakz-app.pages.dev/#watch">Get the watch app</a>'}
+    <p class="jp-watch-code" hidden></p></div>
+    ${NATIVE && typeof NATIVE.checkUpdate === 'function' ? '<div class="jp-watch"><b>App updates</b><span>Trakz looks for a new build each time you open it.</span><button type="button" class="bd-btn" data-act="app-update">Check for updates</button></div>' : ''}`;
 }
 
 /** Your saved journeys, as the watch app shows them (sent when the list changes, and when the app opens). */
@@ -1743,6 +1744,7 @@ setTimeout(() => syncNative(), 2_000);
 setTimeout(() => syncWatch(), 4_000);
 
 function wireWatch(el) {
+  el.querySelector('[data-act="app-update"]')?.addEventListener('click', () => { try { NATIVE.checkUpdate(); } catch { /* old app */ } });
   el.querySelector('[data-act="watch-off"]')?.addEventListener('click', () => { storage.set('trakz.watchToken', null); render(); });
   el.querySelector('[data-act="watch-link"]')?.addEventListener('click', async (e) => {
     const p = el.querySelector('.jp-watch-code');

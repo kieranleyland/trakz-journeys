@@ -2629,6 +2629,7 @@ html[data-theme="dark"] button.db-msg.x-note, html[data-theme="dark"] .x-note.jd
 .jp-watch b { font: 700 15px/20px var(--font); }
 .jp-watch span { font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
 .jp-watch .bd-btn { align-self: flex-start; margin-top: 8px; }
+.jp-watch-get { margin-top: 10px; font: 500 14px/20px var(--font); color: var(--accent); }
 .jp-watch-code { margin: 10px 0 0; font: 500 14px/20px var(--font); }
 .jp-watch-code strong { display: block; margin: 8px 0; font: 700 34px/40px var(--font-head); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
 /* Journey information and Live map side by side */
