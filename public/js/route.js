@@ -2613,6 +2613,21 @@ function coachesHtml(l, lv) {
     const m = ga755(g.fleet, g.to - g.from)?.middle;
     if (m && g.to - g.from === 3) unitExtra.set(coaches[g.from + 1][0], m);
   }
+  // Greater Anglia 720/5s between London Liverpool Street and Cambridge (North) run with coach 1 (wheelchair area and
+  // accessible toilet) at the London end and coach 4 (bikes and a toilet) next but one from the Cambridge end
+  const gaCalls = (route.svc.get(l.dep.key)?.calls || []).filter((c) => !c.isPass).map((c) => c.crs);
+  if (l.dep.atoc === 'LE' && gaCalls.includes('LST') && gaCalls.some((c) => c === 'CBG' || c === 'CMB')) {
+    const toLondon = gaCalls.at(-1) === 'LST';
+    for (const g of groups) {
+      if (fleetClass(g.fleet) !== '720' || g.to - g.from !== 5) continue;
+      const at = (i) => coaches[g.from + (toLondon ? i : 4 - i)];
+      const c1 = at(0), c4 = at(3);
+      unitExtra.set(c1[0], [...(unitExtra.get(c1[0]) || []), 'access', 'atoilet']);
+      unitExtra.set(c4[0], [...(unitExtra.get(c4[0]) || []), 'bike']);
+      if (!c1[3] || /^(None|Unknown)$/i.test(c1[3])) c1[3] = 'Accessible';
+      if (!c4[3] || /^(None|Unknown)$/i.test(c4[3])) c4[3] = 'Standard';
+    }
+  }
   // Per coach: its unit and class, and what every coach of that unit has
   const coachUnit = new Map();
   const coachEvery = new Map();
