@@ -1582,7 +1582,7 @@ function homeHtml() {
     <div class="hm-top"><h1 class="jp-hello">${greeting()}</h1><a class="db-iconbtn hm-gear" href="#settings" aria-label="Settings" title="Settings">${GEAR_I}</a></div>
     <nav class="hm-grid" aria-label="Shortcuts">
       ${tile('#route', 'Plan a journey', here ? `From ${esc(name(here))}` : 'Anywhere to anywhere')}
-      ${tile(here ? `#board/${esc(here)}/dep` : '#board', 'Departures', here ? esc(name(here)) : 'Any station')}
+      ${(() => { const last = storage.get('trakz.boardCrs', null); const at = last && knownEnd(last) ? last : here; return tile(at ? `#board/${esc(at)}/dep` : '#board', 'Departures', at ? esc(name(at)) : 'Any station'); })()}
       ${tile('#trips', 'Saved journeys', savedN ? `${savedN} saved` : 'None saved')}
       ${tile('https://trakz.pages.dev/#map', 'Live map', 'Trains running now')}
     </nav>

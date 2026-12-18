@@ -35,7 +35,10 @@ if (window.TrakzNative?.holdRefresh) {
   history.replaceState = (st, t, u) => replace(tag(st, depth()), t, u);
   window.trakzBack = () => {
     if (depth() > 0) { history.back(); return true; }
-    const kind = location.hash.slice(1).split('?')[0].split('/')[0];
+    const parts = location.hash.slice(1).split('?')[0].split('/');
+    const kind = parts[0];
+    // A train opened from a station's departures: back to that station's board, not Home
+    if (kind === 'board' && parts.length > 3 && parts[3]) { location.replace(`#${parts.slice(0, 3).join('/')}`); return true; }
     if (kind && kind !== 'home') { location.replace('#home'); return true; }
     return false;
   };
