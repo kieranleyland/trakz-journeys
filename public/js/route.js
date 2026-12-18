@@ -2613,10 +2613,10 @@ function coachesHtml(l, lv) {
     const m = ga755(g.fleet, g.to - g.from)?.middle;
     if (m && g.to - g.from === 3) unitExtra.set(coaches[g.from + 1][0], m);
   }
-  // Greater Anglia 720/5s between London Liverpool Street and Cambridge (North) run with coach 1 (wheelchair area and
-  // accessible toilet) at the London end and coach 4 (bikes and a toilet) next but one from the Cambridge end
+  // Greater Anglia 720/5s run with coach 1 (wheelchair area and accessible toilet) at the London end and coach 4 (bikes
+  // and a toilet) next but one from the country end; only for trains to or from London Liverpool Street
   const gaCalls = (route.svc.get(l.dep.key)?.calls || []).filter((c) => !c.isPass).map((c) => c.crs);
-  if (l.dep.atoc === 'LE' && gaCalls.includes('LST') && gaCalls.some((c) => c === 'CBG' || c === 'CMB')) {
+  if (l.dep.atoc === 'LE' && (gaCalls.at(-1) === 'LST' || gaCalls[0] === 'LST')) {
     const toLondon = gaCalls.at(-1) === 'LST';
     for (const g of groups) {
       if (fleetClass(g.fleet) !== '720' || g.to - g.from !== 5) continue;
