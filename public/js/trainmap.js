@@ -156,8 +156,15 @@ function addLayers() {
 function stopEl(s) {
   const el = document.createElement('div');
   el.className = `tm-stop ${s.role}`;
-  el.innerHTML = `<i></i>${s.label ? `<span class="${s.rows?.length ? 'rows' : ''}">${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}${(s.rows || []).map((r) => `<em>${esc(r)}</em>`).join('')}</span>` : ''}`;
-  el.title = [s.name, s.sub, ...(s.rows || [])].filter(Boolean).join('\n');
+  // A short line until you tap the stop: the change time at a change, else the first time and platform
+  const rows = s.rows || [];
+  const key = rows.find((r) => /^Change/.test(r)) || (rows[0] || '').split(' · ').slice(0, 2).join(' · ');
+  el.innerHTML = `<i></i>${s.label ? `<span class="${rows.length ? 'rows' : ''}">${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}${rows.length ? `<em class="key">${esc(key)}</em>` : ''}${rows.map((r) => `<em class="full">${esc(r)}</em>`).join('')}</span>` : ''}`;
+  el.title = [s.name, s.sub, ...rows].filter(Boolean).join('\n');
+  if (rows.length || s.label) {
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', (e) => { e.stopPropagation(); el.classList.toggle('open'); placeLabels(); });
+  }
   return el;
 }
 
@@ -194,12 +201,14 @@ function placeLabels() {
   const box = wrap.querySelector('.tm-map').getBoundingClientRect();
   const placed = [];
   const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-  // Your stations first, so they keep their natural place
-  const els = stopMarkers.map((m) => m.getElement()).sort((a, b) => (b.classList.contains('mine') - a.classList.contains('mine')));
+  // The one you opened first, then your stations, so they keep their natural place
+  const rank = (el) => (el.classList.contains('open') ? 2 : 0) + (el.classList.contains('mine') || el.classList.contains('change') ? 1 : 0);
+  const els = stopMarkers.map((m) => m.getElement()).sort((a, b) => rank(b) - rank(a));
   for (const el of els) {
     const span = el.querySelector('span');
     if (!span) continue;
-    span.classList.remove('left', 'wrap', 'below');
+    span.classList.remove('left', 'wrap', 'below', 'hid');
+    el.style.zIndex = el.classList.contains('open') ? '3' : '';
     span.style.transform = '';
     span.style.maxWidth = '';
     span.style.left = '';
@@ -231,6 +240,8 @@ function placeLabels() {
       span.style.transform = `translateY(${now + dy}px)`;
       r = span.getBoundingClientRect();
     }
+    // Still on top of another: show just the dot (tap it for the label)
+    if (!el.classList.contains('open') && placed.some((p) => hit(r, p))) { span.classList.add('hid'); continue; }
     placed.push(r);
   }
 }

@@ -2670,3 +2670,8 @@ html, a, button { -webkit-tap-highlight-color: transparent; }
 .st-modes button[aria-checked="true"] { background: var(--md-on-surface); color: var(--card); }
 .jp-watch span a { color: var(--accent); }
 .hm-top + .hm-grid { margin-bottom: 24px; }
+/* Map labels: short until you tap the stop */
+.tm-stop span em.full { display: none; }
+.tm-stop.open span em.full { display: block; }
+.tm-stop.open span em.key { display: none; }
+.tm-stop span.hid { display: none; }
