@@ -2204,6 +2204,36 @@ const openTripKey = (key) => {
 };
 navigator.serviceWorker?.addEventListener('message', (e) => openTripKey(e.data?.openTrip));
 { const m = /[?&]trip=([^&]+)/.exec(location.hash); if (m) setTimeout(() => openTripKey(decodeURIComponent(m[1])), 1500); }
+
+/** A journey in a share link: JSON, deflated, base64url. */
+async function packJourney(j) {
+  const z = new Blob([JSON.stringify(j)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const b = new Uint8Array(await new Response(z).arrayBuffer());
+  let bin = '';
+  for (const x of b) bin += String.fromCharCode(x);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function unpackJourney(s) {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  const z = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(z).text());
+}
+/** Open a shared journey: shown as found, with live times, ready to save. */
+async function openShared() {
+  const m = /[?&]j=([A-Za-z0-9_-]+)/.exec(location.hash);
+  if (!m) return;
+  let j;
+  try { j = await unpackJourney(m[1]); } catch { emit('toast', "This journey link couldn't be read"); return; }
+  if (!j?.legs?.length) return;
+  for (let i = 0; i < 100 && !state.stationByCrs.size; i++) await new Promise((r) => setTimeout(r, 100));
+  j.key = tripKey(j);
+  history.replaceState(null, '', `#route/${encodeURIComponent(j.legs[0].from)}/${encodeURIComponent(j.legs.at(-1).to)}`);
+  Object.assign(route, { page: 'search', from: j.legs[0].from, to: j.legs.at(-1).to, rows: [{ ...j, changes: j.legs.length - 1 }], detail: j.key, info: null, stopsOpen: new Set() });
+  render();
+  refreshTrip(j).then(() => loadTfl({ ...j, changes: j.legs.length - 1 })).catch(() => {});
+}
+if (/^#shared/.test(location.hash)) setTimeout(() => openShared(), 300);
+window.addEventListener('hashchange', () => { if (/^#shared/.test(location.hash)) openShared(); });
 setTimeout(() => watchTrips(), 5_000);
 
 // A change the live times say you won't make: as a transfer, with a note and a way to find another route
@@ -3639,7 +3669,9 @@ function wireDetail(el, j) {
   };
   el.querySelector('[data-act="share"]').onclick = async () => {
     const text = `${name(j.legs[0].from)} → ${name(j.legs.at(-1).to)}, ${dayLabel(wallDate(j.depW))} ${fmtWall(j.depW)}–${fmtWall(j.arrW)}${j.legs.length > 1 ? ` (${viaText(j)})` : ''}`;
-    const url = `${location.origin}/#route/${encodeURIComponent(j.legs[0].from)}/${encodeURIComponent(j.legs.at(-1).to)}`;
+    // The exact journey (its trains, changes and walks) packed into the link, so it opens as this journey
+    let url = `${location.origin}/#route/${encodeURIComponent(j.legs[0].from)}/${encodeURIComponent(j.legs.at(-1).to)}`;
+    try { url = `${location.origin}/#shared?j=${await packJourney(plain(j))}`; } catch { /* old browser: the route only */ }
     try {
       if (navigator.share) await navigator.share({ title: 'Journey', text, url });
       else { await navigator.clipboard.writeText(`${text}\n${url}`); emit('toast', 'Journey copied'); }
