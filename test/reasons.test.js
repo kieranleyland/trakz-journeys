@@ -91,7 +91,7 @@ test('Unit features, no guessed positions', () => {
   assert.equal(unitPlan('GW', '230', 3), null);
 });
 test('West Midlands Trains accessibility', () => {
-  assert.deepEqual(unitPlan('LM', '730/2', 5).pos, { 2: ['access', 'atoilet'] });
+  assert.deepEqual(unitPlan('LM', '730/2', 5).pos, { 1: ['toilet'], 2: ['access', 'atoilet'], 3: ['toilet'] });
   assert.equal(unitPlan('LM', '730/1', 5), null);
   assert.deepEqual(unitPlan('LM', '323', 3).pos, { 1: ['access', 'atoilet'] });
   assert.equal(unitPlan('LM', '350/1', 4), null);
