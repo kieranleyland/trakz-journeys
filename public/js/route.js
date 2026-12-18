@@ -1711,8 +1711,8 @@ function tripsHtml() {
         <small>${dayLabel(wallDate(t.depW))} · ${changesText(t.legs.length - 1)}${t.depW < now && t.arrW > now ? ' · <b class="ok">travelling now</b>' : ''}</small>
       </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
     <div class="jp-watch">${storage.get('trakz.watchToken', null)
-    ? '<b>Shown on your watch</b><span>Your saved journeys are sent to the Trakz Journeys watch app.</span><button type="button" class="bd-btn" data-act="watch-off">Unlink watch</button>'
-    : '<b>On your watch</b><span>See these journeys in the Trakz Journeys app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button>'}
+    ? '<b>Shown on your watch</b><span>Your saved journeys are sent to the Trakz watch app.</span><button type="button" class="bd-btn" data-act="watch-off">Unlink watch</button>'
+    : '<b>On your watch</b><span>See these journeys in the Trakz app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button>'}
     <p class="jp-watch-code" hidden></p></div>`;
 }
 
@@ -1754,7 +1754,7 @@ function wireWatch(el) {
       storage.set('trakz.watchToken', token);
       await syncWatch();
       p.hidden = false;
-      p.innerHTML = `On your watch, open Trakz Journeys, tap <b>Link to phone</b> and enter<strong>${esc(code.slice(0, 3))} ${esc(code.slice(3))}</strong>The code works for 10 minutes.`;
+      p.innerHTML = `On your watch, open Trakz, tap <b>Link to phone</b> and enter<strong>${esc(code.slice(0, 3))} ${esc(code.slice(3))}</strong>The code works for 10 minutes.`;
     } catch {
       p.hidden = false;
       p.textContent = "Couldn't get a code. Check your connection and try again.";

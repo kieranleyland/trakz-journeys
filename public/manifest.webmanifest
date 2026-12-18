@@ -1,6 +1,6 @@
 {
-  "name": "Trakz Journeys",
-  "short_name": "Journeys",
+  "name": "Trakz",
+  "short_name": "Trakz",
   "description": "UK journey planner with live train times",
   "start_url": "/#home",
   "scope": "/",
