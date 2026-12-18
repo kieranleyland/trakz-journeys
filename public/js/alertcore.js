@@ -120,35 +120,41 @@ const shortLine = (n) => n.replace(/ line$/, '').replace('Docklands Light Railwa
 export function tripEvents(j, st, now, name) {
   const out = [];
   const say = (id, value, title, body) => out.push([id, value, title, body]);
-  const plat = (k) => { const p = st.lives[k].plat; return p ? ` from platform ${p}` : ''; };
+  // Short, train first, then what changed (the way DB Navigator words its alerts)
+  const pl = (p) => (p ? `, Pl. ${p}` : '');
+  const plat = (k) => pl(st.lives[k].plat);
+  const T = (l) => `${l.dep.hc} to ${l.dep.dest}`;
+  const why = (lv) => (lv.reason ? ` · ${lv.reason}` : '');
   const nextText = (n) => {
     const x = j.legs[n];
     if (!x) return '';
     if (x.kind === 'tube') {
       const lines = (x.t?.steps || []).filter((y) => y.kind === 'tube').map((y) => shortLine(y.name)).join(', ');
-      return `Then ${x.t?.walk ? 'walk' : lines || 'across town'} to ${name(x.to)}.`;
+      return `Then ${x.t?.walk ? 'walk' : lines || 'across town'} to ${name(x.to)}`;
     }
-    return `Next: ${x.dep.hc} to ${x.dep.dest} at ${fmtWall(st.expDep(n))}${plat(n)}.`;
+    return `Next: ${T(x)} at ${fmtWall(st.expDep(n))}${plat(n)}`;
   };
   j.legs.forEach((l, k) => {
     if (l.kind === 'tube') return;
     const lv = st.lives[k];
-    const what = `${fmtWall(l.dep.depW)} ${name(l.from)} to ${name(l.to)}`;
-    if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.from)}. Look for an alternative.`);
-    if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${l.dep.hc} (${what}) won't call at ${name(l.to)}. Look for an alternative.`);
-    if (!lv.x && now < st.expArr(k)) for (const n of lv.notices || []) say(`n${k}${n.id}`, n.text, `${l.dep.hc}: ${what}`, n.text);
+    if (lv.depX) say(`x${k}`, 1, 'Trip is not possible', `${fmtWall(l.dep.depW)} ${T(l)} won't stop at ${name(l.from)}${why(lv)}`);
+    if (lv.arrX) say(`ax${k}`, 1, 'Trip is not possible', `${fmtWall(l.dep.depW)} ${T(l)} won't stop at ${name(l.to)}${why(lv)}`);
+    if (!lv.x && now < st.expArr(k)) for (const n of lv.notices || []) say(`n${k}${n.id}`, n.text, `${fmtWall(l.dep.depW)} ${T(l)}`, n.text);
     if (lv.x || now > st.expDep(k)) return;
-    if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `Delay: ${what}`, `Now expected to leave at ${fmtWall(st.expDep(k))}, ${lv.dep} min late.`);
-    if (lv.platChanged) say(`p${k}`, lv.plat, `Platform change: ${what}`, `Now leaves from platform ${lv.plat}.`);
-    if (st.missed.has(k)) say(`m${k}`, 1, "Change can't be made", `${l.dep.hc} leaves ${name(l.from)} at ${fmtWall(st.expDep(k))}, before you get there. Look for an alternative.`);
-    else if (st.risk.has(k)) say(`r${k}`, 1, 'Change at risk', `Only ${Math.max(0, Math.round((st.expDep(k) - st.expArr(k - 1)) / MIN))} min to change at ${name(l.from)} for ${l.dep.hc}.`);
-    if (k === 0 && now >= st.expDep(0) - 10 * MIN) say('go', 1, `Your train leaves at ${fmtWall(st.expDep(0))}`, `${l.dep.hc} to ${l.dep.dest} from ${name(l.from)}${plat(0)}.`);
+    if ((lv.dep ?? 0) >= 5) say(`d${k}`, Math.floor(lv.dep / 5), `Delay +${lv.dep} min: ${T(l)}`, `Departs ${name(l.from)} ${fmtWall(st.expDep(k))} instead of ${fmtWall(l.dep.depW)}${why(lv)}`);
+    if (lv.platChanged) say(`p${k}`, lv.plat, `Platform change: ${T(l)}`, `${name(l.from)}: now Pl. ${lv.plat} instead of Pl. ${l.dep.plat}`);
+    if (st.missed.has(k)) say(`m${k}`, 1, "Change can't be made", `${fmtWall(st.expDep(k))} ${T(l)} leaves ${name(l.from)} before you arrive. Look for an alternative.`);
+    else if (st.risk.has(k)) say(`r${k}`, 1, 'Change at risk', `${Math.max(0, Math.round((st.expDep(k) - st.expArr(k - 1)) / MIN))} min to change at ${name(l.from)} for ${fmtWall(st.expDep(k))} ${T(l)}${plat(k)}`);
+    if (k === 0 && now >= st.expDep(0) - 10 * MIN) say('go', 1, `Departure in ${Math.max(0, Math.round((st.expDep(0) - now) / MIN))} min`, `${fmtWall(st.expDep(0))} ${T(l)} · ${name(l.from)}${plat(0)}`);
   });
   j.legs.forEach((l, k) => {
     if (l.kind === 'tube' || st.lives[k].x) return;
     const last = k === j.legs.length - 1;
     if (now >= st.expArr(k) - 5 * MIN && now < st.expArr(k)) {
-      say(`c${k}`, 1, last ? `Arriving at ${name(l.to)} soon` : `Change at ${name(l.to)} soon`, last ? `Expected at ${fmtWall(st.expArr(k))}.` : `Expected at ${fmtWall(st.expArr(k))}. ${nextText(k + 1)}`);
+      const arr = `Arrive ${fmtWall(st.expArr(k))}${pl(l.arr.plat)}`;
+      const nx = j.legs[k + 1];
+      const gap = nx && nx.kind !== 'tube' ? ` · ${Math.max(0, Math.round((st.expDep(k + 1) - st.expArr(k)) / MIN))} min to change` : '';
+      say(`c${k}`, 1, last ? `Arriving at ${name(l.to)}` : `Change at ${name(l.to)}`, last ? arr : `${arr}\n${nextText(k + 1)}${gap}`);
     }
   });
   // The whole plan, kept on the lock screen from 10 min before the first train to arrival (replaced as times or
@@ -158,7 +164,7 @@ export function tripEvents(j, st, now, name) {
     j.legs.forEach((l, k) => {
       if (l.kind === 'tube') { lines.push(nextText(k).replace(/^Then /, '').replace(/\.$/, '')); return; }
       const at = k === 0 ? name(l.from) : `Change at ${name(l.from)}`;
-      lines.push(`${fmtWall(st.expDep(k))} ${at}${plat(k).replace(' from platform', ', platform')}: ${l.dep.hc} to ${l.dep.dest}`);
+      lines.push(`${fmtWall(st.expDep(k))} ${at}${plat(k)}: ${l.dep.hc} to ${l.dep.dest}`);
     });
     const last = j.legs.at(-1);
     lines.push(`${fmtWall(st.expArr(j.legs.length - 1))} Arrive ${name(last.to)}`);

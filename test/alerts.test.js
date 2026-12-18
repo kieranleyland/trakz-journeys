@@ -28,8 +28,8 @@ test('change reminder five minutes before arriving', () => {
   const st = tripState(trip, lives, at(14, 16), 5 * M);
   const ev = tripEvents(trip, st, at(14, 16), name);
   const c = ev.find(([id]) => id === 'c0');
-  assert.equal(c[2], 'Change at Ely soon');
-  assert.match(c[3], /Next: 1N20 to Norwich at 14:30 from platform 1/);
+  assert.equal(c[2], 'Change at Ely');
+  assert.equal(c[3], 'Arrive 14:20, Pl. 2\nNext: 1N20 to Norwich at 14:30, Pl. 1 · 10 min to change');
   assert.equal(st.step, '0');
 });
 
@@ -38,7 +38,7 @@ test('the whole plan stays on the lock screen for no-signal stretches', () => {
   const st = tripState(trip, lives, at(13, 55), 5 * M);
   const plan = tripEvents(trip, st, at(13, 55), name).find(([id]) => id === 'plan');
   assert.equal(plan[2], 'Your journey to Norwich');
-  assert.deepEqual(plan[3].split('\n').map((x) => x.replace(/, platform \w+/, '')), ['14:00 Cambridge: 2K10 to Kings Lynn', '14:30 Change at Ely: 1N20 to Norwich', '15:40 Arrive Norwich']);
+  assert.deepEqual(plan[3].split('\n').map((x) => x.replace(/, Pl\. \w+/, '')), ['14:00 Cambridge: 2K10 to Kings Lynn', '14:30 Change at Ely: 1N20 to Norwich', '15:40 Arrive Norwich']);
   assert.equal(tripEvents(trip, tripState(trip, lives, at(13, 40), 5 * M), at(13, 40), name).some(([id]) => id === 'plan'), false);
 });
 
