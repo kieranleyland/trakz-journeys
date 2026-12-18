@@ -2677,10 +2677,8 @@ function otherTrainHtml(key, uid, date, crs, title, upTo = false) {
   const calls = (o.calls || []).filter((c) => !c.isPass && c.crs);
   const at = calls.findIndex((c) => c.crs === crs);
   const rest = upTo ? calls.slice(0, at < 0 ? calls.length : at + 1) : calls.slice(at < 0 ? 0 : at);
-  const t = (c) => fmtWall(c.depW ?? c.arrW);
   return `<div class="db-other"><p class="db-other-h">${title}${o.hc ? ` · <b>${esc(o.hc)}</b>` : ''}${upTo ? (rest[0] ? ` from <b>${esc(rest[0].name)}</b>` : '') : rest.at(-1) ? ` to <b>${esc(rest.at(-1).name)}</b>` : ''}</p>
-    <ol class="db-other-calls">${rest.map((c, i) => `<li class="${i === 0 ? 'first' : i === rest.length - 1 ? 'last' : ''}"><span>${t(c)}</span><span>${esc(c.name)}</span></li>`).join('')}</ol>
-    <a class="db-other-open" href="#board/${esc(upTo ? rest[0]?.crs || crs : crs)}/dep/${encodeURIComponent(key)}">Open this train ›</a></div>`;
+    <a class="db-other-open" href="#board/${esc(upTo ? rest[0]?.crs || crs : crs)}/dep/${encodeURIComponent(key)}">View section</a></div>`;
 }
 /**
  * Where the train divides (from the unit allocation): the coaches front to rear, the ones going on solid and the
@@ -3374,7 +3372,25 @@ function infoHtml(j, k) {
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
   const sLive = route.live[liveKey(l)]?.s;
-  const ttCalls = svc.calls.filter((x) => !x.isPass);
+  let ttCalls = svc.calls.filter((x) => !x.isPass);
+  // A part of another train (1B23 is 1S22 until Carstairs, 1C33 joins 1M32 there): the whole journey, as on the
+  // main train's page, with that train's stops before the divide (or after the join)
+  {
+    const pDate = String(l.dep.key).split('@')[1];
+    const pRow = (k) => (svc.as || []).find((r) => r[0] === k);
+    const main = (row) => row && route.svc.get(partKey(row, pDate))?.calls?.filter((x) => !x.isPass && x.crs);
+    const dRow = pRow('d'), jRow = pRow('j');
+    const before = main(dRow);
+    const nB = before ? before.findIndex((x) => x.crs === dRow[2]) : -1;
+    if (nB > 0 && ttCalls[0]?.crs === dRow[2]) {
+      ttCalls = [...before.slice(0, nB).map((x) => ({ ...x, other: true })), { ...ttCalls[0], arrW: ttCalls[0].arrW ?? before[nB].arrW }, ...ttCalls.slice(1)];
+    }
+    const after = main(jRow);
+    const nA = after ? after.findIndex((x) => x.crs === jRow[2]) : -1;
+    if (nA >= 0 && nA < after.length - 1 && ttCalls.at(-1)?.crs === jRow[2]) {
+      ttCalls = [...ttCalls.slice(0, -1), { ...ttCalls.at(-1), depW: ttCalls.at(-1).depW ?? after[nA].depW }, ...after.slice(nA + 1).map((x) => ({ ...x, other: true }))];
+    }
+  }
   const calls = withLiveStops(ttCalls, sLive, l.dep.depW ?? l.arr?.arrW ?? ttCalls.find((c) => (c.depW ?? c.arrW) !== null)?.depW,
     (svc.as || []).find(([k]) => k === 'j')?.[2] || null);
   const v = live?.v ?? 0;

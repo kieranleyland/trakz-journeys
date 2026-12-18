@@ -2790,7 +2790,7 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .db-calls .db-other-calls li::before, .db-calls .db-other-calls li::after { content: none; display: none; }
 .db-other-calls li span:first-child { font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 .db-other-calls li.first span:last-child, .db-other-calls li.last span:last-child { font-weight: 700; }
-.db-other-open { display: inline-block; margin-top: 6px; color: var(--accent); font: 600 13px/18px var(--font); text-decoration: none; }
+.db-other-open { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; margin-top: 10px; padding: 0 18px; border-radius: 20px; background: var(--accent); color: var(--on-accent, #fff); font: 700 14px/18px var(--font); text-decoration: none; }
 /* Departures: red and amber notes as coloured banners, like everywhere else */
 .bd-note { background: var(--md-error-container); color: var(--late); padding-top: 12px; padding-bottom: 12px; align-items: center; }
 .bd-note.warn, html[data-theme="dark"] .bd-note.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
