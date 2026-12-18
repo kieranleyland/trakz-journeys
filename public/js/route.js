@@ -2593,7 +2593,7 @@ function lengthChanges(l, svc) {
       const keep = new Set(b.map((x) => x[0]));
       const kept = a.map((x) => keep.has(x[0]));
       const front = kept.every(Boolean) || !kept.some(Boolean) ? null : kept[0] && !kept.at(-1) ? true : !kept[0] && kept.at(-1) ? false : null;
-      push({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units', units: a, time: segs[k].fd });
+      push({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units', units: a, unitsAfter: b, time: segs[k].fd });
     }
     if (out.length) return out;
   }
@@ -2654,6 +2654,20 @@ function splitStrip(l, svc, x) {
     <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
     <p>${goOn ? `<span class="ok">Coaches ${goOn}</span> go on to ${esc(end)}` : `${x.after} of the ${x.before} coaches go on to ${esc(end)}`}${off ? `<br><span class="mute">Coaches ${off} are detached here</span>` : ''}</p>
     ${next ? `<a class="db-stopnote db-partlink" href="#board/${esc(x.crs)}/dep/${encodeURIComponent(next.key)}"><span class="db-ic">${ICON.train}</span><span>The detached coaches form ${esc(next.hc || 'another train')}${next.at ? ` at ${esc(next.at)}` : ''}</span><b aria-hidden="true">›</b></a>` : ''}
+  </div>`;
+}
+/** Where other units join the train (from the unit allocation): the coaches from here, front to rear, the ones joining marked. */
+function joinStrip(l, svc, x) {
+  const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || l.dep.dest;
+  const had = new Set(x.units.map((u) => u[0]));
+  const cells = [];
+  for (const u of x.unitsAfter) for (let i = 0; i < (u[2] || 0); i++) cells.push(!had.has(u[0]));
+  const n = cells.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
+  const join = n.length && n.at(-1) - n[0] === n.length - 1 ? (n.length > 1 ? `${n[0]}–${n.at(-1)}` : `${n[0]}`) : '';
+  const strip = cells.map((on, i) => `<i class="${on ? 'new' : ''}">${i + 1}</i>`).join('');
+  return `<div class="db-divide"><b>Coaches join here</b>
+    <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
+    <p>${join ? `<span class="ok">Coaches ${join}</span> join here` : `${x.after - x.before} coaches join here`}<br><span class="mute">${x.after} coaches go on to ${esc(end)}</span></p>
   </div>`;
 }
 /** Words for a length change: "Only the front 5 of 10 coaches go beyond Cambridge" / "5 coaches are added at Cambridge". */
@@ -3340,7 +3354,7 @@ function infoHtml(j, k) {
   const lastRun = runs.lastIndexOf(true);
   const endsEarly = firstRun >= 0 && lastRun < calls.length - 1 && xs.slice(lastRun + 1).every(Boolean);
   const startsLate = firstRun > 0 && xs.slice(0, firstRun).every(Boolean);
-  const shortHere = new Map(lengthChanges(l, svc).map((x) => [x.crs, x.units && x.after < x.before ? splitStrip(l, svc, x) : `<div class="db-stopnote">${ICON.train.replace('<svg', '<svg class="db-stopic"')}<span>${x.after < x.before ? `Train shortens here: ${x.after} coaches go on` : `Train lengthens here: ${x.after} coaches from here`}</span></div>`]));
+  const shortHere = new Map(lengthChanges(l, svc).map((x) => [x.crs, x.units && x.after < x.before ? splitStrip(l, svc, x) : x.unitsAfter && x.after > x.before ? joinStrip(l, svc, x) : `<div class="db-stopnote">${ICON.train.replace('<svg', '<svg class="db-stopic"')}<span>${x.after < x.before ? `Train shortens here: ${x.after} coaches go on` : `Train lengthens here: ${x.after} coaches from here`}</span></div>`]));
   // Where the train divides or another joins: a short line that forks off (or merges in) at that station, ending in
   // a button to the other part's own train page
   const tDate = String(l.dep.key).split('@')[1];

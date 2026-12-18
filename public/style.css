@@ -2763,3 +2763,4 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .db-divide .ok { color: var(--accent); font-weight: 600; }
 .db-divide .mute { color: var(--md-on-surface-variant); }
 .db-divide .db-partlink { margin: 8px 0 0; }
+.db-coaches i.new { background: none; border: 2px solid var(--accent); color: var(--accent); line-height: 14px; }
