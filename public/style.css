@@ -2564,3 +2564,12 @@ html[data-theme="dark"] button.db-msg.x-note { color: #FFB4AB; }
 .db-plan .db-feats li { gap: 8px; flex-wrap: wrap; }
 .db-plk { display: inline-grid; place-items: center; min-width: 26px; height: 26px; margin-right: 4px; background: var(--md-on-surface); color: var(--md-surface, #fff); font: 800 14px/1 var(--font); }
 .bd-row:has(> .bd-note) > .bd-main { padding-bottom: 0; }
+
+/* Part first, part standard: 1 on top, a line, 2 underneath */
+.db-coach span.split { display: grid; grid-template-rows: 1fr 1fr; place-items: stretch; padding: 0; background: var(--card); font: 800 19px/1 var(--font); }
+.db-coach span.split b { display: grid; place-items: center; }
+.db-coach span.split b:first-child { background: color-mix(in srgb, var(--warn) 22%, var(--card)); border-bottom: 2px solid var(--md-outline-variant); }
+.db-clsbadge.split { display: inline-grid; grid-template-rows: 1fr 1fr; height: 36px; padding: 0; background: none; font: 800 13px/1 var(--font); }
+.db-clsbadge.split b { display: grid; place-items: center; min-width: 28px; }
+.db-clsbadge.split b:first-child { background: var(--warn); color: #1c1200; border-bottom: 1px solid var(--card); }
+.db-clsbadge.split b:last-child { background: var(--ok); color: #fff; }

@@ -2593,7 +2593,7 @@ function coachesHtml(l, lv) {
   const car = ([num, c, load, toilet, status], i) => `
     <div class="db-coach ${i === 0 ? 'nose' : ''} ${i === coaches.length - 1 ? 'tail' : ''} ${c === 'F' || c === 'M' || (c === '?' && featsAt([num, c, load, toilet]).includes('first')) ? 'first' : ''}" role="listitem">
       <small>${esc(num || String(i + 1))}</small>
-      <span>${c === '?' && featsAt([num, c, load, toilet]).includes('first') ? '1' : clsShort(c)}</span>
+      ${c === 'M' ? '<span class="split" aria-label="First and Standard"><b>1</b><b>2</b></span>' : `<span>${c === '?' && featsAt([num, c, load, toilet]).includes('first') ? '1' : clsShort(c)}</span>`}
       ${load !== null && load !== undefined ? `<i class="${loadCls(load)}" style="--v:${Math.max(6, Math.min(100, load))}%"></i>` : ''}
       <em class="db-cfeat">${[...featsAt([num, c, load, toilet]), ...(hasToilet(toilet, status) && !/access/i.test(toilet || '') ? ['toilet'] : [])].filter((k) => k !== 'first' && k !== 'premium').map((k) => `<b title="${k === 'toilet' ? 'Toilet' : FEAT_NAME[k]}">${FEAT_ICON[k]}</b>`).join('')}</em>
     </div>`;
@@ -2669,7 +2669,7 @@ function coachesHtml(l, lv) {
       ${coachUnit.get(num)?.no ? `<p class="db-small">${fleetClass(coachUnit.get(num).fleet) ? `Class ${esc(fleetClass(coachUnit.get(num).fleet))} · ` : ''}Unit ${esc(coachUnit.get(num).no)}${partFor ? ` · to ${esc(partFor(coachUnit.get(num)))}` : ''}</p>` : ''}
       <ul class="db-feats">
         ${c === '?' && featsAt([num, c, load, toilet]).includes('first') ? '<li><span class="db-clsbadge first">1</span>First class</li>' : ''}
-        ${c && c !== '?' ? `<li><span class="db-clsbadge ${c === 'F' || c === 'M' ? 'first' : ''}">${c === 'F' ? '1' : c === 'M' ? '1/2' : '2'}</span>${clsName(c)}</li>` : ''}
+        ${c && c !== '?' ? `<li>${c === 'M' ? '<span class="db-clsbadge split"><b>1</b><b>2</b></span>' : `<span class="db-clsbadge ${c === 'F' ? 'first' : ''}">${c === 'F' ? '1' : '2'}</span>`}${clsName(c)}</li>` : ''}
         ${featsAt([num, c, load, toilet]).includes('access') ? featLine('access', 'Wheelchair spaces') : ''}
         ${!(c && c !== '?') && featsAt([num, c, load, toilet]).includes('premium') ? featLine(null, 'First or Standard Premium') : ''}
         ${featsAt([num, c, load, toilet]).includes('buffet') ? featLine('buffet', 'Café bar') : ''}
