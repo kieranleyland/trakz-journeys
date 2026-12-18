@@ -17,6 +17,7 @@ import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
 import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
+import { delayRepay } from './delayrepay.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
 import { isStop, ensurePlace, stopCode, matchStations, matchStops } from './places.js';
 
@@ -2792,12 +2793,29 @@ function detailHtml(j) {
     ${altOf(j) ? `<div class="db-altband"><span class="db-altic">${ALT_I}</span><span>Alternative connection</span><button type="button" class="db-help" data-act="althelp" aria-expanded="${!!route.altHelp}" aria-label="What is an alternative connection?">?</button></div>
       ${route.altHelp ? '<div class="db-altpop" role="note">This connection replaces one that no longer works because of a delay or cancellation. It is based on how trains are running today, so it can change at short notice.</div>' : ''}` : ''}
     <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); const cls = ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''; return h.replace('class="lt-step"', `class="lt-step ${cls}"`).replace(/(<div class="lt-step now"[^>]*>)/, '$1<p class="lt-here"><span>You are here</span></p>'); }).join(''); })() : parts.join('')}</div>
+    ${repayHtml(j, lives, ts)}
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
     ${live && (ts.broken || ts.risk.size) ? '<div class="lt-altwrap"><button type="button" class="lt-alt" data-act="alts">Search for alternatives</button></div>' : ''}
     <div class="jd-foot"><button type="button" class="jd-save ${saved ? 'on' : ''}" data-act="save" aria-pressed="${saved}">${saved ? 'Saved' : 'Save journey'}</button><button type="button" class="jd-share" data-act="share">Share</button></div>`;
   if (!splitMap() || !track) return html;
   const cut = html.indexOf('<div class="db-sub');
   return `${html.slice(0, cut)}<div class="db-split"><div class="db-main">${html.slice(cut)}</div><aside class="db-side"><div class="db-mapslot" data-map="journey"></div></aside></div>`;
+}
+
+/** Delay Repay: how late you get to your destination (live), and what the train company pays for it, from its own terms. */
+function repayHtml(j, lives, ts) {
+  const last = j.legs.at(-1);
+  const mins = lives.at(-1)?.arr;
+  if (last.kind === 'tube' || ts.missed.size || lives.some((x) => x.x) || typeof mins !== 'number' || mins < 15) return '';
+  const ops = [...new Set(j.legs.filter((l) => l.kind !== 'tube').map((l) => l.dep.atoc))];
+  const head = `${ts.step === 'end' ? 'Arrived' : 'Expected'} ${mins} min late at ${esc(name(last.to))}`;
+  const box = (body) => `<div class="db-repay"><span class="db-ic" aria-hidden="true">£</span><div><p><b>Delay Repay</b> · ${head}</p>${body}</div></div>`;
+  if (ops.length !== 1) return box('<p>You may be able to claim from the train company whose train delayed you.</p>');
+  const op = esc(operatorName(ops[0]) || ops[0]);
+  const r = delayRepay(ops[0], mins);
+  if (r === null) return '';
+  if (!r) return box(`<p>You may be able to claim from ${op}: check its Delay Repay terms.</p>`);
+  return box(`<p>${r.pays ? `${op} pays <b>${r.pays}</b> ticket for this delay.` : `${op} pays Delay Repay from ${r.from} minutes late.`} It goes by when you actually arrive.</p><a href="${esc(r.url)}" target="_blank" rel="noopener">Claim from ${op}</a>`);
 }
 
 /** The journey at a glance: each ride as a bar in proportion, the changes between, start time, change stations and end time. */
