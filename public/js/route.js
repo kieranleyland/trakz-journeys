@@ -2228,7 +2228,7 @@ async function openShared() {
   for (let i = 0; i < 100 && !state.stationByCrs.size; i++) await new Promise((r) => setTimeout(r, 100));
   j.key = tripKey(j);
   history.replaceState(null, '', `#route/${encodeURIComponent(j.legs[0].from)}/${encodeURIComponent(j.legs.at(-1).to)}`);
-  Object.assign(route, { page: 'search', from: j.legs[0].from, to: j.legs.at(-1).to, rows: [{ ...j, changes: j.legs.length - 1 }], detail: j.key, info: null, stopsOpen: new Set() });
+  Object.assign(route, { page: 'search', from: j.legs[0].from, to: j.legs.at(-1).to, rows: [{ ...j, changes: j.legs.length - 1 }], held: { ...j, changes: j.legs.length - 1 }, detail: j.key, info: null, stopsOpen: new Set() });
   render();
   refreshTrip(j).then(() => loadTfl({ ...j, changes: j.legs.length - 1 })).catch(() => {});
 }
@@ -3174,11 +3174,37 @@ window.addEventListener('popstate', () => {
   if (layerDepth() > 0) popLayer();
 });
 
+/** The journey or train open in this tab, so a reload opens it again instead of going back to the planner. */
+function keepView(j) {
+  try {
+    if (j) sessionStorage.setItem('trakz.view', JSON.stringify({ hash: location.hash, j: plain(j), info: route.info, tab: route.infoTab, jmap: !!route.jmap }));
+    else sessionStorage.removeItem('trakz.view');
+  } catch { /* storage off: a reload goes to the planner */ }
+}
+// Read before the first render (which would clear it)
+const viewAtLoad = (() => {
+  try { return performance.getEntriesByType('navigation')[0]?.type === 'reload' ? JSON.parse(sessionStorage.getItem('trakz.view') || 'null') : null; } catch { return null; }
+})();
+async function restoreView() {
+  const v = viewAtLoad;
+  if (!v?.j?.legs?.length || v.hash !== location.hash) return;
+  for (let i = 0; i < 100 && !state.stationByCrs.size; i++) await new Promise((r) => setTimeout(r, 100));
+  const j = { ...v.j, key: tripKey(v.j), changes: v.j.legs.length - 1 };
+  Object.assign(route, { held: j, detail: j.key, info: v.info ?? null, infoTab: v.tab || 'journey', jmap: !!v.jmap, stopsOpen: new Set() });
+  // The pages under this one are still in the browser's history from before the reload
+  nav.hash = (location.hash || '#').split('/')[0];
+  nav.depth = layerDepth();
+  render();
+  refreshTrip(j).then(() => loadTfl(j)).catch(() => {});
+}
+setTimeout(() => restoreView(), 200);
+
 function render() {
   const el = route.el;
   if (!el || route.page === 'board') return;
   syncHistory();
-  const j = route.detail && (route.rows.find((x) => tripKey(x) === route.detail) || savedTrips().find((t) => t.key === route.detail));
+  const j = route.detail && (route.rows.find((x) => tripKey(x) === route.detail) || savedTrips().find((t) => t.key === route.detail) || (route.held?.key === route.detail ? route.held : null));
+  keepView(j);
   if (panelMode() && !route.optPage) { renderPanel(el, j); return; }
   if (j) { renderJourney(el, j); return; }
   parkMap();
