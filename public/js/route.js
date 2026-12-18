@@ -1251,7 +1251,9 @@ function connCard(j, i, now) {
   const late = lives.find((l) => !l.x && ((l.dep ?? 0) >= 5 || (l.arr ?? 0) >= 5 || l.delayed));
   // One band of what to know, as the mockup: cancelled (red), else connection or line trouble, else a delay with its reason (amber)
   const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
-  const band = cancelled ? xNote('Trip is not possible', 'lx-note') + (reason ? xNote(reason, 'lx-note') : '')
+  const xLeg = j.legs.findIndex((l, i) => lives[i].x);
+  const partX = xLeg >= 0 && !wholeX(j.legs[xLeg], lives[xLeg]);
+  const band = cancelled ? xNote('Trip is not possible', 'lx-note') + (partX ? warnNote(alteration(lives[xLeg].reason), 'lx-note') : reason ? xNote(reason, 'lx-note') : '')
     : warn ? `<div class="lx-band">${WARN}<span>${esc(warn)}</span></div>`
     : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
     : late ? warnNote(reason || `Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
@@ -1271,6 +1273,17 @@ function connCard(j, i, now) {
 const causeOnly = (r) => String(r || '').replace(/\s+(at|near|between|in)\s+[A-Z][^.]*$/, '').trim();
 /** Amber note: the train runs but late or altered (red is for cancellations). */
 const warnNote = (t, cls = '') => xNote(t, `${cls} warn`);
+/** The whole train is cancelled (not just some of its stops): timetable, TRUST, or Darwin cancelling every stop it lists. */
+function wholeX(l, lv) {
+  if (lv.whole) return true;
+  const sv = route.live[liveKey(l)]?.s;
+  if (!sv) return lv.x;
+  if (sv.x) return true;
+  const rows = [...(sv.pc || []), ...(sv.cp || [])].filter((r) => r[0]);
+  return rows.length > 0 && rows.every((r) => r[5]) && !!lv.depX;
+}
+/** What a part-cancelled train's note says: "Service alteration - Shortage of train crew". */
+const alteration = (reason) => ['Service alteration', causeOnly(reason)].filter(Boolean).join(' - ');
 const xNote = (t, cls = '') => `<div class="x-note ${cls}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
 /** "1h 54m", "46m" */
 const durMid = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
@@ -2323,7 +2336,10 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const midX = stops.map((c) => allX || !!ents.get(c.crs)?.x);
   const bus = l.dep.flags?.includes('B');
   const n = svc ? stops.length : null;
-  const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? (lv.x ? `Cancelled · ${lv.reason}` : lv.reason) : lv.x ? 'Cancelled' : '';
+  const fullX = lv.x && wholeX(l, lv);
+  // Cancelled outright: red. Runs, but not where you need it, or late: amber
+  const msg = lv.x ? (fullX ? ['Cancelled', lv.reason].filter(Boolean).join(' · ') : alteration(lv.reason))
+    : lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2) ? lv.reason : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
   const door = svc && !lv.arrX && !allX ? arrivalNote(l.to, l.arr.plat, stops.length ? stops[stops.length - 1].crs : l.from) : '';
@@ -2333,7 +2349,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
       <div class="jl-titles"><p class="jl-title">${esc(svcOp(l.dep))}${bus ? ' rail replacement bus' : ''} to ${destHtml(l.dep.dest, lv.x ? null : terminates(route.live[liveKey(l)]?.s))}</p>${b ? `<p class="jl-sub">${occIcons(b)}<span>${OCC[b.level]}</span></p>` : ''}</div>
     </div>
     ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
-    ${msg ? `<button class="db-msg x-note" data-info="${k}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
+    ${msg ? `<button class="db-msg x-note ${fullX ? '' : 'warn'}" data-info="${k}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
     <div class="jl-btns"><button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>${liveMapOk(j, l, lv) ? `<button class="db-outline jl-info jl-map" data-livemap="${k}">${ICON.map}<span>Live map</span></button>` : ''}</div>
     ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX || allX })}
     <div class="db-ride">
@@ -3262,7 +3278,7 @@ function termBand(l, lv) {
   const term = lv.x ? null : terminates(sv);
   // The header already shows the new destination (the old one crossed out): only the reason, when there is one
   if (!term || term.here) return '';
-  return warnNote(['Service alteration', causeOnly(lv.reason || shortReason(sv.r))].filter(Boolean).join(' - '), 'jd-note');
+  return warnNote(alteration(lv.reason || shortReason(sv.r)), 'jd-note');
 }
 
 function infoHtml(j, k) {
@@ -3294,11 +3310,11 @@ function infoHtml(j, k) {
   const pat = lv.x ? null : legPattern(l);
   const later = startsLater(l, lv, svc);
   const why = lv.reason || (route.live[liveKey(l)]?.s?.r ? shortReason(route.live[liveKey(l)].s.r) : '');
-  const bands = later ? [warnNote(['Service alteration', causeOnly(why)].filter(Boolean).join(' - '), 'jd-note'), 
+  const bands = later ? [warnNote(alteration(why), 'jd-note'), 
     pat ? `<div class="jd-band ${pat.x ? 'warn' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
     // Ends here: the header already says "Terminates here", so only the reason
     lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
-      : lv.x ? xNote(j.board ? 'Cancelled' : 'Trip is not possible', 'jd-note') + (lv.reason ? xNote(lv.reason, 'jd-note') : '')
+      : lv.x ? xNote(j.board ? 'Cancelled' : 'Trip is not possible', 'jd-note') + (wholeX(l, lv) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '') : warnNote(alteration(lv.reason), 'jd-note'))
       : termBand(l, lv) ? '' : lv.reason ? warnNote(lv.reason, 'jd-note') : '',
     // Ends short of its destination: Darwin's reason, unless it's already shown above
     termBand(l, lv),

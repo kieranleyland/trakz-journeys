@@ -2771,3 +2771,4 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .jd-band.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
 .jd-band.warn .ico-x circle { fill: currentColor; }
 .jd-band.warn .ico-x path { stroke: var(--band-amber, #FCEFD2); }
+button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn { background: var(--band-amber, #FCEFD2) !important; color: var(--band-amber-ink, #5A3B00) !important; padding-left: 14px; }
