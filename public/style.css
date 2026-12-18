@@ -2631,3 +2631,7 @@ html[data-theme="dark"] button.db-msg.x-note, html[data-theme="dark"] .x-note.jd
 .jp-watch .bd-btn { align-self: flex-start; margin-top: 8px; }
 .jp-watch-code { margin: 10px 0 0; font: 500 14px/20px var(--font); }
 .jp-watch-code strong { display: block; margin: 8px 0; font: 700 34px/40px var(--font-head); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+/* Journey information and Live map side by side */
+.jl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.jl-btns .jl-info { margin-right: 0; }
+.jl-map svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }

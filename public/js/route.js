@@ -2114,7 +2114,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
     </div>
     ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
     ${msg ? `<button class="db-msg x-note" data-info="${k}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
-    <button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>
+    <div class="jl-btns"><button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>${liveMapOk(j, l, lv) ? `<button class="db-outline jl-info jl-map" data-livemap="${k}">${ICON.map}<span>Live map</span></button>` : ''}</div>
     ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX || allX })}
     <div class="db-ride">
       <div class="db-tc db-dur"></div>
@@ -2810,6 +2810,13 @@ function coachesHtml(l, lv) {
   return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
 }
 
+/** A train of a saved journey that is under way (from 15 min before it leaves until it arrives). */
+function liveMapOk(j, l, lv) {
+  if (lv?.x || !savedTrips().some((t) => t.key === tripKey(j))) return false;
+  const now = wallNow();
+  return now >= j.depW - 15 * 60_000 && now <= j.arrW && now <= l.arr.arrW + ((lv?.arr ?? 0) + 5) * 60_000;
+}
+
 /** Journey information for one train: every stop with scheduled and live times. */
 /**
  * Stops in Darwin's live calling points that the timetable doesn't have (a diverted train: 2W08 Harwich to
@@ -2908,6 +2915,12 @@ function infoHtml(j, k) {
   const lv = legLive(l);
   const live = route.trust.get(l.dep.key);
   const tab = route.infoTab === 'map' && splitMap() ? 'journey' : route.infoTab;
+  // Live map from a saved journey under way: only the map of this train
+  if (tab === 'live') return `<header class="db-head jd-head">
+      <button class="db-iconbtn" data-act="info-back" aria-label="Back to your journey">${ICON.chevL}</button>
+      <div class="jd-titles"><span class="jd-date">Live map</span><h2>${esc(l.dep.hc || '')} ${fmtWall(l.dep.depW)} to ${headDestHtml(l, lv)}</h2><span class="jd-sum">${esc(svcOp(l.dep))}</span></div>
+    </header>
+    <div class="db-mapslot full" data-map="train"></div>`;
   const strip = coachStrip(l);
   const head = `<header class="db-head jd-head">
       <button class="db-iconbtn" data-act="info-back" aria-label="Back to connection details">${ICON.chevL}</button>
@@ -3201,7 +3214,7 @@ function syncHistory() {
 function popLayer() {
   if (route.optPage) { if (route.optPage === 'opts' || route.optDirect) { route.optPage = null; route.optDirect = false; if (route.showResults) { nav.depth = layerDepth(); search(true); return; } } else route.optPage = 'opts'; }
   else if (route.detail && route.jmap) route.jmap = false;
-  else if (route.detail && route.info !== null) route.info = null;
+  else if (route.detail && route.info !== null) { route.info = null; if (route.infoTab === 'live') route.infoTab = 'journey'; }
   else if (route.detail) { nav.depth = layerDepth() - 1; backToList(); return; }
   nav.depth = layerDepth();
   render();
@@ -3286,7 +3299,7 @@ function renderJourney(el, j) {
     const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
     if (route.info !== null && jj.legs[route.info]?.dep) {
       el.innerHTML = infoHtml(jj, route.info);
-      el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; render(); window.scrollTo(0, 0); };
+      el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; if (route.infoTab === 'live') route.infoTab = 'journey'; render(); window.scrollTo(0, 0); };
       el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { route.infoTab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
       mountMaps(el, jj);
       return;
@@ -3700,13 +3713,25 @@ function wireDetail(el, j) {
   clearInterval(route.ltTimer);
   if (el.querySelector('.lt-bar')) route.ltTimer = setInterval(() => { if (route.detail === tripKey(j) && !document.hidden) refreshTrip(j); else clearInterval(route.ltTimer); }, 30_000);
   el.querySelector('[data-act="jmap"]')?.addEventListener('click', () => { route.jmap = true; render(); window.scrollTo(0, 0); });
+  // Live map of one train of a saved journey under way: the train page's map, full screen
+  el.querySelectorAll('[data-livemap]').forEach((b) => (b.onclick = () => {
+    const k = Number(b.dataset.livemap);
+    route.info = k;
+    route.infoTab = 'live';
+    render();
+    window.scrollTo(0, 0);
+    const l = j.legs[k];
+    const jobs = [loadTrust(l.dep.key), loadConsist(l.dep.key)];
+    if (!route.svc.has(l.dep.key)) jobs.push(service(l.dep.uid, l.dep.date).then((svc) => svc && (route.svc.set(l.dep.key, svc), loadParts(svc, l.dep.date))).catch(() => {}));
+    Promise.all(jobs).then(() => { if (route.info === k) render(); });
+  }));
   el.querySelectorAll('[data-info]').forEach((b) => (b.onclick = async () => {
     const k = Number(b.dataset.info);
     const l = j.legs[k];
     route.info = k;
+    route.infoTab = 'journey';
     render();
     window.scrollTo(0, 0);
-    route.infoTab = 'journey';
     const jobs = [loadTrust(l.dep.key), loadConsist(l.dep.key)];
     if (l.dep.atoc === 'LE') jobs.push(loadGa());
     jobs.push(loadOps(l.dep.atoc));
