@@ -686,7 +686,9 @@ async function refreshLive() {
       const callsTo = (x) => (x.dc || []).includes(l.to) || (x.cp || []).some((p) => p[0] === l.to);
       const before = got.services.filter((x) => x !== s && hm(x.std) !== null && diffMin(hm(x.std), want) > 0 && diffMin(hm(x.std), want) <= 90 && callsTo(x))
         .sort((p, q) => diffMin(hm(p.std), want) - diffMin(hm(q.std), want));
-      const run = before.findIndex((x) => !x.x);
+      // cancelled for this trip: the whole train, or just its stop where you get off (it ends short or is cut back)
+      const xHere = (x) => !!x.x || (x.cp || []).some((p) => p[0] === l.to && p[5]);
+      const run = before.findIndex((x) => !xHere(x));
       const prevXs = (run < 0 ? before : before.slice(0, run)).map((x) => x.std).reverse();
       route.live[liveKey(l)] = { e: departureEntry(s), arrLate, s, prevX: prevXs.length ? prevXs : null, alt: await otherRoutes(crs, l, s, got, want).catch(() => null) };
     }
