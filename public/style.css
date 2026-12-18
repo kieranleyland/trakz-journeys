@@ -2652,3 +2652,6 @@ html, a, button { -webkit-tap-highlight-color: transparent; }
   .db-tabbar a.on::before { content: ''; position: absolute; top: 0; left: 20%; right: 20%; height: 3px; background: var(--accent); }
   .db-tabbar a:active { opacity: .7; }
 }
+/* A live time beside the timetable at a stop on the way */
+.db-istop .db-tc span { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.db-istop .db-tc em { font: 600 15px/18px var(--font); font-style: normal; }

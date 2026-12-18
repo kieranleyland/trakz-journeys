@@ -1963,9 +1963,16 @@ const band = (mins, icon, text, cls = '') => `<div class="db-transfer ${cls}"><d
 const walkText = (s) => (s.m ? `${s.m < 1000 ? `${Math.round(s.m / 10) * 10}m` : `${(s.m / 1000).toFixed(1)}km`} by foot (approx. ${Math.max(1, s.mins)}min)` : `Walk to ${esc(s.to)} (approx. ${Math.max(1, s.mins)}min)`);
 
 /** Stops in between, as rows on the timeline: times on the left, a ring on the line, the name. */
-function stopRows(list, colour, xs = []) {
+/** The live time at a stop on the way, as the feed gives it (one time per stop), or nothing when it has none. */
+function liveAt(e, w) {
+  if (!e || e.x || w === null || w === undefined) return '';
+  if (e.delayed) return ' <em class="late">Delayed</em>';
+  if (typeof e.late !== 'number') return '';
+  return ` <em class="${e.late >= 1 ? 'late' : 'ok'}">${fmtWall(w + e.late * 60_000)}</em>`;
+}
+function stopRows(list, colour, xs = [], ents = null) {
   return list.map((x, i) => `<div class="db-istop ${xs[i] ? 'x' : ''}">
-      <div class="db-tc">${x.arrW !== null && x.arrW !== undefined ? `<span>${fmtWall(x.arrW)}</span>` : ''}${x.depW !== null && x.depW !== undefined && x.depW !== x.arrW ? `<span>${fmtWall(x.depW)}</span>` : ''}</div>
+      <div class="db-tc">${x.arrW !== null && x.arrW !== undefined ? `<span>${fmtWall(x.arrW)}${liveAt(ents?.get(x.crs), x.arrW)}</span>` : ''}${x.depW !== null && x.depW !== undefined && x.depW !== x.arrW ? `<span>${fmtWall(x.depW)}${x.arrW === null || x.arrW === undefined ? liveAt(ents?.get(x.crs), x.depW) : ''}</span>` : ''}</div>
       <div class="db-iline" aria-hidden="true" style="${colour ? `--lc:${esc(colour)}` : ''}"><i></i></div>
       <div class="db-iname">${esc(x.name)}</div>
       ${x.plat ? `<span class="db-ipl">Pl. ${esc(x.plat)}</span>` : '<span></span>'}
@@ -2149,7 +2156,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
       </div>
     </div>
-    ${open && svc ? stopRows(stops, undefined, midX) : ''}
+    ${open && svc ? stopRows(stops, undefined, midX, ents) : ''}
     ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: lastLeg, x: lv.arrX || allX, note: lastLeg ? 'Your stop' : 'Get off here' })}
   </section>`;
 }
