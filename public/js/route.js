@@ -3201,6 +3201,16 @@ const headDestHtml = (l, lv) => {
   return term ? destHtml(l.dep.dest, term) : endsHtml(headDest(l));
 };
 
+/** The train now starts further along its route than timetabled: its first stops (from the timetabled origin) are cancelled. */
+function startsLater(l, lv, svc) {
+  const sv = route.live[liveKey(l)]?.s;
+  if (lv.x || !sv) return false;
+  const rows = [...(sv.pc || []), ...(sv.cp || [])].filter((r) => r[0]);
+  const origin = (svc?.calls || []).find((c) => c.crs)?.crs;
+  if (rows.length && rows[0][5] && rows.some((r) => !r[5]) && (!origin || rows[0][0] === origin)) return true;
+  return !!origin && origin !== l.from && !!legPattern(l)?.missingCrs?.includes(origin);
+}
+
 function termBand(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
   const term = lv.x ? null : terminates(sv);
@@ -3236,7 +3246,10 @@ function infoHtml(j, k) {
     assocHtml(svc), lengthHtml(l, svc)].join('').trim();
   // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
   const pat = lv.x ? null : legPattern(l);
-  const bands = [
+  const later = startsLater(l, lv, svc);
+  const why = lv.reason || (route.live[liveKey(l)]?.s?.r ? shortReason(route.live[liveKey(l)].s.r) : '');
+  const bands = later ? [xNote(['Service alteration', why].filter(Boolean).join(' · '), 'jd-note'), termBand(l, { ...lv, reason: why }),
+    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
     // Ends here: the header already says "Terminates here", so only the reason
     lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
       : lv.x ? xNote([j.board ? 'Cancelled' : 'Trip is not possible', lv.reason].filter(Boolean).join(' · '), 'jd-note')
