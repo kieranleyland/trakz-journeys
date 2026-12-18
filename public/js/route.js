@@ -2340,7 +2340,9 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const n = svc ? stops.length : null;
   const fullX = lv.x && wholeX(l, lv);
   // Cancelled outright: red. Runs, but not where you need it, or late: amber
+  const altered = !lv.x && !!legPattern(l)?.x;
   const msg = lv.x ? (fullX ? causeOnly(lv.reason) || 'Cancelled' : alteration(lv.reason))
+    : altered ? alteration(lv.reason || shortReason(route.live[liveKey(l)]?.s?.r))
     : lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2) ? causeOnly(lv.reason) : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
@@ -2360,7 +2362,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
       <div class="db-body">
         <button class="db-stops jl-stops" data-stops="${k}" aria-expanded="${open}">${n === null ? 'Stops' : n ? `${n} stop${n === 1 ? '' : 's'}` : 'No stops'} · ${durMid(l.arr.arrW - l.dep.depW)}<span class="jl-caret ${open ? 'up' : ''}" aria-hidden="true"></span></button>
         ${open && !svc ? '<p class="db-small">Loading stops…</p>' : ''}
-        ${lv.x ? '' : patternHtml(legPattern(l))}
+        ${lv.x ? '' : (() => { const p = legPattern(l); return p?.x ? '' : patternHtml(p); })()}
         ${lv.x ? '' : lengthHtml(l, svc, true)}
         ${facilitiesHtml(svc)}
         ${onBoard && atSeat(l, svc) ? `<a class="db-atseat" href="${atSeat(l, svc)}" target="_blank" rel="noopener">${FAC_ICON.buffet}<span>Order food and drink to your seat</span><span class="db-chev">↗</span></a>` : ''}
