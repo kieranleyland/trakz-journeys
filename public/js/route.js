@@ -1846,6 +1846,8 @@ function settingsHtml() {
     : '<b>On your watch</b><span>See these journeys in the Trakz app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button><a class="jp-watch-get" href="https://trakz-app.pages.dev/#watch">Get the watch app</a>'}
     <p class="jp-watch-code" hidden></p></div>
     ${NATIVE && typeof NATIVE.checkUpdate === 'function' ? '<div class="jp-watch"><b>App updates</b><span>Trakz looks for a new build each time you open it.</span><button type="button" class="bd-btn" data-act="app-update">Check for updates</button></div>' : ''}
+    <div class="jp-watch"><b>Experimental: where to get off</b><span>Which side the doors open, and whether the way out is at the front, middle or rear of the train, at the stop you get off. Worked out from OpenStreetMap, so only where stations are mapped well, and it can be wrong: check the signs.</span>
+      <div class="st-modes" role="radiogroup" aria-label="Where to get off">${[[false, 'Off'], [true, 'On']].map(([v, label]) => `<button type="button" role="radio" aria-checked="${exitOn() === v}" data-exit-pick="${v}">${label}</button>`).join('')}</div></div>
     <div class="jp-watch"><b>About</b><span><a href="/privacy.html">Privacy</a> · <a href="/privacy.html#sources">Data sources</a> · <a href="https://github.com/kieranleyland/trakz-journeys" rel="noopener">Open source on GitHub</a></span></div>`;
 }
 /** Profile: your journeys, searches and settings on all your devices. */
@@ -1898,6 +1900,7 @@ function wireSettings(el) {
   wireWatch(el);
   wireProfile(el);
   el.querySelectorAll('[data-mode-pick]').forEach((b) => (b.onclick = () => { setMode(b.dataset.modePick); render(); }));
+  el.querySelectorAll('[data-exit-pick]').forEach((b) => (b.onclick = () => { storage.set('trakz.exitInfo', b.dataset.exitPick === 'true'); render(); syncNative(); syncWatch(); }));
 }
 
 /** Your saved journeys, as the watch app shows them (sent when the list changes, and when the app opens). */
@@ -2687,7 +2690,10 @@ function exitWord(crs, plat, prev) {
   const ws = ['front', 'middle', 'rear'].filter((w) => [...e[2]].some((z) => name[z] === w));
   return ws.length > 1 ? `${ws.slice(0, -1).join(', ')} and ${ws.at(-1)}` : ws[0] || '';
 }
+/** Experimental (Settings): door side and way out, from OpenStreetMap. Off unless turned on. */
+const exitOn = () => !!storage.get('trakz.exitInfo', false);
 function arrivalNote(crs, plat, prev) {
+  if (!exitOn()) return '';
   const d = doorSide(crs, plat, prev), x = exitWord(crs, plat, prev);
   return [d, x ? `Way out at the ${x}` : ''].filter(Boolean).join(' · ');
 }
@@ -2703,12 +2709,14 @@ function prevCall(l) {
 }
 /** Door side for every platform at the stop you get off, so the app can follow a platform change. */
 function doorsAt(l) {
+  if (!exitOn()) return {};
   const prev = prevCall(l);
   const out = {};
   if (prev) for (const p of Object.keys(sides?.[l.to] || {})) { const w = doorWord(l.to, p, prev); if (w) out[p] = w; }
   return out;
 }
 function exitsAt(l) {
+  if (!exitOn()) return {};
   const prev = prevCall(l);
   const out = {};
   if (prev) for (const p of Object.keys(sides?.[l.to] || {})) { const w = exitWord(l.to, p, prev); if (w) out[p] = w; }
