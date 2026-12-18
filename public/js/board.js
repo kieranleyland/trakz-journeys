@@ -588,7 +588,7 @@ function rowHtml(x, i) {
   // Bands across the card, as the mockup: red for a cancelled train (with why), grey for what else to know
   const bands = [];
   // The same rule as the journey views: red only for a cancellation here (the whole train: just the reason; only
-  // this stop: "Stop cancelled"), amber when the train runs but not as timetabled ("Service alteration - cause") or late
+  // this stop: "Stop cancelled"), amber when the train runs but not as timetabled ("Stops altered - cause") or late
   const why = l?.reason || shortReason(l?.s?.r) || st?.reason || '';
   if (st?.x) {
     const w = xWords(x, l?.s, st);

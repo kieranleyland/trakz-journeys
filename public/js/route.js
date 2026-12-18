@@ -1279,11 +1279,11 @@ function wholeX(l, lv) {
   const rows = [...(sv.pc || []), ...(sv.cp || [])].filter((r) => r[0]);
   return rows.length > 0 && rows.every((r) => r[5]) && !!lv.depX;
 }
-/** What a part-cancelled train's note says: "Service alteration - Shortage of train crew". */
+/** What a part-cancelled train's note says: "Stops altered - Shortage of train crew". */
 /**
  * The one note for a train, the same on results, journey details and the train page (and departures, in board.js):
  *   red   - the whole train is cancelled: just the reason (red already says cancelled)
- *   amber - it runs, but not as timetabled (stops cancelled, starts later, ends early): "Service alteration - cause";
+ *   amber - it runs, but not as timetabled (stops cancelled, starts later, ends early): "Stops altered - cause";
  *           or it runs late: the cause
  * { red: bool, text } or null. "Trip is not possible" is a separate red banner, shown by the journey views.
  */
@@ -2630,7 +2630,7 @@ function lengthChanges(l, svc) {
       const keep = new Set(b.map((x) => x[0]));
       const kept = a.map((x) => keep.has(x[0]));
       const front = kept.every(Boolean) || !kept.some(Boolean) ? null : kept[0] && !kept.at(-1) ? true : !kept[0] && kept.at(-1) ? false : null;
-      push({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units', units: a, unitsAfter: b, time: segs[k].fd });
+      (divides.has(at.crs) ? out.push.bind(out) : push)({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units', units: a, unitsAfter: b, time: segs[k].fd });
     }
     if (out.length) return out;
   }
@@ -2698,11 +2698,16 @@ function splitStrip(l, svc, x) {
     const seg = r && r.key !== l.dep.key ? r.segs.find((g) => g.u.some((v) => v[0] === u) && (!x.time || g.fd >= x.time)) : null;
     if (seg && r.d === String(l.dep.key).split('@')[1]) { next = { key: r.key, hc: r.hc, at: seg.fd, uid: r.uid, d: r.d }; if (route.detachedTo?.get(l.dep.key) !== r.key) (route.detachedTo ??= new Map()).set(l.dep.key, r.key); break; }
   }
+  // A timetabled divide here: where the other part goes, and that train
+  const tDate = String(l.dep.key).split('@')[1];
+  const part = (svc?.as || []).find(([k, , at]) => k === 'D' && at === x.crs);
+  const partTo = part?.[3] || '';
+  if (part) next = { key: partKey(part, tDate), uid: part[1], d: partDate(part, tDate) };
   const strip = cells.map((on, i) => `<i class="${on ? '' : 'off'}">${i + 1}</i>`).join('');
   return `<div class="db-divide"><b>Train divides here</b>
     <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
-    <p>${goOn ? `<span class="ok">Coaches ${goOn}</span> go on to ${esc(end)}` : `${x.after} of the ${x.before} coaches go on to ${esc(end)}`}${off ? `<br><span class="mute">Coaches ${off} are detached here</span>` : ''}</p>
-    ${next ? otherTrainHtml(next.key, next.uid, next.d, x.crs, `Coaches ${off || 'detached here'} then form`) : ''}
+    <p>${goOn ? `<span class="ok">Coaches ${goOn}</span> continue to ${esc(end)}.` : `${x.after} of the ${x.before} coaches continue to ${esc(end)}.`}${off ? `<br>${partTo ? `<span class="ok">Coaches ${off}</span> go to ${esc(partTo)}.` : `<span class="mute">Coaches ${off} are detached here.</span>`}` : ''}</p>
+    ${next ? otherTrainHtml(next.key, next.uid, next.d, x.crs, partTo ? `Coaches ${off || ''} to ${esc(partTo)}`.replace('  ', ' ') : `Coaches ${off || 'detached here'} then form`) : ''}
   </div>`;
 }
 /** Where other units join the train (from the unit allocation): the coaches from here, front to rear, the ones joining marked. */

@@ -92,8 +92,8 @@ export function shortReason(r) {
 
 /** A reason without where it happened ("Shortage of train crew at Guildford" -> "Shortage of train crew"). */
 export const causeOnly = (r) => String(r || '').replace(/\s+(at|near|between|in)\s+[A-Z][^.]*$/, '').trim();
-/** A train that runs, but not as timetabled: "Service alteration - Shortage of train crew". */
-export const alteration = (reason) => ['Service alteration', causeOnly(shortReason(reason))].filter(Boolean).join(' - ');
+/** A train that runs, but not as timetabled: "Stops altered - Shortage of train crew". */
+export const alteration = (reason) => ['Stops altered', causeOnly(shortReason(reason))].filter(Boolean).join(' - ');
 
 /** Where a partly cancelled train now ends: { name, crs, st, et } of its last running stop, here: true if that is the board station. */
 export function terminates(s) {
