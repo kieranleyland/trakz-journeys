@@ -2701,3 +2701,5 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .pf-link.bad { color: var(--late); margin-left: 12px; }
 .pf-note:empty { display: none; }
 .pf-note { margin: 8px 0 0; font: 500 13px/18px var(--font); color: var(--late); }
+.pf-join .bd-btn { align-self: flex-end; margin: 0 !important; height: 46px !important; min-height: 46px; padding: 0 18px !important; box-sizing: border-box; }
+.pf-join input { height: 46px; box-sizing: border-box; }
