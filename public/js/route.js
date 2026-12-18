@@ -3009,7 +3009,7 @@ function avantiNorthFirst(l, sv) {
 }
 /** What the timetable lists on board (first class, catering, bike reservations), and which coach positions aren't published. */
 /** Coach sequence: coach-by-coach formation where the operator publishes it, else units and coach count. */
-function coachesHtml(l, lv) {
+function coachesHtml(l, lv, mine = false) {
   const sv = route.live[liveKey(l)]?.s;
   const fm = sv?.fm || [];
   const cs = route.consist.get(l.dep.key);
@@ -3184,7 +3184,18 @@ function coachesHtml(l, lv) {
   }
   const shortNote = shorten && !dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>${partFor ? `Shortens at <b>${esc(name(shorten.crs))}</b>: the coaches marked with each place go that far.` : `${esc(lengthWords({ ...shorten, front: null }, wholeEnd).replace(' Make sure you are in the right part: see Coach sequence.', ''))} Which ones isn't published for this train yet: check the signs on the train.`}</span></p>` : '';
   const divideNote = dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>Divides at <b>${esc(name(dv[2]))}</b>: ${partFor ? `the coaches marked with each destination go there.` : `which coaches go to ${esc(wholeEnd)} and which to ${esc(dv[3])} isn't published for this train yet. Check the signs on the train.`}</span></p>` : '';
-  const strip = groups.map((g) => `<div class="db-unit">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
+  // On your journey: the coaches that get you where you're going, when only part of the train does
+  let yours = null;
+  if (mine && partFor) {
+    const stops = (svcC?.calls || []).filter((c) => !c.isPass && c.crs);
+    const iFrom = stops.findIndex((c) => c.crs === l.from && c.depW === l.dep.depW);
+    const iTo = stops.findIndex((c, n) => n > iFrom && c.crs === l.to);
+    const iSplit = stops.findIndex((c, n) => n > iFrom && c.crs === (dv ? dv[2] : shorten?.crs));
+    if (iTo > iSplit && iSplit >= 0) yours = (g) => partFor(g) === wholeEnd;
+  }
+  const yourNums = yours ? groups.filter(yours).flatMap((g) => coaches.slice(g.from, g.to).map((x, k) => x[0] || String(g.from + k + 1))) : [];
+  const yourNote = yourNums.length ? `<p class="db-yours"><b>Sit in coach${yourNums.length > 1 ? 'es' : ''} ${esc(yourNums.length > 1 ? `${yourNums[0]}–${yourNums.at(-1)}` : yourNums[0])}</b> for ${esc(name(l.to))}: only ${yourNums.length > 1 ? 'these go' : 'this goes'} beyond ${esc(name(dv ? dv[2] : shorten.crs))}.</p>` : '';
+  const strip = groups.map((g) => `<div class="db-unit ${yours ? (yours(g) ? 'yours' : 'notyours') : ''}">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
     </div>`).join('');
@@ -3209,7 +3220,7 @@ function coachesHtml(l, lv) {
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  return `${top}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
+  return `${top}${yourNote}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
 }
 
 /** A train of a saved journey that is under way (from 15 min before it leaves until it arrives). */
@@ -3338,7 +3349,7 @@ function infoHtml(j, k) {
     </header>
     <div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="${tab !== 'coaches'}">Stops</button><button role="tab" data-tab="coaches" aria-selected="${tab === 'coaches'}">Coach sequence</button></div>
     ${tab === 'coaches' ? '' : strip.html}`;
-  if (tab === 'coaches') return `${head}<div class="db-coachpage" data-credit="coach:${esc(l.dep.atoc || '')}">${coachesHtml(l, lv)}</div>`;
+  if (tab === 'coaches') return `${head}<div class="db-coachpage" data-credit="coach:${esc(l.dep.atoc || '')}">${coachesHtml(l, lv, !j.board)}</div>`;
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   // As the mockup: no date line for a train that runs today; another day says its date
   const topIn = [dateLong(l.dep.depW) === dateLong(wallNow()) ? '' : `<p>${dateLong(l.dep.depW)}</p>`,
