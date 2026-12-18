@@ -1709,7 +1709,46 @@ function tripsHtml() {
       <li><button class="jp-trip" data-trip="${i}">
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
         <small>${dayLabel(wallDate(t.depW))} · ${changesText(t.legs.length - 1)}${t.depW < now && t.arrW > now ? ' · <b class="ok">travelling now</b>' : ''}</small>
-      </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}`;
+      </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
+    <div class="jp-watch">${storage.get('trakz.watchToken', null)
+    ? '<b>Shown on your watch</b><span>Your saved journeys are sent to the Trakz Journeys watch app.</span><button type="button" class="bd-btn" data-act="watch-off">Unlink watch</button>'
+    : '<b>On your watch</b><span>See these journeys in the Trakz Journeys app for Wear OS.</span><button type="button" class="bd-btn" data-act="watch-link">Link a watch</button>'}
+    <p class="jp-watch-code" hidden></p></div>`;
+}
+
+/** Your saved journeys, as the watch app shows them (sent when the list changes, and when the app opens). */
+async function syncWatch() {
+  const token = storage.get('trakz.watchToken', null);
+  if (!token) return;
+  const trips = savedTrips().map((t) => ({
+    depW: t.depW, arrW: t.arrW,
+    legs: t.legs.map((l) => (l.kind === 'tube'
+      ? { kind: 'tube', from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), line: (l.t?.steps || []).filter((y) => y.kind === 'tube').map((y) => y.name).join(', ') || (l.t?.walk ? 'Walk' : ''), depW: l.depW, arrW: l.arrW }
+      : { from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), hc: l.dep.hc || '', dest: l.dep.dest || '', op: operatorName(l.dep.atoc) || '', depW: l.dep.depW, arrW: l.arr.arrW, plat: l.dep.plat || '', arrPlat: l.arr.plat || '' })),
+  }));
+  try { await fetch('/api/watch/trips', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, trips }) }); } catch { /* next time */ }
+}
+setTimeout(() => syncWatch(), 4_000);
+
+function wireWatch(el) {
+  el.querySelector('[data-act="watch-off"]')?.addEventListener('click', () => { storage.set('trakz.watchToken', null); render(); });
+  el.querySelector('[data-act="watch-link"]')?.addEventListener('click', async (e) => {
+    const p = el.querySelector('.jp-watch-code');
+    e.currentTarget.disabled = true;
+    try {
+      const r = await fetch('/api/watch/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const { code, token } = await r.json();
+      if (!code || !token) throw new Error('no code');
+      storage.set('trakz.watchToken', token);
+      await syncWatch();
+      p.hidden = false;
+      p.innerHTML = `On your watch, open Trakz Journeys, tap <b>Link to phone</b> and enter<strong>${esc(code.slice(0, 3))} ${esc(code.slice(3))}</strong>The code works for 10 minutes.`;
+    } catch {
+      p.hidden = false;
+      p.textContent = "Couldn't get a code. Check your connection and try again.";
+      e.currentTarget.disabled = false;
+    }
+  });
 }
 
 /** Switch between the search page and My journeys (bottom tab bar). */
@@ -3215,6 +3254,7 @@ function render() {
   }
   if (route.page === 'trips') {
     el.innerHTML = tripsHtml();
+    wireWatch(el);
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
     const r = favRoutes()[Number(b.dataset.fav)];
     if (!r) return;
@@ -3692,6 +3732,7 @@ function wireDetail(el, j) {
     storage.set('trakz.trips', all.some((t) => t.key === key) ? all.filter((t) => t.key !== key) : [...all, plain({ ...j, alt: altOf(j) })].slice(-20));
     render();
     syncPush();
+    syncWatch();
   };
   el.querySelector('[data-act="share"]').onclick = async () => {
     const text = `${name(j.legs[0].from)} → ${name(j.legs.at(-1).to)}, ${dayLabel(wallDate(j.depW))} ${fmtWall(j.depW)}–${fmtWall(j.arrW)}${j.legs.length > 1 ? ` (${viaText(j)})` : ''}`;
