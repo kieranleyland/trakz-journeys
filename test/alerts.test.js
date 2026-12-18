@@ -18,8 +18,8 @@ test('a late first train makes the change impossible, and says so', () => {
   assert.ok(st.missed.has(1));
   assert.equal(st.broken, true);
   const ev = tripEvents(trip, st, at(14, 5), name);
-  assert.ok(ev.some(([id, , title]) => id === 'd0' && title.startsWith('Delay')));
-  assert.ok(ev.some(([id, , title]) => id === 'm1' && title === "Change can't be made"));
+  assert.ok(ev.some(([id, , title]) => id === 'd0' && title === '2K10: departure is delayed by 15 min.'));
+  assert.ok(ev.some(([id, , title]) => id === 'm1' && title === "Your connection can't be made"));
   assert.ok(ev.some(([id]) => id === 'go'));
 });
 
@@ -29,7 +29,7 @@ test('change reminder five minutes before arriving', () => {
   const ev = tripEvents(trip, st, at(14, 16), name);
   const c = ev.find(([id]) => id === 'c0');
   assert.equal(c[2], 'Change at Ely');
-  assert.equal(c[3], 'Arrive 14:20, Pl. 2\nNext: 1N20 to Norwich at 14:30, Pl. 1 · 10 min to change');
+  assert.equal(c[3], 'Arrival at 14:20 on platform 2. Next: 1N20 to Norwich at 14:30 from platform 1, 10 min to change.');
   assert.equal(st.step, '0');
 });
 
