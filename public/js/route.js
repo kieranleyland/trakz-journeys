@@ -2546,6 +2546,10 @@ function coachesHtml(l, lv) {
     : Array.from({ length: n }, (_, i) => [String(i + 1), '?', null, null]);
   // The timetable says standard class only: every coach is 2nd class, even where the feed doesn't say
   if ((route.svc.get(l.dep.key)?.am || '').split('|')[0] === 'S') for (const x of coaches) if (x[1] === '?' || !x[1]) x[1] = 'S';
+  // Thameslink 700s on services with first class: the front coach is part first, part standard; the rear coach's
+  // first class is declassified, and the other coaches are standard
+  if (l.dep.atoc === 'TL' && units.length === 1 && fleetClass(units[0][1]) === '700' && coaches.length > 1
+    && (route.svc.get(l.dep.key)?.am || '').split('|')[0] === 'B') coaches.forEach((x, i) => { if (x[1] === '?' || !x[1]) x[1] = i === 0 ? 'M' : 'S'; });
   // A coach has a toilet when Darwin names its type, or gives it a working / out-of-order status
   const hasToilet = (toilet, status) => (toilet && !/^(None|Unknown)$/i.test(toilet)) || /^(Not)?InService$/i.test(status || '');
   const clsName = (c) => (c === 'F' ? 'First class' : c === 'M' ? 'First and Standard' : 'Standard class');
