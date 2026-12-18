@@ -3509,14 +3509,32 @@ async function longerChange(j, k, kOut, pick) {
     const best = on.sort((p, q) => p.arrW - q.arrW || q.depW - p.depW)[0];
     return best ? journey([...j.legs.slice(0, kOut), ...best.legs]) : null;
   }
+  // Earlier in: to the station you got off at (then the same way across), or straight to the one the next train
+  // leaves from (Thameslink into St Pancras instead of Great Northern into King's Cross and a walk)
   const origin = j.legs[0].from ?? j.legs[0].dep?.crs;
+  const across = kOut > k + 1 ? legArr(j.legs[kOut - 1]) - l.arr.arrW : 0;
+  const nowReady = l.arr.arrW + across; // when you're at the next train's station now
   const hi = l.arr.arrW - 60_000;
   const lo = hi - 4 * H;
   const dates = days(lo - 6 * H, hi);
-  const [here, there] = await Promise.all([stationCalls(origin, dates), stationCalls(at, dates)]);
-  const ins = (await planDeep(origin, at, here, there, lo - 2 * H, hi, dates, minChange, 1)).filter((o) => o.arrW < l.arr.arrW && o.legs.at(-1).kind !== 'tube' && o.legs.at(-1).dep.key !== next.dep.key);
-  const best = ins.sort((p, q) => q.arrW - p.arrW || q.depW - p.depW)[0];
-  return best ? journey([...best.legs, ...j.legs.slice(k + 1)]) : null;
+  const ends = [...new Set([at, next.from])];
+  const [here, ...theres] = await Promise.all([stationCalls(origin, dates), ...ends.map((e) => stationCalls(e, dates))]);
+  const cands = [];
+  for (let e = 0; e < ends.length; e++) {
+    const direct = ends[e] === next.from && ends[e] !== at;
+    const ins = await planDeep(origin, ends[e], here, theres[e], lo - 2 * H, direct ? nowReady : hi, dates, minChange, 1).catch(() => []);
+    for (const o of ins) {
+      const last = o.legs.at(-1);
+      if (last.kind === 'tube' || last.dep?.key === next.dep.key) continue;
+      const ready = o.arrW + (direct ? 0 : across);
+      if (ready >= nowReady || o.legs[0].dep?.key === j.legs[0].dep?.key) continue;
+      if (ready + (direct ? changeTime(next.from, minChange, last.dep?.atoc, next.dep?.atoc) : 0) > next.dep.depW) continue;
+      cands.push({ o, ready, legs: direct ? [...o.legs, ...j.legs.slice(kOut)] : [...o.legs, ...j.legs.slice(k + 1)] });
+    }
+  }
+  // Fewest changes, then the one that leaves latest (the least time lost at the start), then the latest there
+  const best = cands.sort((p, q) => p.o.legs.length - q.o.legs.length || q.o.depW - p.o.depW || q.ready - p.ready)[0];
+  return best ? journey(best.legs) : null;
 }
 
 function wireDetail(el, j) {
