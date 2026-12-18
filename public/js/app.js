@@ -19,6 +19,11 @@ import { applyDesign, currentDesign, openDesigns, setMode, currentMode } from '.
 }
 applyDesign(currentDesign().id);
 
+// Pull to refresh in the Android app: not while a finger is on a map, a sheet or anything that scrolls itself
+if (window.TrakzNative?.holdRefresh) {
+  const scrolls = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) { if (n.matches?.('.maplibregl-map, .mapboxgl-map, [role="dialog"]') || (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollTop > 0)) return true; } return false; };
+  document.addEventListener('touchstart', (e) => { try { window.TrakzNative.holdRefresh(scrolls(e.target)); } catch { /* old app */ } }, { passive: true, capture: true });
+}
 // Back in the Android app: close the page on top, then go to Home, and only then leave the app.
 // Every page opened on top of another is a pushed history entry; each one carries its depth.
 {
