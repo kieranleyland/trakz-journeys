@@ -194,6 +194,9 @@ export function extendJourneys(firsts, onwards, { minChange = 0, maxWait = MAX_W
  * Every direct train, plus the journeys with changes that no other journey beats
  * (leaves no earlier, arrives no later, with no more changes).
  */
+/** With stopovers: k gets to every stopover no later than j (else j has the longer stay and isn't beaten). */
+// (Only between trains leaving at different times: the same departure keeps its fewest-changes choice)
+export const viaNoLater = (k, j) => !k.viaArr || !j.viaArr || k.depW === j.depW || k.viaArr.every((t, i) => j.viaArr[i] === undefined || t <= j.viaArr[i]);
 export function bestJourneys(list, { alts = 0, wayOk = () => true } = {}) {
   const seen = new Set();
   const uniq = list.filter((j) => {
@@ -213,7 +216,7 @@ export function bestJourneys(list, { alts = 0, wayOk = () => true } = {}) {
   }
   const kept = new Set(pick.values());
   for (let i = uniq.length - 1; i >= 0; i--) if (!kept.has(uniq[i])) uniq.splice(i, 1);
-  const beats = (k, j) => k.depW >= j.depW && k.arrW <= j.arrW && k.changes <= j.changes
+  const beats = (k, j) => k.depW >= j.depW && k.arrW <= j.arrW && k.changes <= j.changes && viaNoLater(k, j)
     && (k.depW > j.depW || k.arrW < j.arrW || k.changes < j.changes);
   // A journey still waiting for TfL's real Tube times isn't dropped yet (its typical times are rough)
   // Nor does one with a bus or tram link drop others: whether that bus or tram exists is only known later
@@ -265,9 +268,12 @@ export function joinStops(firsts, onwards, stay, { minChange = 0, maxWait = MAX_
     }
     if (!best) continue;
     const { o, through } = best;
-    out.push(journey(through
+    const joined = journey(through
       ? [...j.legs.slice(0, -1), { ...last, to: o.legs[0].to, arr: o.legs[0].arr }, ...o.legs.slice(1)]
-      : [...j.legs, ...o.legs]));
+      : [...j.legs, ...o.legs]);
+    // When it gets to each stopover: getting there earlier is more time there, so it counts when comparing journeys
+    joined.viaArr = [...(j.viaArr || []), j.arrW];
+    out.push(joined);
   }
   return out;
 }

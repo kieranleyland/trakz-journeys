@@ -137,3 +137,16 @@ test('tight connections: down to 60% of the official time when allowed', async (
   assert.equal(changeTime('SVG'), 5 * 60_000);
   setChangeTimes({});
 });
+
+test('stopovers: an earlier train that gets to the stopover sooner is kept', () => {
+  const leg = (from, to, key) => ({ from, to, dep: { key } });
+  const J = (legs, d, a, via) => ({ legs, depW: d * M, arrW: a * M, changes: legs.length - 1, viaArr: [via * M] });
+  // Royston to Sheffield, 35 minutes at St Pancras: the 10:07 Thameslink is there at 10:52, the 10:18 (and a walk
+  // from King's Cross) at 11:05, both for the same train on
+  const tl = J([leg('RYS', 'STP', 'tl'), leg('STP', 'SHF', 'em')], 607, 844, 652);
+  const gn = J([leg('RYS', 'KGX', 'gn'), leg('KGX', 'STP', 'walk'), leg('STP', 'SHF', 'em')], 618, 844, 665);
+  assert.deepEqual(bestJourneys([tl, gn]).map((j) => j.legs[0].dep.key), ['tl', 'gn']);
+  // A later train that is also at the stopover no later still beats it
+  const fast = J([leg('RYS', 'STP', 'x'), leg('STP', 'SHF', 'em')], 610, 844, 650);
+  assert.deepEqual(bestJourneys([tl, fast]).map((j) => j.legs[0].dep.key), ['x']);
+});

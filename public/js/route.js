@@ -4,7 +4,7 @@ import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, dayLabel, storage, km, toWall, ukOffsetMs, getJSON } from './util.js';
 import { stationCalls, service, ttDates, dayAssoc, partKey, partDate } from './timetable.js';
 import { trustReason } from './reasons.js';
-import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, setChangeTimes, changeTime, setTight } from './plan.js';
+import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourneys, joinStops, journey, viaNoLater, setChangeTimes, changeTime, setTight } from './plan.js';
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
@@ -1723,7 +1723,7 @@ function slower(list) {
   const ch = (j) => j.changes ?? j.legs.length - 1;
   const idx = new Map(list.map((j, i) => [j, i]));
   // Same times: the one with fewer changes (or listed first) stands for both (Victoria or Circle line across London)
-  const beats = (k, j) => k !== j && k.depW >= j.depW && k.arrW <= j.arrW
+  const beats = (k, j) => k !== j && k.depW >= j.depW && k.arrW <= j.arrW && viaNoLater(k, j)
     && (k.depW > j.depW || k.arrW < j.arrW || ch(k) < ch(j) || (ch(k) === ch(j) && idx.get(k) < idx.get(j)));
   const hide = new Set(list.filter((j) => list.some((k) => beats(k, j))));
   const comfort = [...hide].filter((j) => list.filter((k) => beats(k, j)).every((k) => ch(j) < ch(k)))
