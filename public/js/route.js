@@ -2598,6 +2598,7 @@ function partLinks(svc, crs, l) {
       : k === 'J' ? `Joined here by the part from ${esc(end)}${hc ? `:${hc}` : ''}` : `Joins the train to ${esc(end)} here${hc ? `:${hc}` : ''}`;
     const mode = k === 'J' ? 'arr' : 'dep';
     if (k === 'D') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Part of the train divides here and goes on as')}</div>`;
+    if (k === 'J') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Joined here by', true)}</div>`;
     return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(key)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
   }).join('');
 }
@@ -2613,7 +2614,7 @@ function lengthChanges(l, svc) {
   const i0 = stops.findIndex((c) => c.crs === l.from);
   if (i0 < 0) return [];
   const after = stops.slice(i0);
-  const divides = new Set((svc.as || []).filter(([k]) => k === 'D').map(([, , crs]) => crs));
+  const divides = new Set((svc.as || []).filter(([k]) => k === 'D' || k === 'J').map(([, , crs]) => crs));
   const out = [];
   const push = (x) => { if (!divides.has(x.crs) && x.before && x.after && x.before !== x.after) out.push(x); };
   // 1. Units, section by section
@@ -2666,14 +2667,14 @@ function lengthChanges(l, svc) {
   return out;
 }
 /** Another train shown inline (the part that divides off, or the train detached coaches form): its stops from `crs`. */
-function otherTrainHtml(key, uid, date, crs, title) {
+function otherTrainHtml(key, uid, date, crs, title, upTo = false) {
   const o = route.svc.get(key);
   if (!o) { if (uid && !route.svcWant?.has(key)) { (route.svcWant ??= new Set()).add(key); service(uid, date).then((x) => { if (x) { route.svc.set(key, x); render(); } }).catch(() => {}); } return `<div class="db-other"><p class="db-other-h">${title}</p></div>`; }
   const calls = (o.calls || []).filter((c) => !c.isPass && c.crs);
   const at = calls.findIndex((c) => c.crs === crs);
-  const rest = calls.slice(at < 0 ? 0 : at);
+  const rest = upTo ? calls.slice(0, at < 0 ? calls.length : at + 1) : calls.slice(at < 0 ? 0 : at);
   const t = (c) => fmtWall(c.depW ?? c.arrW);
-  return `<div class="db-other"><p class="db-other-h">${title}${o.hc ? ` · <b>${esc(o.hc)}</b>` : ''}${rest.at(-1) ? ` to <b>${esc(rest.at(-1).name)}</b>` : ''}</p>
+  return `<div class="db-other"><p class="db-other-h">${title}${o.hc ? ` · <b>${esc(o.hc)}</b>` : ''}${upTo ? (rest[0] ? ` from <b>${esc(rest[0].name)}</b>` : '') : rest.at(-1) ? ` to <b>${esc(rest.at(-1).name)}</b>` : ''}</p>
     <ol class="db-other-calls">${rest.map((c, i) => `<li class="${i === 0 ? 'first' : i === rest.length - 1 ? 'last' : ''}"><span>${t(c)}</span><span>${esc(c.name)}</span></li>`).join('')}</ol>
     <a class="db-other-open" href="#board/${esc(crs)}/dep/${encodeURIComponent(key)}">Open this train ›</a></div>`;
 }
@@ -2716,12 +2717,18 @@ function joinStrip(l, svc, x) {
   const had = new Set(x.units.map((u) => u[0]));
   const cells = [];
   for (const u of x.unitsAfter) for (let i = 0; i < (u[2] || 0); i++) cells.push(!had.has(u[0]));
-  const n = cells.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
-  const join = n.length && n.at(-1) - n[0] === n.length - 1 ? (n.length > 1 ? `${n[0]}–${n.at(-1)}` : `${n[0]}`) : '';
+  const range = (on) => { const n = cells.map((v, i) => (v === on ? i + 1 : 0)).filter(Boolean); return n.length && n.at(-1) - n[0] === n.length - 1 ? (n.length > 1 ? `${n[0]}–${n.at(-1)}` : `${n[0]}`) : ''; };
+  const join = range(true);
+  const stay = range(false);
+  // A timetabled join here: where the joining part comes from, and that train
+  const tDate = String(l.dep.key).split('@')[1];
+  const part = (svc?.as || []).find(([k, , at]) => k === 'J' && at === x.crs);
+  const from = part?.[3] || '';
   const strip = cells.map((on, i) => `<i class="${on ? 'new' : ''}">${i + 1}</i>`).join('');
-  return `<div class="db-divide"><b>Coaches join here</b>
+  return `<div class="db-divide"><b>Train joins here</b>
     <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
-    <p>${join ? `<span class="ok">Coaches ${join}</span> join here` : `${x.after - x.before} coaches join here`}<br><span class="mute">${x.after} coaches go on to ${esc(end)}</span></p>
+    <p>${stay ? `<span class="ok">Coaches ${stay}</span> are already on this train.` : ''}${join ? `${stay ? '<br>' : ''}<span class="ok">Coaches ${join}</span> join${from ? ` from ${esc(from)}` : ' here'}.` : `${x.after - x.before} coaches join${from ? ` from ${esc(from)}` : ' here'}.`}<br><span class="mute">${x.after} coaches continue to ${esc(end)}.</span></p>
+    ${part ? otherTrainHtml(partKey(part, tDate), part[1], partDate(part, tDate), x.crs, `Coaches ${join || ''} from`.replace('  ', ' '), true) : ''}
   </div>`;
 }
 /** Words for a length change: "Only the front 5 of 10 coaches go beyond Cambridge" / "5 coaches are added at Cambridge". */
