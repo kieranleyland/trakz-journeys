@@ -2185,7 +2185,9 @@ async function watchTrips() {
       for (const [id, value, title, body] of tripEvents(j, st, now, name)) {
         if (done[id] === value) continue;
         done[id] = value;
-        if (!route.pushOn) notify(id, title, body, t.key); // the push server sends it otherwise
+        // The push server sends it otherwise, but a push can't reach a phone with no signal (underground): then
+        // the app tells you itself from the last live times it had (same tag, so a late push replaces it quietly)
+        if (!route.pushOn || !navigator.onLine) notify(id, title, body, t.key);
       }
     }
     storage.set('trakz.tripSent', sent);
@@ -2441,7 +2443,6 @@ function detailHtml(j) {
     <div class="db-legs ${live ? 'lt-legs' : ''}">${live ? (() => { const at = order.indexOf(ts.step); return parts.map((h) => { const id = /data-step="([^"]+)"/.exec(h)?.[1]; if (!id) return h; const i = order.indexOf(id); const cls = ts.step === 'end' || (at >= 0 && i < at) ? 'past' : i === at ? 'now' : ''; return h.replace('class="lt-step"', `class="lt-step ${cls}"`).replace(/(<div class="lt-step now"[^>]*>)/, '$1<p class="lt-here"><span>You are here</span></p>'); }).join(''); })() : parts.join('')}</div>
     ${j.arrW < now ? '<p class="db-past">Connection is in the past.</p>' : ''}
     ${live && (ts.broken || ts.risk.size) ? '<div class="lt-altwrap"><button type="button" class="lt-alt" data-act="alts">Search for alternatives</button></div>' : ''}
-    <p class="fineprint">Live train times: National Rail. Times are UK time. Check connections before you travel.</p>
     <div class="jd-foot"><button type="button" class="jd-save ${saved ? 'on' : ''}" data-act="save" aria-pressed="${saved}">${saved ? 'Saved' : 'Save journey'}</button><button type="button" class="jd-share" data-act="share">Share</button></div>`;
   if (!splitMap() || !track) return html;
   const cut = html.indexOf('<div class="db-sub');

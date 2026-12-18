@@ -1,6 +1,33 @@
-// Service worker for journey notifications only: it doesn't cache or intercept any requests.
+// Service worker: journey notifications, and a copy of the app on this phone so it (and your saved journeys,
+// which are kept on the phone) still open with no signal, e.g. underground. Live data is never stored.
+const SHELL = 'shell-v1';
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== SHELL) await caches.delete(k);
+  await self.clients.claim();
+})()));
+// The page itself, its scripts, styles, icons and the station list: from the network, the copy only when offline
+const offlineOk = (u) => (u.origin === self.location.origin && !u.pathname.startsWith('/api/'))
+  || (u.origin === 'https://trakz.pages.dev' && u.pathname === '/data/stations.json');
+self.addEventListener('fetch', (e) => {
+  const r = e.request;
+  if (r.method !== 'GET') return;
+  const u = new URL(r.url);
+  if (!offlineOk(u)) return;
+  e.respondWith((async () => {
+    const c = await caches.open(SHELL);
+    const key = r.mode === 'navigate' ? '/' : r;
+    try {
+      const res = await fetch(r);
+      if (res.ok) c.put(key, res.clone()).catch(() => {});
+      return res;
+    } catch (err) {
+      const hit = await c.match(key, { ignoreSearch: true });
+      if (hit) return hit;
+      throw err;
+    }
+  })());
+});
 // Closed-app notifications: the push carries nothing; fetch what's waiting for this phone and show it
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {

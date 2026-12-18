@@ -33,6 +33,15 @@ test('change reminder five minutes before arriving', () => {
   assert.equal(st.step, '0');
 });
 
+test('the whole plan stays on the lock screen for no-signal stretches', () => {
+  const lives = trip.legs.map((l) => legStatus(l, null));
+  const st = tripState(trip, lives, at(13, 55), 5 * M);
+  const plan = tripEvents(trip, st, at(13, 55), name).find(([id]) => id === 'plan');
+  assert.equal(plan[2], 'Your journey to Norwich');
+  assert.deepEqual(plan[3].split('\n').map((x) => x.replace(/, platform \w+/, '')), ['14:00 Cambridge: 2K10 to Kings Lynn', '14:30 Change at Ely: 1N20 to Norwich', '15:40 Arrive Norwich']);
+  assert.equal(tripEvents(trip, tripState(trip, lives, at(13, 40), 5 * M), at(13, 40), name).some(([id]) => id === 'plan'), false);
+});
+
 test('push: VAPID key made once, JWT signed for the push service', async () => {
   const store = new Map();
   const kv = { get: async (k) => (store.has(k) ? JSON.parse(store.get(k)) : null), put: async (k, v) => store.set(k, v) };

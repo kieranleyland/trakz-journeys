@@ -151,5 +151,19 @@ export function tripEvents(j, st, now, name) {
       say(`c${k}`, 1, last ? `Arriving at ${name(l.to)} soon` : `Change at ${name(l.to)} soon`, last ? `Expected at ${fmtWall(st.expArr(k))}.` : `Expected at ${fmtWall(st.expArr(k))}. ${nextText(k + 1)}`);
     }
   });
+  // The whole plan, kept on the lock screen from 10 min before the first train to arrival (replaced as times or
+  // platforms change), so the changes and platforms are there with no signal underground
+  if (!st.broken && now >= st.expDep(0) - 10 * MIN && now < st.expArr(j.legs.length - 1)) {
+    const lines = [];
+    j.legs.forEach((l, k) => {
+      if (l.kind === 'tube') { lines.push(nextText(k).replace(/^Then /, '').replace(/\.$/, '')); return; }
+      const at = k === 0 ? name(l.from) : `Change at ${name(l.from)}`;
+      lines.push(`${fmtWall(st.expDep(k))} ${at}${plat(k).replace(' from platform', ', platform')}: ${l.dep.hc} to ${l.dep.dest}`);
+    });
+    const last = j.legs.at(-1);
+    lines.push(`${fmtWall(st.expArr(j.legs.length - 1))} Arrive ${name(last.to)}`);
+    const body = lines.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join('\n');
+    say('plan', body, `Your journey to ${name(last.to)}`, body);
+  }
   return out;
 }
