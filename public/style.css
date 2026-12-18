@@ -2582,3 +2582,33 @@ html[data-theme="dark"] button.db-msg.x-note { color: #FFB4AB; }
 .x-note.jd-note + .x-note.jd-note { border-top: 1px solid color-mix(in srgb, var(--late) 25%, transparent); }
 button.db-msg.x-note, html[data-design="lists"] button.db-msg.x-note { width: 100%; margin: 12px 0; padding: 14px 16px; background: var(--md-error-container); color: var(--late); }
 html[data-theme="dark"] button.db-msg.x-note, html[data-theme="dark"] .x-note.jd-note { color: var(--late); }
+/* Departures / Arrivals as tabs, like Stops / Coach sequence: a line under both, the chosen one underlined */
+.bd-seg, .bd-top2 > .bd-seg { gap: 0; padding: 0; background: none; border-bottom: 1px solid var(--md-outline-variant); }
+.bd-seg button, .bd-top2 > .bd-seg button { flex: 1; height: auto; padding: 12px 8px 12px; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; box-shadow: none; color: var(--md-on-surface-variant); font: 600 16px/22px var(--font); }
+.bd-seg button[aria-selected="true"] { background: none; box-shadow: none; color: var(--md-on-surface); font-weight: 800; border-bottom-color: var(--late); }
+/* Red line along the bottom of every tab button; the chosen one thicker */
+.bd-seg, .bd-top2 > .bd-seg, .db-tabs { border-bottom: 1px solid var(--late); }
+.db-tabs button { margin-bottom: -1px; }
+/* Home, design B: saved journey first, a live board for your main route, shortcuts */
+.hm-b .hm-trip { margin-bottom: 4px; }
+.hm-board { margin: 16px 16px 0; padding: 14px 16px 10px; background: var(--card); }
+.hm-board-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hm-board-h b { font: 700 16px/22px var(--font); }
+.hm-board-h b i { font-style: normal; color: var(--md-on-surface-variant); }
+.hm-board-h a { font: 600 13px/18px var(--font); color: var(--accent); text-decoration: none; white-space: nowrap; }
+.hm-deps { list-style: none; margin: 8px 0 0; padding: 0; }
+.hm-deps li { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--md-outline-variant); font: 500 14px/19px var(--font); }
+.hm-deps li:first-child { border-top: 0; }
+.hm-deps li > b { font: 700 18px/22px var(--font-head); font-variant-numeric: tabular-nums; }
+.hm-deps li.x > b { text-decoration: line-through; color: var(--md-on-surface-variant); }
+.hm-deps li.na { display: block; color: var(--md-on-surface-variant); }
+.hm-deps .ok { color: var(--ok); } .hm-deps .lt { color: var(--late); } .hm-deps .wn { color: var(--warn); }
+.hm-alert { margin: 8px -16px -10px; padding: 12px 16px; background: var(--md-error-container); color: var(--late); font: 700 14px/19px var(--font); }
+.hm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 16px 0; }
+.hm-tile { display: flex; flex-direction: column; gap: 2px; padding: 14px; background: var(--card); color: var(--md-on-surface); text-decoration: none; min-height: 64px; }
+.hm-tile b { font: 700 15px/20px var(--font); }
+.hm-tile small { font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); }
+/* Back to home on the top-level pages */
+.pg-home { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--md-on-surface); }
+.pg-home svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; }
+.bd-titlebar > .pg-home { margin-right: 4px; }

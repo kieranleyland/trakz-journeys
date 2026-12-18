@@ -1565,12 +1565,25 @@ function homeHtml() {
       ${bars ? `<span class="jd-bars">${bars}</span>` : ''}
     </button>`;
   }
-  return `<div class="hm">
+  const lead = day.routes[0] || null;
+  const savedN = trips.filter((t) => t.arrW > now).length;
+  const here = lead?.from || favs[0]?.from || recent[0]?.from || null;
+  const tile = (href, t, sub) => `<a class="hm-tile" href="${href}"><b>${t}</b><small>${sub}</small></a>`;
+  return `<div class="hm hm-b">
     <h1 class="jp-hello">${greeting()}</h1>
-    ${day.routes.length ? `<section class="jp-yday" aria-label="Your day"><div class="jp-yday-h"><h3>Your day</h3><span class="jp-yday-sub">From ${day.from === 'your favourites' ? 'your favourite journeys' : day.from}</span></div><ul>${day.routes.map((r) => `
-      <li data-dayroute="${esc(`${r.from}|${r.to}`)}"><span class="jp-yday-dot"></span><span class="jp-yday-t"><b>${esc(name(r.from))} <i>→</i> ${esc(name(r.to))}</b><small>Checking live times…</small></span></li>`).join('')}</ul></section>` : ''}
-    <h3 class="hm-h">Your saved journey</h3>
-    ${tripCard || `<div class="jp-nosaved"><span class="hm-bigic">${ICON.info}</span><b>You have no saved journeys</b><span>Save a journey from its details page to follow it live here.</span><a class="jp-plan" href="#route">Plan a journey</a></div>`}
+    ${tripCard ? `<h3 class="hm-h">Your next saved journey</h3>${tripCard}` : ''}
+    ${lead ? `<section class="hm-board" data-homeboard="${esc(`${lead.from}|${lead.to}`)}" aria-label="Next trains">
+      <div class="hm-board-h"><b>${esc(name(lead.from))} <i>→</i> ${esc(name(lead.to))}</b><a href="#board/${esc(lead.from)}/dep">Next trains</a></div>
+      <ul class="hm-deps"><li class="na">Checking live times…</li></ul>
+      <p class="hm-alert" hidden></p>
+    </section>` : ''}
+    ${tripCard || lead ? '' : `<div class="jp-nosaved"><span class="hm-bigic">${ICON.info}</span><b>You have no saved journeys</b><span>Save a journey from its details page to follow it live here.</span></div>`}
+    <nav class="hm-grid" aria-label="Shortcuts">
+      ${tile('#route', 'Plan a journey', here ? `From ${esc(name(here))}` : 'Anywhere to anywhere')}
+      ${tile(here ? `#board/${esc(here)}/dep` : '#board', 'Departures', here ? esc(name(here)) : 'Any station')}
+      ${tile('#trips', 'My journeys', savedN ? `${savedN} saved` : 'None saved')}
+      ${tile('https://trakz.pages.dev/#map', 'Live map', 'Trains running now')}
+    </nav>
     ${favs.length ? `<h3 class="hm-h">Favourite journeys</h3><ul class="hm-list">${favs.map((r, i) => routeRow(r, 'fav', i, 'Next trains…')).join('')}</ul>` : ''}
     ${recent.length ? `<h3 class="hm-h">Recent searches</h3><ul class="hm-list">${recent.map((r, i) => routeRow(r, 'rec', i, r.via ? `via ${esc(name(r.via))}` : 'Search again')).join('')}</ul>` : ''}
     <button type="button" class="jp-fab" data-act="mode" data-to="${document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'}" aria-label="${document.documentElement.dataset.theme === 'dark' ? 'Switch to day mode' : 'Switch to night mode'}">${document.documentElement.dataset.theme === 'dark' ? SUN : MOON}</button>
@@ -1579,6 +1592,7 @@ function homeHtml() {
 
 function wireHome(el) {
   fillDay(el);
+  fillBoard(el);
   const go = (r) => { if (!r) return; location.hash = `#route/${encodeURIComponent(r.from)}/${encodeURIComponent(r.to)}`; };
   const favs = favRoutes().filter((r) => knownEnd(r.from) && knownEnd(r.to));
   const recent = storage.get('trakz.recentRoutes', []).filter((r) => knownEnd(r.from) && knownEnd(r.to));
@@ -1635,13 +1649,40 @@ async function dayStatus(from, to) {
   const dest = name(to).split(/ \(| International| Central| Parkway/)[0].toLowerCase();
   const msg = got.msgs.find((m) => plainText(m).toLowerCase().includes(dest)) || null;
   const next = mine.filter((x) => !departureEntry(x)?.x && /^\d\d:\d\d$/.test(x.std || '')).map((x) => x.std).sort().slice(0, 3);
-  const v = { n: mine.length, xs, late, why: [...why][0] || null, msg, next };
+  const rows = mine.filter((x) => /^\d\d:\d\d$/.test(x.std || '') && !departureEntry(x)?.done && !gone(x)).sort((p, q) => (p.std < q.std ? -1 : 1)).slice(0, 3)
+    .map((x) => ({ std: x.std, op: x.op ? operatorName(x.op) || '' : '', e: departureEntry(x), plat: x.plat || '' }));
+  const v = { n: mine.length, xs, late, why: [...why][0] || null, msg, next, rows };
   dayCache.set(k, { at: Date.now(), v });
   return v;
 }
 
 /** Text of a notice that may hold HTML (parsed in an inert document: nothing in it loads or runs). */
 const plainText = (h) => (new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
+const hhmm = (m) => { const v = ((m % 1440) + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
+/** Home: the next three trains on the lead route, live, and one line on anything wrong. */
+function fillBoard(el) {
+  const sec = el.querySelector('[data-homeboard]');
+  if (!sec) return;
+  const [from, to] = sec.dataset.homeboard.split('|');
+  dayStatus(from, to).then((v) => {
+    if (!sec.isConnected) return;
+    const ul = sec.querySelector('.hm-deps');
+    if (!v) { ul.innerHTML = '<li class="na">Live times are not available right now</li>'; return; }
+    if (!v.rows.length) { ul.innerHTML = '<li class="na">No direct trains in the next 2 hours</li>'; }
+    else ul.innerHTML = v.rows.map((r) => {
+      const e = r.e;
+      const st = !e ? '' : e.x ? '<span class="lt">Cancelled</span>' : e.delayed ? '<span class="lt">Delayed</span>' : e.late > 0 ? `<span class="${e.late >= 5 ? 'lt' : 'wn'}">Expected ${hhmm(hm(r.std) + e.late)}</span>` : '<span class="ok">On time</span>';
+      return `<li${e?.x ? ' class="x"' : ''}><b>${esc(r.std)}</b><span>${esc(r.op)}${st ? `<br>${st}` : ''}</span>${r.plat ? `<span class="lx-pl">Pl. ${esc(r.plat)}</span>` : ''}</li>`;
+    }).join('');
+    const bits = [];
+    if (v.xs) bits.push(`${v.xs} cancelled`);
+    if (v.late) bits.push(`${v.late} delayed`);
+    const p = sec.querySelector('.hm-alert');
+    const txt = bits.length ? `${bits.join(', ')}${v.why ? `: ${v.why}` : ''}` : v.msg ? plainText(v.msg) : '';
+    if (txt) { p.hidden = false; p.textContent = txt; }
+  });
+}
+
 function fillDay(el) {
   el.querySelectorAll('[data-dayroute]').forEach(async (li) => {
     const [from, to] = li.dataset.dayroute.split('|');
@@ -1663,7 +1704,7 @@ function tripsHtml() {
   const trips = savedTrips();
   const now = wallNow();
   return `
-    <header class="db-head"><div class="db-titles"><h2>My journeys</h2><p>Saved on this device</p></div></header>
+    <header class="db-head"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div class="db-titles"><h2>My journeys</h2><p>Saved on this device</p></div></header>
     ${trips.length ? `<ul class="jp-saved">${trips.map((t, i) => `
       <li><button class="jp-trip" data-trip="${i}">
         <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
@@ -3173,7 +3214,7 @@ const DOT_I = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>';
 function planTop(extra = '') {
   const a = state.stationByCrs.get(route.from), b = state.stationByCrs.get(route.to);
   return `<header class="jp-top">
-    <div class="bd-titlebar"><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${DOT_I}</span>${stationInput('from', a, 'From')}</label><span class="narrow-only">${modeBtn()}</span>${extra}</div>
+    <div class="bd-titlebar"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${DOT_I}</span>${stationInput('from', a, 'From')}</label><span class="narrow-only">${modeBtn()}</span>${extra}</div>
     ${route.via && state.stationByCrs.get(route.via) ? `<div class="bd-titlebar jp-viabar"><button type="button" class="cxc-via" data-optdirect="via"><span class="cxc-viaic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M12 9.5v5"/></svg></span>${esc(stopsText())}</button></div>` : ''}
     <div class="bd-titlebar"><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${PIN_I}</span>${stationInput('to', b, 'To')}</label><button type="button" class="db-iconbtn jp-topswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button></div>
   </header>`;

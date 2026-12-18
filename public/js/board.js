@@ -767,7 +767,7 @@ function render() {
     <div class="db-search bd-stack"><div class="db-search-form">
       <div class="bd-top2">
         <div class="bd-titlebar">
-          <label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station, headcode or unit number" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station, headcode or unit number"></label>
+          <a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input data-end="board" value="${esc(st?.n || '')}" placeholder="Station, headcode or unit number" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="jp-sugg" aria-label="Station, headcode or unit number"></label>
           <span class="narrow-only">${modeBtn()}</span>
         </div>
         ${stop ? '' : `<div class="bd-seg" role="tablist" aria-label="Departures or arrivals"><button type="button" role="tab" data-view="dep" aria-selected="${VIEW.v === 'dep'}">Departures</button><button type="button" role="tab" data-view="arr" aria-selected="${VIEW.v === 'arr'}">Arrivals</button></div>`}
