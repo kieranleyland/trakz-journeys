@@ -2736,3 +2736,19 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .db-repay .db-ic { font-weight: 700; color: var(--accent); }
 .db-repay p { margin: 0 0 4px; }
 .db-repay a { color: var(--accent); font-weight: 600; }
+
+/* Home on a wide screen: one centred column, edges lined up, the four shortcuts in a row */
+@media (min-width: 1000px) {
+  .page-body:has(> .hm) { max-width: 1040px; margin: 0 auto; }
+  .hm { padding-bottom: 48px; }
+  .hm-top { display: flex; align-items: center; justify-content: space-between; padding: 32px 0 4px; }
+  .hm .jp-hello { padding: 0; }
+  .hm-gear { margin-right: -10px; }
+  .hm-grid { grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 0; }
+  .hm-tile { min-height: 76px; padding: 16px; justify-content: center; }
+  .hm-trip { width: 100%; margin: 0; }
+  .hm-board, .hm-list, .hm .jp-nosaved, .hm .jp-yday { margin-left: 0; margin-right: 0; }
+  .hm-board { margin-top: 24px; }
+  .hm-h { margin: 28px 0 10px; }
+  .page:has(.hm) .site-foot { max-width: 1040px; margin-left: auto; margin-right: auto; padding-left: 24px; padding-right: 24px; }
+}
