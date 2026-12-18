@@ -2785,7 +2785,9 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .db-divide > .db-other:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .db-other-h { margin: 0 0 6px; }
 .db-other-calls { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 3px dashed var(--accent); }
-.db-other-calls li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; padding: 3px 0; font: 500 13px/18px var(--font); }
+.db-other-calls li, .db-calls .db-other-calls li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; padding: 3px 0; font: 500 13px/18px var(--font); }
+.db-calls .db-other-calls li { color: var(--md-on-surface); position: static; background: none; }
+.db-calls .db-other-calls li::before, .db-calls .db-other-calls li::after { content: none; display: none; }
 .db-other-calls li span:first-child { font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 .db-other-calls li.first span:last-child, .db-other-calls li.last span:last-child { font-weight: 700; }
 .db-other-open { display: inline-block; margin-top: 6px; color: var(--accent); font: 600 13px/18px var(--font); text-decoration: none; }

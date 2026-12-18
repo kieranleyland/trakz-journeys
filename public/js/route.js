@@ -2678,7 +2678,7 @@ function otherTrainHtml(key, uid, date, crs, title, upTo = false) {
   const t = (c) => fmtWall(c.depW ?? c.arrW);
   return `<div class="db-other"><p class="db-other-h">${title}${o.hc ? ` · <b>${esc(o.hc)}</b>` : ''}${upTo ? (rest[0] ? ` from <b>${esc(rest[0].name)}</b>` : '') : rest.at(-1) ? ` to <b>${esc(rest.at(-1).name)}</b>` : ''}</p>
     <ol class="db-other-calls">${rest.map((c, i) => `<li class="${i === 0 ? 'first' : i === rest.length - 1 ? 'last' : ''}"><span>${t(c)}</span><span>${esc(c.name)}</span></li>`).join('')}</ol>
-    <a class="db-other-open" href="#board/${esc(crs)}/dep/${encodeURIComponent(key)}">Open this train ›</a></div>`;
+    <a class="db-other-open" href="#board/${esc(upTo ? rest[0]?.crs || crs : crs)}/dep/${encodeURIComponent(key)}">Open this train ›</a></div>`;
 }
 /**
  * Where the train divides (from the unit allocation): the coaches front to rear, the ones going on solid and the
@@ -3237,9 +3237,12 @@ function liveMapOk(j, l, lv) {
  * Stops in Darwin's live calling points that the timetable doesn't have (a diverted train: 2W08 Harwich to
  * Cambridge sent to Ely instead), put in Darwin's order after the stop before them.
  */
-function withLiveStops(calls, s, nearW) {
-  const rows = [...(s?.pc || []), ...(s?.cp || [])];
-  if (!rows.length) return calls;
+function withLiveStops(calls, s, nearW, joinsAt = null) {
+  let rows = [...(s?.pc || []), ...(s?.cp || [])];
+  // A part that joins another train (1C33 into 1M32 at Carstairs): Darwin lists the joined train's stops after
+  // there, which aren't this train's
+  if (joinsAt) { const n = rows.findIndex((r) => r[0] === joinsAt); if (n >= 0) rows = rows.slice(0, n + 1); }
+  if (!rows.length || !Number.isFinite(nearW)) return calls;
   const out = [...calls];
   const day = Math.floor(nearW / 86_400_000) * 86_400_000;
   const wallOf = (t) => { const m = hm(t); if (m === null) return null; let w = day + m * 60_000; if (w < nearW - 12 * H) w += 24 * H; return w; };
@@ -3369,7 +3372,9 @@ function infoHtml(j, k) {
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;
   const st = state.stationByCrs;
   const sLive = route.live[liveKey(l)]?.s;
-  const calls = withLiveStops(svc.calls.filter((x) => !x.isPass), sLive, l.dep.depW);
+  const ttCalls = svc.calls.filter((x) => !x.isPass);
+  const calls = withLiveStops(ttCalls, sLive, l.dep.depW ?? l.arr?.arrW ?? ttCalls.find((c) => (c.depW ?? c.arrW) !== null)?.depW,
+    (svc.as || []).find(([k]) => k === 'j')?.[2] || null);
   const v = live?.v ?? 0;
   // Darwin's estimates for the boarding station and every later stop (before TRUST has seen the train)
   const iFrom = calls.findIndex((c) => c.crs === l.from);
