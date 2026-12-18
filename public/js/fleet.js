@@ -239,7 +239,8 @@ const UNIT_PLAN = {
     '139': { 1: { pos: { 0: ['access'] }, every: [['access', 'Accessible boarding point']] } },
     '323': { 3: { pos: { 1: ['access', 'atoilet'] } } },
     '730/0': { 3: { pos: { 1: ['access', 'atoilet'] }, every: [['access', '2 accessible boarding points']] } },
-    '730/2': { 5: { pos: { 2: ['access', 'atoilet'] }, every: [['access', '2 accessible boarding points']] } },
+    // Standard toilets in carriages 2 and 4 (from the user; the same either way round)
+    '730/2': { 5: { pos: { 1: ['toilet'], 2: ['access', 'atoilet'], 3: ['toilet'] }, every: [['access', '2 accessible boarding points']] } },
   },
   // GWR Fleet Accessibility Data (Dec 2025, open licence). Only what is the same at both ends of a unit, since the
   // feeds don't say which way it faces: 9-car IETs have an accessible toilet, boarding point and 2 wheelchair
@@ -267,7 +268,7 @@ const ALL_ON = [['ac', 'Air conditioning'], ['wifi', 'Free Wi-Fi'], ['power', 'P
 const OPERATOR = { LE: { every: ALL_ON } };
 UNIT_PLAN.CC = { '720': { any: { pos: {}, every: ALL_ON } } };
 // West Midlands Trains class 730/2 (London Northwestern): air conditioning, Wi-Fi, plug sockets, bicycle space,
-// toilets and accessible space. Every coach: the first three; the rest are placed by coach where the feed says
+// toilets and accessible space. Every coach: the first three; toilets in carriages 2 and 4, the accessible one in 3
 UNIT_PLAN.LM['730/2'][5].every = [...ALL_ON, ...UNIT_PLAN.LM['730/2'][5].every];
 /** Operator-wide features: { every: [[key, words]] } for every coach. */
 export const operatorFeats = (atoc) => OPERATOR[atoc] || { every: [] };
