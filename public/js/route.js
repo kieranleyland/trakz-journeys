@@ -1254,7 +1254,7 @@ function connCard(j, i, now) {
   const band = cancelled ? xNote('Trip is not possible', 'lx-note') + (reason ? xNote(reason, 'lx-note') : '')
     : warn ? `<div class="lx-band">${WARN}<span>${esc(warn)}</span></div>`
     : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
-    : late ? xNote(reason || `Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
+    : late ? warnNote(reason || `Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
   return `
     <li class="conn cx lx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" data-key="${esc(tripKey(j))}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
       <div class="lx-top">
@@ -1267,6 +1267,10 @@ function connCard(j, i, now) {
     </li>`;
 }
 /** A delay or cancellation as one red line with a ! in a circle (as the departures board). */
+/** A reason without where it happened ("Shortage of train crew at Guildford" -> "Shortage of train crew"). */
+const causeOnly = (r) => String(r || '').replace(/\s+(at|near|between|in)\s+[A-Z][^.]*$/, '').trim();
+/** Amber note: the train runs but late or altered (red is for cancellations). */
+const warnNote = (t, cls = '') => xNote(t, `${cls} warn`);
 const xNote = (t, cls = '') => `<div class="x-note ${cls}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
 /** "1h 54m", "46m" */
 const durMid = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
@@ -3257,8 +3261,8 @@ function termBand(l, lv) {
   const sv = route.live[liveKey(l)]?.s;
   const term = lv.x ? null : terminates(sv);
   // The header already shows the new destination (the old one crossed out): only the reason, when there is one
-  if (!term || term.here || !sv.r || lv.reason) return '';
-  return xNote(shortReason(sv.r), 'jd-note');
+  if (!term || term.here) return '';
+  return warnNote(['Service alteration', causeOnly(lv.reason || shortReason(sv.r))].filter(Boolean).join(' - '), 'jd-note');
 }
 
 function infoHtml(j, k) {
@@ -3290,15 +3294,15 @@ function infoHtml(j, k) {
   const pat = lv.x ? null : legPattern(l);
   const later = startsLater(l, lv, svc);
   const why = lv.reason || (route.live[liveKey(l)]?.s?.r ? shortReason(route.live[liveKey(l)].s.r) : '');
-  const bands = later ? [xNote(['Service alteration', why].filter(Boolean).join(' · '), 'jd-note'), termBand(l, { ...lv, reason: why }),
-    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
+  const bands = later ? [warnNote(['Service alteration', causeOnly(why)].filter(Boolean).join(' - '), 'jd-note'), 
+    pat ? `<div class="jd-band ${pat.x ? 'warn' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
     // Ends here: the header already says "Terminates here", so only the reason
     lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
       : lv.x ? xNote(j.board ? 'Cancelled' : 'Trip is not possible', 'jd-note') + (lv.reason ? xNote(lv.reason, 'jd-note') : '')
-      : lv.reason ? xNote(lv.reason, 'jd-note') : '',
+      : termBand(l, lv) ? '' : lv.reason ? warnNote(lv.reason, 'jd-note') : '',
     // Ends short of its destination: Darwin's reason, unless it's already shown above
     termBand(l, lv),
-    pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
+    pat ? `<div class="jd-band ${pat.x ? 'warn' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');
   const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;

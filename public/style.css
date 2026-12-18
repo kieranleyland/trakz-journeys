@@ -2764,3 +2764,10 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .db-divide .mute { color: var(--md-on-surface-variant); }
 .db-divide .db-partlink { margin: 8px 0 0; }
 .db-coaches i.new { background: none; border: 2px solid var(--accent); color: var(--accent); line-height: 14px; }
+/* Amber: the train runs, but late or altered (red is only for cancellations) */
+.x-note.warn, .x-note.warn.jd-note, .x-note.warn.lx-note { background: var(--band-amber, #FCEFD2) !important; color: var(--band-amber-ink, #5A3B00) !important; }
+.x-note.warn .x-ni { background: currentColor; color: var(--band-amber, #FCEFD2); }
+.x-note.lx-note.warn { padding: 10px 14px; }
+.jd-band.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
+.jd-band.warn .ico-x circle { fill: currentColor; }
+.jd-band.warn .ico-x path { stroke: var(--band-amber, #FCEFD2); }
