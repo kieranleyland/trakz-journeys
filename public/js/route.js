@@ -693,7 +693,7 @@ async function refreshLive() {
   }));
   // The other part of a train that divides or joins: its units say which coaches go where
   const parts = legs.flatMap((l) => (route.svc.get(l.dep.key)?.as || []).map((row) => partKey(row, String(l.dep.key).split('@')[1])));
-  await Promise.all([loadConsists([...legs.map((l) => l.dep.key), ...parts]), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {}), loadIslands()]);
+  await Promise.all([loadConsists([...legs.map((l) => l.dep.key), ...parts]), legs.some((l) => l.dep.atoc === 'CC') ? loadC2c() : null, loadUsual(legs.map((l) => l.dep.atoc)).catch(() => {}), loadIslands(), loadSides()]);
   if (route.rows.some(hasTube)) route.tflStatus = await tflStatus().catch(() => route.tflStatus);
   const open = route.detail && route.rows.find((x) => tripKey(x) === route.detail);
   if (open) await loadTfl(open);
@@ -2297,6 +2297,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const msg = lv.reason && (lv.x || lv.delayed || (lv.dep ?? 0) >= 2) ? (lv.x ? `Cancelled · ${lv.reason}` : lv.reason) : lv.x ? 'Cancelled' : '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
+  const door = svc && !lv.arrX && !allX ? doorSide(l.to, l.arr.plat, stops.length ? stops[stops.length - 1].crs : l.from) : '';
   return `<section class="db-leg jl cat-${trainCat(l.dep)}">
     <div class="jl-head">
       <span class="db-badge jl-badge cat-${trainCat(l.dep)}">${esc(svcName(l.dep))}</span>
@@ -2319,7 +2320,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
       </div>
     </div>
     ${open && svc ? stopRows(stops, undefined, midX, ents) : ''}
-    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: lastLeg, x: lv.arrX || allX, note: lastLeg ? 'Your stop' : 'Get off here' })}
+    ${dbStop(l.to, dbTime(l.arr.arrW, lv.arr, lv.arr !== null, false), l.arr.plat, { last: lastLeg, x: lv.arrX || allX, note: (lastLeg ? 'Your stop' : 'Get off here') + (door ? ` · ${door}` : '') })}
   </section>`;
 }
 
@@ -2634,6 +2635,21 @@ function assocHtml(svc) {
 let islands = null, islandsP = null;
 const loadIslands = () => (islandsP ??= fetch('/data/islands.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => { islands = x; }));
 const platNo = (p) => String(p || '').trim().toUpperCase();
+// Which side the doors open, from OpenStreetMap: each platform's track bearing and the side the platform is on
+let sides = null, sidesP = null;
+const loadSides = () => (sidesP ??= fetch('/data/sides.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((x) => { sides = x; }));
+function doorSide(crs, plat, prev) {
+  const e = sides?.[crs]?.[platNo(plat)];
+  const p = state.stationByCrs.get(prev), q = state.stationByCrs.get(crs);
+  if (!e || !p?.la || !q?.la) return '';
+  if (e[1] === 'B') return 'Doors may open on either side';
+  const r = Math.PI / 180;
+  const tb = Math.atan2((q.lo - p.lo) * Math.cos(((p.la + q.la) / 2) * r), q.la - p.la);
+  const c = Math.cos(tb - e[0] * r);
+  if (Math.abs(c) < 0.3) return '';
+  const side = (c > 0) === (e[1] === 'L') ? 'left' : 'right';
+  return `Doors open on the ${side}`;
+}
 const samePlat = (l, next, nlv) => {
   const a = platNo(l.arr?.plat);
   const d = platNo(nlv?.plat || next.dep?.plat);
