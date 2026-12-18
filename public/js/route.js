@@ -2509,15 +2509,15 @@ function detailHtml(j) {
   const track = j.legs.find((l) => l.dep?.uid);
   const updated = route.liveAt ? (now - route.liveAt < 90_000 ? 'Updated now' : `Updated ${fmtWall(route.liveAt)}`) : 'Timetable';
   const html = `
-    <header class="db-head jd-head">
+    <div class="jd-stick"><header class="db-head jd-head">
       <button class="db-iconbtn" data-act="results" aria-label="Back to connections">${ICON.chevL}</button>
       <div class="jd-titles"><span class="jd-date">${new Date(dateWallMs(wallDate(j.depW))).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long' }).replace(',', '')} · ${updated}</span><h2>${esc(name(j.legs[0].from))} to ${esc(name(j.legs.at(-1).to))}</h2><span class="jd-sum">${fmtWall(j.depW)} – ${fmtWall(j.arrW)} · ${durMid(j.arrW - j.depW)} · ${j.changes === 0 ? 'Direct' : `${j.changes} change${j.changes === 1 ? '' : 's'}`}</span></div>
       ${track ? `<button class="jd-map narrow-only" data-act="jmap" aria-label="Show on map">${ICON.map}</button>` : ''}
     </header>
     <div class="db-sub jd-over">${overviewHtml(j)}</div>
     ${live ? `<div class="lt-bar"><button type="button" class="lt-btn" data-act="lt-refresh" aria-label="Refresh live times">${REFRESH}</button><span><b>Live tracking</b><small>${route.liveAt ? `Updated ${fmtWall(route.liveAt)}` : 'Timetable times'}</small></span>
-      <button type="button" class="lt-btn lt-bell ${tripAlertsOn(tripKey(j)) ? 'on' : ''}" data-act="lt-alerts" aria-pressed="${tripAlertsOn(tripKey(j))}">${BELL}<span>${tripAlertsOn(tripKey(j)) ? 'Notifications on' : 'Notify me'}</span></button></div>
-      ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : ''}
+      <button type="button" class="lt-btn lt-bell ${tripAlertsOn(tripKey(j)) ? 'on' : ''}" data-act="lt-alerts" aria-pressed="${tripAlertsOn(tripKey(j))}">${BELL}<span>${tripAlertsOn(tripKey(j)) ? 'Notifications on' : 'Notify me'}</span></button></div></div>
+      ${ts.broken ? '' : ts.risk.size ? '<p class="lt-banner warn">A change on this journey is at risk.</p>' : ts.step === 'end' ? '<p class="lt-banner">You have arrived.</p>' : ts.lives.some((x) => x.known) ? '<p class="lt-banner ok">Your connections are on track.</p>' : '<p class="lt-banner">No live times yet: showing the timetable.</p>'}` : '</div>'}
     ${lives.some((x) => x.x) || ts.missed.size ? xNote('Trip is not possible', 'jd-note') : ''}
     ${alerts.length ? `<div class="db-alert"><span class="db-ic">${ICON.alert}</span><div>${alerts.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>` : ''}
     ${tightAt(j) ? `<div class="conn-tight db-tightband"><span class="db-ic" aria-hidden="true">!</span><span>${esc(tightText(tightAt(j)))}. National Rail allows ${Math.round(changeTime(tightAt(j).at, 0, null, null, true) / 60_000)} min here.</span></div>` : ''}
