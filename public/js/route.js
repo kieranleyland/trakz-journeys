@@ -1708,19 +1708,41 @@ function fillDay(el) {
   });
 }
 
+/** Saved journeys by day: the one you're on first, then each day's in order, then those you've arrived on. */
+function savedGroups(trips, now) {
+  const order = trips.map((t, i) => ({ t, i })).sort((p, q) => p.t.depW - q.t.depW);
+  const groups = [];
+  const add = (title, list) => { if (list.length) groups.push(`<h3 class="sv-h">${title}</h3><ul class="jp-saved">${list.map(({ t, i }) => savedCard(t, i, now)).join('')}</ul>`); };
+  add('Travelling now', order.filter(({ t }) => t.depW <= now && t.arrW > now));
+  const ahead = order.filter(({ t }) => t.depW > now);
+  for (const day of [...new Set(ahead.map(({ t }) => wallDate(t.depW)))]) add(esc(dayLabel(day)), ahead.filter(({ t }) => wallDate(t.depW) === day));
+  add('Arrived', order.filter(({ t }) => t.arrW <= now));
+  return `${groups.join('')}<p class="jp-swhint">Swipe a journey right to turn notifications on or off, or to remove it.</p>`;
+}
+function savedCard(t, i, now) {
+  const alerts = tripAlertsOn(t.key);
+  const mins = Math.round((t.depW - now) / 60_000);
+  const status = t.arrW <= now ? 'Arrived' : t.depW <= now ? 'Travelling now' : mins <= 120 ? `Leaves in ${mins} min` : '';
+  const first = t.legs[0];
+  const plat = first.kind !== 'tube' ? first.dep?.plat : '';
+  let bars = '';
+  try { bars = t.legs.map((l) => (l.kind === 'tube' ? `<span class="jd-bar line" style="flex-grow:${Math.max(1, l.arrW - l.depW)}">${l.t?.walk ? 'Walk' : 'Tube'}</span>` : `<span class="jd-bar cat-${trainCat(l.dep)}" style="flex-grow:${Math.max(1, l.arr.arrW - l.dep.depW)}">${esc(svcName(l.dep))}</span>`)).join('<span class="jd-chg" aria-hidden="true"></span>'); } catch { bars = ''; }
+  return `<li class="jp-sw ${t.arrW <= now ? 'done' : ''}"><div class="jp-sw-acts">
+      <button type="button" data-sw-alert="${i}" aria-pressed="${alerts}">${BELL}<span>${alerts ? 'Turn off' : 'Notify me'}</span></button>
+      <button type="button" data-sw-unsave="${i}">${BOOKMARK_X}<span>Remove</span></button>
+    </div><button class="jp-trip sv-card" data-trip="${i}">
+      <span class="sv-top">${status ? `<span class="sv-status ${t.depW <= now && t.arrW > now ? 'now' : ''}">${status}</span>` : '<span></span>'}<span class="sv-icons">${alerts ? `<i class="jp-bell" title="Notifications on">${BELL}</i>` : ''}${plat ? `<span class="lx-pl">Pl. ${esc(plat)}</span>` : ''}</span></span>
+      <span class="sv-times"><b>${fmtWall(t.depW)} – ${fmtWall(t.arrW)}</b><span>${durMid(t.arrW - t.depW)} · ${changesText(t.legs.length - 1)}</span></span>
+      <span class="sv-route">${esc(name(first.from))} <i>→</i> ${esc(name(t.legs.at(-1).to))}</span>
+      ${bars ? `<span class="jd-bars">${bars}</span>` : ''}
+    </button></li>`;
+}
 function tripsHtml() {
   const trips = savedTrips();
   const now = wallNow();
   return `
-    <header class="db-head"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div class="db-titles"><h2>Saved journeys</h2><p>Saved on this device</p></div></header>
-    ${trips.length ? `<ul class="jp-saved">${trips.map((t, i) => `
-      <li class="jp-sw"><div class="jp-sw-acts">
-          <button type="button" data-sw-alert="${i}" aria-pressed="${tripAlertsOn(t.key)}">${BELL}<span>${tripAlertsOn(t.key) ? 'Notifications on' : 'Notify me'}</span></button>
-          <button type="button" data-sw-unsave="${i}">${BOOKMARK_X}<span>Remove</span></button>
-        </div><button class="jp-trip" data-trip="${i}">
-        <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}${tripAlertsOn(t.key) ? `<i class="jp-bell" aria-label="Notifications on">${BELL}</i>` : ''}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
-        <small>${dayLabel(wallDate(t.depW))} · ${changesText(t.legs.length - 1)}${t.depW < now && t.arrW > now ? ' · <b class="ok">travelling now</b>' : ''}</small>
-      </button></li>`).join('')}</ul><p class="jp-swhint">Swipe a journey right for notifications or to remove it.</p>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
+    <header class="db-head"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div class="db-titles"><h2>Saved journeys</h2><p>${profileOn() ? 'Synced with your profile' : 'Saved on this device'}</p></div></header>
+    ${trips.length ? savedGroups(trips, now) : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
     ${route.undoTrip ? '<div class="jp-undo" role="status"><span>Journey removed</span><button type="button" data-act="undo-unsave">Undo</button></div>' : ''}`;
 }
 

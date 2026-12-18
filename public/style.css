@@ -2705,3 +2705,19 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
 .pf-join input { height: 46px; box-sizing: border-box; }
 .tb-alt { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px; background: var(--card); color: var(--md-on-surface-variant); font: 500 13px/18px var(--font); border-top: 1px solid var(--md-outline-variant); }
 .tb-alt svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+/* Saved journeys */
+.sv-h { margin: 20px 16px 8px; font: 700 13px/18px var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--md-on-surface-variant); }
+.jp-saved { margin: 0 16px; gap: 8px; }
+.jp-trip.sv-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 14px 16px; box-shadow: none; border-left: 3px solid transparent; }
+.jp-sw:has(.sv-status.now) .sv-card { border-left-color: var(--accent); }
+.sv-top { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
+.sv-status { font: 700 13px/18px var(--font); color: var(--accent); }
+.sv-icons { display: flex; align-items: center; gap: 8px; color: var(--md-on-surface-variant); }
+.sv-icons .jp-bell svg { margin: 0; width: 16px; height: 16px; }
+.sv-times { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.sv-times b { font: 700 22px/28px var(--font-head); font-variant-numeric: tabular-nums; }
+.sv-times span { font: 500 13px/18px var(--font); color: var(--md-on-surface-variant); white-space: nowrap; }
+.sv-route { font: 600 15px/20px var(--font); }
+.sv-route i { font-style: normal; color: var(--md-on-surface-variant); }
+.sv-card .jd-bars { margin-top: 4px; }
+.jp-sw.done .sv-card { opacity: .6; }
