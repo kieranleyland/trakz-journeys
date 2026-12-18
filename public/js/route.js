@@ -2586,7 +2586,9 @@ const loadParts = (svc, date) => Promise.all((svc?.as || []).map((row) => (route
  * At the station where a train divides or joins: a link to the other part's journey information
  * (opens on that station's board, as that train).
  */
-function partLinks(svc, crs, l) {
+function partLinks(svc, crs, l, partsOnly = false) {
+  // partsOnly: just "Part of the train from X until here" (this train is the part); divides and joins have their own cards
+  if (partsOnly) svc = svc && { ...svc, as: (svc.as || []).filter(([k]) => k === 'd' || k === 'j') };
   if (!crs) return '';
   const date = String(l.dep.key).split('@')[1];
   return (svc?.as || []).filter(([, , at]) => at === crs).map((row) => {
@@ -3460,15 +3462,21 @@ function infoHtml(j, k) {
     </li>`;
   }).join('');
   const forkCurve = (k) => `<svg class="db-fcurve db-fcurve-${k === 'D' ? 'd' : 'j'}" viewBox="0 0 35 100" preserveAspectRatio="none" aria-hidden="true"><path d="${k === 'D' ? 'M2 0 C2 55 33 45 33 100' : 'M33 0 C33 55 2 45 2 100'}" vector-effect="non-scaling-stroke"/></svg>`;
-  const rows = calls.map((c, i) => {
-    const fl = forks.get(i) || [];
-    const ds = fl.filter((f) => f.k === 'D');
-    const js = fl.filter((f) => f.k === 'J');
-    const html = stopRow(c, i, fl.some((f) => !f.via) ? fl[0] : null);
-    return (js.length ? forkRows(js, rideAt(i - 1) && rideAt(i) && i - 1 !== iToAll) : '') + html
-      + (ds.length ? forkRows(ds, rideAt(i) && rideAt(i + 1) && i !== iToAll) : '');
-  }).join('');
-  function stopRow(c, i, fk) {
+  // The same card as a unit-allocation divide: where each part goes, and the other part's train with its stops
+  const wholeEnd = calls.at(-1)?.name || l.dep.dest;
+  const forkCard = (f) => {
+    const [k, uid, crs, end] = f.row;
+    // The coach strip already covers this divide or join (it shows the other train too)
+    if (!f.via && shortHere.has(crs) && lengthChanges(l, svc).some((x) => x.crs === crs && x.units)) return '';
+    const key = partKey(f.row, tDate);
+    const at = f.via ? ` at ${esc(f.via)}` : ' here';
+    return k === 'D'
+      ? `<div class="db-divide"><b>Train divides${at}</b><p>This train continues to <b>${esc(wholeEnd)}</b>. Part of it goes to <b>${esc(end)}</b>.</p>${otherTrainHtml(key, uid, partDate(f.row, tDate), crs, `Part to ${esc(end)}`)}</div>`
+      : `<div class="db-divide"><b>Train joins${at}</b><p>The part from <b>${esc(end)}</b> joins this train and continues to <b>${esc(wholeEnd)}</b>.</p>${otherTrainHtml(key, uid, partDate(f.row, tDate), crs, `Part from ${esc(end)}`, true)}</div>`;
+  };
+  void forkRows; void rideAt;
+  const rows = calls.map((c, i) => stopRow(c, i, null, (forks.get(i) || []).map(forkCard).join(''))).join('');
+  function stopRow(c, i, fk, cards = '') {
     const seen = seenAt(c);
     const e = estAt(c) || (xs[i] ? { x: true } : null);
     const passed = i <= lastSeen;
@@ -3492,7 +3500,7 @@ function infoHtml(j, k) {
       <div class="db-dot" aria-hidden="true">${i === calls.length - 1 ? ICON.pin : '<i></i>'}</div>
       <div class="db-cname">${c.crs ? `<a href="#board/${esc(String(c.crs).startsWith('@') ? encodeURIComponent(c.crs) : c.crs)}">${esc(c.name)}</a>` : esc(c.name)}${j.board ? '' : i === iFrom ? '<span class="tp-pill">Get on</span>' : c.crs === l.to && i > iFrom ? '<span class="tp-pill">Get off</span>' : ''}${showDep && !xs[i] ? (() => { const u = usualLoad(l.dep.atoc, l.dep.hc, c.crs, c.depW); return u ? `<span class="db-cocc">${occIcons({ level: u.level, usual: u, likely: false, why: [] })}</span>` : ''; })() : ''}</div>
       ${(() => { const pl = (i === iFrom && lv.plat) || c.plat; return `<span class="db-cpl ${pl !== c.plat && c.plat ? 'changed' : ''}">${pl ? `Pl. ${esc(pl)}` : ''}</span>`; })()}
-      ${stopNote}${fk ? '' : partLinks(svc, c.crs, l)}${shortHere.get(c.crs) || ''}
+      ${stopNote}${partLinks(svc, c.crs, l, true)}${shortHere.get(c.crs) || ''}${cards}
     </li>`;
   }
   const mainCol = `${top}
