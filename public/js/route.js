@@ -1720,14 +1720,26 @@ function tripsHtml() {
 async function syncWatch() {
   const token = storage.get('trakz.watchToken', null);
   if (!token) return;
-  const trips = savedTrips().map((t) => ({
-    depW: t.depW, arrW: t.arrW,
-    legs: t.legs.map((l) => (l.kind === 'tube'
-      ? { kind: 'tube', from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), line: (l.t?.steps || []).filter((y) => y.kind === 'tube').map((y) => y.name).join(', ') || (l.t?.walk ? 'Walk' : ''), depW: l.depW, arrW: l.arrW }
-      : { from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), hc: l.dep.hc || '', dest: l.dep.dest || '', op: operatorName(l.dep.atoc) || '', depW: l.dep.depW, arrW: l.arr.arrW, plat: l.dep.plat || '', arrPlat: l.arr.plat || '' })),
-  }));
+  const trips = slimTrips(savedTrips());
   try { await fetch('/api/watch/trips', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, trips }) }); } catch { /* next time */ }
 }
+/** Saved journeys with only what the watch and the Android app show and track. */
+function slimTrips(list) {
+  return list.map((t) => ({
+    key: t.key, depW: t.depW, arrW: t.arrW,
+    legs: t.legs.map((l) => (l.kind === 'tube'
+      ? { kind: 'tube', from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), line: (l.t?.steps || []).filter((y) => y.kind === 'tube').map((y) => y.name).join(', ') || (l.t?.walk ? 'Walk' : ''), depW: l.depW, arrW: l.arrW }
+      : { from: l.from, to: l.to, fromName: name(l.from), toName: name(l.to), hc: l.dep.hc || '', dest: l.dep.dest || '', op: operatorName(l.dep.atoc) || '', depW: l.dep.depW, arrW: l.arr.arrW, plat: l.dep.plat || '', arrPlat: l.arr.plat || '', stay: !!l.stay })),
+  }));
+}
+/** Inside the Trakz Journeys Android app: the app follows your journeys and sends the notifications itself. */
+const NATIVE = typeof window !== 'undefined' && window.TrakzNative && typeof window.TrakzNative.setTrips === 'function' ? window.TrakzNative : null;
+function syncNative() {
+  if (!NATIVE) return;
+  const on = storage.get('trakz.tripAlerts', {});
+  try { NATIVE.setTrips(JSON.stringify({ trips: slimTrips(savedTrips().filter((t) => on[t.key])), minChange: route.opts.minChange || 5 })); } catch { /* old app */ }
+}
+setTimeout(() => syncNative(), 2_000);
 setTimeout(() => syncWatch(), 4_000);
 
 function wireWatch(el) {
@@ -2180,6 +2192,7 @@ async function notify(id, title, body, key) {
  * with notifications on (with station names). Sent again whenever that list changes.
  */
 async function syncPush() {
+  if (NATIVE) { syncNative(); route.pushOn = true; return; }
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
     const on = storage.get('trakz.tripAlerts', {});
@@ -2204,6 +2217,7 @@ setTimeout(() => syncPush(), 3_000);
 
 /** Check live times for saved journeys with notifications on, and tell you what changed or what's next. */
 async function watchTrips() {
+  if (NATIVE) return;
   if (watchBusy || !('Notification' in window) || Notification.permission !== 'granted') return;
   const on = storage.get('trakz.tripAlerts', {});
   const trips = savedTrips().filter((t) => on[t.key] && inLiveWindow(t));
@@ -3698,9 +3712,11 @@ function wireDetail(el, j) {
     const all = storage.get('trakz.tripAlerts', {});
     const key = tripKey(j);
     if (all[key]) { delete all[key]; storage.set('trakz.tripAlerts', all); render(); syncPush(); return; }
-    if (!('Notification' in window)) { emit('toast', "This browser can't show notifications"); return; }
-    const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';
-    if (!ok) { emit('toast', 'Notifications are blocked for this site in your browser settings'); return; }
+    if (!NATIVE) {
+      if (!('Notification' in window)) { emit('toast', "This browser can't show notifications"); return; }
+      const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';
+      if (!ok) { emit('toast', 'Notifications are blocked for this site in your browser settings'); return; }
+    }
     all[key] = true;
     storage.set('trakz.tripAlerts', all);
     render();
