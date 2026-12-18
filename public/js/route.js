@@ -2583,6 +2583,7 @@ function partLinks(svc, crs, l) {
     const text = k === 'D' ? `Part to ${esc(end)}: train${hc}` : k === 'd' ? `Part of the train from ${esc(end)} until here${hc ? `:${hc}` : ''}`
       : k === 'J' ? `Joined here by the part from ${esc(end)}${hc ? `:${hc}` : ''}` : `Joins the train to ${esc(end)} here${hc ? `:${hc}` : ''}`;
     const mode = k === 'J' ? 'arr' : 'dep';
+    if (k === 'D') return `<div class="db-divide">${otherTrainHtml(key, row[1], partDate(row, date), crs, 'Part of the train divides here and goes on as')}</div>`;
     return `<a class="db-stopnote db-partlink" href="#board/${esc(crs)}/${mode}/${encodeURIComponent(key)}"><span class="db-ic">${ICON.train}</span><span>${text}</span><b aria-hidden="true">›</b></a>`;
   }).join('');
 }
@@ -2650,6 +2651,18 @@ function lengthChanges(l, svc) {
   }
   return out;
 }
+/** Another train shown inline (the part that divides off, or the train detached coaches form): its stops from `crs`. */
+function otherTrainHtml(key, uid, date, crs, title) {
+  const o = route.svc.get(key);
+  if (!o) { if (uid && !route.svcWant?.has(key)) { (route.svcWant ??= new Set()).add(key); service(uid, date).then((x) => { if (x) { route.svc.set(key, x); render(); } }).catch(() => {}); } return `<div class="db-other"><p class="db-other-h">${title}</p></div>`; }
+  const calls = (o.calls || []).filter((c) => !c.isPass && c.crs);
+  const at = calls.findIndex((c) => c.crs === crs);
+  const rest = calls.slice(at < 0 ? 0 : at);
+  const t = (c) => fmtWall(c.depW ?? c.arrW);
+  return `<div class="db-other"><p class="db-other-h">${title}${o.hc ? ` · <b>${esc(o.hc)}</b>` : ''}${rest.at(-1) ? ` to <b>${esc(rest.at(-1).name)}</b>` : ''}</p>
+    <ol class="db-other-calls">${rest.map((c, i) => `<li class="${i === 0 ? 'first' : i === rest.length - 1 ? 'last' : ''}"><span>${t(c)}</span><span>${esc(c.name)}</span></li>`).join('')}</ol>
+    <a class="db-other-open" href="#board/${esc(crs)}/dep/${encodeURIComponent(key)}">Open this train ›</a></div>`;
+}
 /**
  * Where the train divides (from the unit allocation): the coaches front to rear, the ones going on solid and the
  * ones left behind dashed, and the train the detached units work next (the allocation feed's latest train for them).
@@ -2669,13 +2682,13 @@ function splitStrip(l, svc, x) {
     if (!route.consist.has(k)) { loadConsists([k]).then(() => render()).catch(() => {}); continue; }
     const r = route.consist.get(k);
     const seg = r && r.key !== l.dep.key ? r.segs.find((g) => g.u.some((v) => v[0] === u) && (!x.time || g.fd >= x.time)) : null;
-    if (seg && r.d === String(l.dep.key).split('@')[1]) { next = { key: r.key, hc: r.hc, at: seg.fd }; break; }
+    if (seg && r.d === String(l.dep.key).split('@')[1]) { next = { key: r.key, hc: r.hc, at: seg.fd, uid: r.uid, d: r.d }; break; }
   }
   const strip = cells.map((on, i) => `<i class="${on ? '' : 'off'}">${i + 1}</i>`).join('');
   return `<div class="db-divide"><b>Train divides here</b>
     <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
     <p>${goOn ? `<span class="ok">Coaches ${goOn}</span> go on to ${esc(end)}` : `${x.after} of the ${x.before} coaches go on to ${esc(end)}`}${off ? `<br><span class="mute">Coaches ${off} are detached here</span>` : ''}</p>
-    ${next ? `<a class="db-stopnote db-partlink" href="#board/${esc(x.crs)}/dep/${encodeURIComponent(next.key)}"><span class="db-ic">${ICON.train}</span><span>The detached coaches form ${esc(next.hc || 'another train')}${next.at ? ` at ${esc(next.at)}` : ''}</span><b aria-hidden="true">›</b></a>` : ''}
+    ${next ? otherTrainHtml(next.key, next.uid, next.d, x.crs, `Coaches ${off || 'detached here'} then form`) : ''}
   </div>`;
 }
 /** Where other units join the train (from the unit allocation): the coaches from here, front to rear, the ones joining marked. */
