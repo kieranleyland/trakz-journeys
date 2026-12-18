@@ -1251,7 +1251,7 @@ function connCard(j, i, now) {
   const late = lives.find((l) => !l.x && ((l.dep ?? 0) >= 5 || (l.arr ?? 0) >= 5 || l.delayed));
   // One band of what to know, as the mockup: cancelled (red), else connection or line trouble, else a delay with its reason (amber)
   const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
-  const band = cancelled ? xNote(['Trip is not possible', reason].filter(Boolean).join(' · '), 'lx-note')
+  const band = cancelled ? xNote('Trip is not possible', 'lx-note') + (reason ? xNote(reason, 'lx-note') : '')
     : warn ? `<div class="lx-band">${WARN}<span>${esc(warn)}</span></div>`
     : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
     : late ? xNote(reason || `Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
@@ -2593,7 +2593,7 @@ function lengthChanges(l, svc) {
       const keep = new Set(b.map((x) => x[0]));
       const kept = a.map((x) => keep.has(x[0]));
       const front = kept.every(Boolean) || !kept.some(Boolean) ? null : kept[0] && !kept.at(-1) ? true : !kept[0] && kept.at(-1) ? false : null;
-      push({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units' });
+      push({ crs: at.crs, before: cars(a), after: cars(b), keep, front, src: 'units', units: a, time: segs[k].fd });
     }
     if (out.length) return out;
   }
@@ -2627,6 +2627,34 @@ function lengthChanges(l, svc) {
     }
   }
   return out;
+}
+/**
+ * Where the train divides (from the unit allocation): the coaches front to rear, the ones going on solid and the
+ * ones left behind dashed, and the train the detached units work next (the allocation feed's latest train for them).
+ */
+function splitStrip(l, svc, x) {
+  const end = svc?.calls?.filter((c) => !c.isPass).at(-1)?.name || l.dep.dest;
+  const cells = [];
+  for (const u of x.units) for (let i = 0; i < (u[2] || 0); i++) cells.push(x.keep.has(u[0]));
+  const range = (on) => { const n = cells.map((v, i) => (v === on ? i + 1 : 0)).filter(Boolean); return n.length && n.at(-1) - n[0] === n.length - 1 ? (n.length > 1 ? `${n[0]}–${n.at(-1)}` : `${n[0]}`) : ''; };
+  const goOn = range(true);
+  const off = range(false);
+  // The train the detached units go on to form
+  const gone = x.units.filter((u) => !x.keep.has(u[0])).map((u) => u[0]);
+  let next = null;
+  for (const u of gone) {
+    const k = `unit:${u}`;
+    if (!route.consist.has(k)) { loadConsists([k]).then(() => render()).catch(() => {}); continue; }
+    const r = route.consist.get(k);
+    const seg = r && r.key !== l.dep.key ? r.segs.find((g) => g.u.some((v) => v[0] === u) && (!x.time || g.fd >= x.time)) : null;
+    if (seg && r.d === String(l.dep.key).split('@')[1]) { next = { key: r.key, hc: r.hc, at: seg.fd }; break; }
+  }
+  const strip = cells.map((on, i) => `<i class="${on ? '' : 'off'}">${i + 1}</i>`).join('');
+  return `<div class="db-divide"><b>Train divides here</b>
+    <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
+    <p>${goOn ? `<span class="ok">Coaches ${goOn}</span> go on to ${esc(end)}` : `${x.after} of the ${x.before} coaches go on to ${esc(end)}`}${off ? `<br><span class="mute">Coaches ${off} are detached here</span>` : ''}</p>
+    ${next ? `<a class="db-stopnote db-partlink" href="#board/${esc(x.crs)}/dep/${encodeURIComponent(next.key)}"><span class="db-ic">${ICON.train}</span><span>The detached coaches form ${esc(next.hc || 'another train')}${next.at ? ` at ${esc(next.at)}` : ''}</span><b aria-hidden="true">›</b></a>` : ''}
+  </div>`;
 }
 /** Words for a length change: "Only the front 5 of 10 coaches go beyond Cambridge" / "5 coaches are added at Cambridge". */
 function lengthWords(x, end) {
@@ -3252,7 +3280,7 @@ function infoHtml(j, k) {
     pat ? `<div class="jd-band ${pat.x ? 'bad' : 'info'}"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
     // Ends here: the header already says "Terminates here", so only the reason
     lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
-      : lv.x ? xNote([j.board ? 'Cancelled' : 'Trip is not possible', lv.reason].filter(Boolean).join(' · '), 'jd-note')
+      : lv.x ? xNote(j.board ? 'Cancelled' : 'Trip is not possible', 'jd-note') + (lv.reason ? xNote(lv.reason, 'jd-note') : '')
       : lv.reason ? xNote(lv.reason, 'jd-note') : '',
     // Ends short of its destination: Darwin's reason, unless it's already shown above
     termBand(l, lv),
@@ -3312,7 +3340,7 @@ function infoHtml(j, k) {
   const lastRun = runs.lastIndexOf(true);
   const endsEarly = firstRun >= 0 && lastRun < calls.length - 1 && xs.slice(lastRun + 1).every(Boolean);
   const startsLate = firstRun > 0 && xs.slice(0, firstRun).every(Boolean);
-  const shortHere = new Map(lengthChanges(l, svc).map((x) => [x.crs, `<div class="db-stopnote">${ICON.train.replace('<svg', '<svg class="db-stopic"')}<span>${x.after < x.before ? `Train shortens here: ${x.after} coaches go on` : `Train lengthens here: ${x.after} coaches from here`}</span></div>`]));
+  const shortHere = new Map(lengthChanges(l, svc).map((x) => [x.crs, x.units && x.after < x.before ? splitStrip(l, svc, x) : `<div class="db-stopnote">${ICON.train.replace('<svg', '<svg class="db-stopic"')}<span>${x.after < x.before ? `Train shortens here: ${x.after} coaches go on` : `Train lengthens here: ${x.after} coaches from here`}</span></div>`]));
   // Where the train divides or another joins: a short line that forks off (or merges in) at that station, ending in
   // a button to the other part's own train page
   const tDate = String(l.dep.key).split('@')[1];

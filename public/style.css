@@ -2752,3 +2752,14 @@ html[data-design="lists"] .db-calls li:not(.ride) .db-times em { color: var(--md
   .hm-h { margin: 28px 0 10px; }
   .page:has(.hm) .site-foot { max-width: 1040px; margin-left: auto; margin-right: auto; padding-left: 24px; padding-right: 24px; }
 }
+/* Where a train divides: coach strip, front on the left */
+.db-divide { grid-column: 3 / 5; margin-top: 8px; padding: 10px 12px; background: var(--card); font-size: 14px; }
+.db-divide p { margin: 6px 0 0; }
+.db-coaches { display: flex; gap: 3px; margin-top: 8px; }
+.db-coaches i { flex: 1; min-width: 0; height: 18px; border-radius: 3px; background: var(--accent); color: var(--md-surface, #fff); font: 700 10px/18px var(--font); font-style: normal; text-align: center; }
+.db-coaches i:first-child { border-top-left-radius: 9px; }
+.db-coaches i.off { background: none; border: 1.5px dashed var(--md-outline); color: var(--md-on-surface-variant); line-height: 15px; }
+.db-ends { display: flex; justify-content: space-between; margin-top: 3px; font-size: 11px; color: var(--md-on-surface-variant); }
+.db-divide .ok { color: var(--accent); font-weight: 600; }
+.db-divide .mute { color: var(--md-on-surface-variant); }
+.db-divide .db-partlink { margin: 8px 0 0; }
