@@ -116,6 +116,12 @@ async function ensureMap() {
   });
   map.addControl(new gl.AttributionControl({ compact: true, customAttribution: 'Route: <a href="https://trakz.pages.dev/" target="_blank" rel="noopener">Trakz</a>, track © OpenStreetMap' }));
   map.addControl(new gl.NavigationControl({ showCompass: false }), 'top-right');
+  // Where you are: the button asks for your location; once you've allowed it, the dot shows straight away
+  const me = new gl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 12 } });
+  map.addControl(me, 'top-right');
+  map.once('load', () => {
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') me.trigger(); }).catch(() => {});
+  });
   map.touchZoomRotate.disableRotation();
   let fellBack = false;
   map.on('error', (e) => {

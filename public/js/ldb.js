@@ -25,14 +25,16 @@ export const hm = (s) => (/^\d\d:\d\d$/.test(s || '') ? Number(s.slice(0, 2)) * 
 export const diffMin = (a, b) => ((b - a + 2160) % 1440) - 720;
 
 /** Live departures at a station between two wall times: { services, msgs } (null if unavailable). */
-export async function ldbDepartures(crs, fromW, toW) {
+export async function ldbDepartures(crs, fromW, toW, exact = false) {
   if (disabled && Date.now() - disabled < 10 * MIN) return null;
   const now = wallNow();
-  let a = Math.max(-120, Math.floor((fromW - now) / MIN / 15) * 15);
+  // exact: start right at fromW. A board holds at most 25 trains, so at a busy station a window rounded
+  // back to the quarter hour can fill up with earlier trains and leave yours out
+  let a = Math.max(-120, exact ? Math.floor((fromW - now) / MIN) : Math.floor((fromW - now) / MIN / 15) * 15);
   const b = Math.min(239, Math.ceil((toW - now) / MIN));
   if (a > 119 || b < -120 || a > b) return null;
   const urls = [];
-  for (; a <= b && a <= 119; a += CHUNK) urls.push(`/api/ldb/${crs}?offset=${a}&window=${Math.min(CHUNK, 120)}`);
+  for (; a <= b && a <= 119; a += CHUNK) urls.push(`/api/ldb/${crs}?offset=${a}&window=${Math.max(1, Math.min(CHUNK, b - a + 1))}`);
   const got = await Promise.all(urls.map(get));
   if (!got.some(Boolean)) return null;
   const services = new Map();

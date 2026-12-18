@@ -658,8 +658,15 @@ async function refreshLive() {
   await Promise.all(stations.map(async (crs) => {
     const ls = byStation.get(crs);
     const deps = ls.map((l) => l.dep.depW);
-    const got = await ldbDepartures(crs, Math.min(...deps) - 60 * 60_000, Math.max(...deps) + 30 * 60_000).catch(() => null);
-    if (!got) return;
+    const [wide, near] = await Promise.all([
+      ldbDepartures(crs, Math.min(...deps) - 60 * 60_000, Math.max(...deps) + 30 * 60_000).catch(() => null),
+      // your own trains, from a short window right at their times (a busy station's board is cut at 25 trains)
+      Promise.all(deps.map((d) => ldbDepartures(crs, d - 3 * 60_000, d + 3 * 60_000, true).catch(() => null))),
+    ]);
+    const all = new Map();
+    for (const g of [wide, ...near]) for (const s of g?.services || []) all.set(s.id, s);
+    if (!all.size) return;
+    const got = { services: [...all.values()], msgs: wide?.msgs || [] };
     for (const l of ls) {
       const want = Math.round((l.dep.depW % 86_400_000) / 60_000);
       const s = got.services.find((x) => hm(x.std) === want && ((x.dc || []).includes(l.to) || (x.cp || []).some((p) => p[0] === l.to)));
