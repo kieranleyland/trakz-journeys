@@ -85,7 +85,7 @@ function loadOpts() {
 const route = {
   el: null, from: null, to: null, via: null, showVia: false, mode: 'dep', at: null, earlier: 0, later: 0,
   opts: loadOpts(), showOpts: false, fPanel: null, optPage: null, kindMenu: false,
-  viaMins: 0, via2: null, via2Mins: 0, rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), crowd: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(),
+  viaMins: 0, via2: null, via2Mins: 0, rows: [], live: {}, tflStatus: new Map(), tfl: new Map(), crowd: new Map(), local: new Map(), trust: new Map(), consist: new Map(), info: null, infoTab: 'journey', jmap: false, showResults: false, page: 'search', liveAt: 0, detail: null, stopsOpen: new Set(), svc: new Map(), prevStops: new Map(), prevS: new Map(),
   loading: false, finding: false, error: null, timer: 0, seq: 0, searchedAt: 0, sig: '',
 };
 const H = 3_600_000;
@@ -3072,6 +3072,12 @@ function infoHtml(j, k) {
   // Darwin's estimates for the boarding station and every later stop (before TRUST has seen the train)
   const iFrom = calls.findIndex((c) => c.crs === l.from);
   const est = stopEntries(route.live[liveKey(l)]?.s, l.from);
+  // The stops before yours, from the board where the train starts
+  const prev = route.prevS.get(l.dep.key);
+  if (prev?.s && iFrom > 0) {
+    const before = new Set(calls.slice(0, iFrom).map((c) => c.crs));
+    for (const [c, e] of stopEntries(prev.s, prev.crs)) if (before.has(c) && !est.has(c)) est.set(c, e);
+  }
   const estAt = (c) => est.get(c.crs) || null;
   const seenAt = (c) => {
     const sx = c.stanox ? [c.stanox] : st.get(c.crs)?.sx || [];
@@ -3353,7 +3359,9 @@ function keepView(j) {
 }
 // Read before the first render (which would clear it)
 const viewAtLoad = (() => {
-  try { return performance.getEntriesByType('navigation')[0]?.type === 'reload' ? JSON.parse(sessionStorage.getItem('trakz.view') || 'null') : null; } catch { return null; }
+  // Any load of this tab at the same address (a reload, or the app reloading the page) opens it again; leaving
+  // the journey clears it, so a fresh visit starts at the planner
+  try { return JSON.parse(sessionStorage.getItem('trakz.view') || 'null'); } catch { return null; }
 })();
 async function restoreView() {
   const v = viewAtLoad;
@@ -3376,7 +3384,17 @@ function render() {
   const j = route.detail && (route.rows.find((x) => tripKey(x) === route.detail) || savedTrips().find((t) => t.key === route.detail) || (route.held?.key === route.detail ? route.held : null));
   keepView(j);
   if (panelMode() && !route.optPage) { renderPanel(el, j); return; }
-  if (j) { renderJourney(el, j); return; }
+  if (j) {
+    // Remember where you were on the journey when a page opens on top of it, and go back there after
+    const view = route.info !== null || route.jmap ? 'layer' : 'journey';
+    if (route.lastView === 'journey' && view === 'layer' && route.lastKey === j.key) route.jY = window.scrollY;
+    const back = route.lastView === 'layer' && view === 'journey' && route.lastKey === j.key;
+    route.lastView = view; route.lastKey = j.key;
+    renderJourney(el, j);
+    if (back) { const y = route.jY || 0; requestAnimationFrame(() => window.scrollTo(0, y)); }
+    return;
+  }
+  route.lastView = null;
   parkMap();
   if (route.page === 'home') {
     el.innerHTML = homeHtml();
@@ -3430,11 +3448,36 @@ function ensureSvc(l) {
     .finally(() => { svcLoading.delete(key); if (route.svc.has(key) && route.info !== null) render(); });
 }
 
+/**
+ * Live times at the stops before the one you board at: the board where the train starts lists every later
+ * stop with its actual times (the board at your station only lists the stops after it). Refreshed each minute.
+ */
+const prevLoading = new Set();
+function ensurePrev(l) {
+  const key = l.dep?.key;
+  const svc = key && route.svc.get(key);
+  if (!svc || prevLoading.has(key)) return;
+  const had = route.prevS.get(key);
+  if (had && Date.now() - had.at < 60_000) return;
+  const o = svc.calls.find((c) => !c.isPass && c.crs && c.depW !== null && c.depW !== undefined);
+  if (!o || o.crs === l.from) return;
+  prevLoading.add(key);
+  const want = Math.round((o.depW % 86_400_000) / 60_000);
+  ldbDepartures(o.crs, o.depW - 3 * 60_000, o.depW + 3 * 60_000, true)
+    .then((got) => {
+      const hit = (got?.services || []).find((x) => hm(x.std) === want && (x.cp || []).some((p) => p[0] === l.from));
+      route.prevS.set(key, { at: Date.now(), s: hit || null, crs: o.crs });
+    })
+    .catch(() => route.prevS.set(key, { at: Date.now(), s: null }))
+    .finally(() => { prevLoading.delete(key); if (route.info !== null && route.prevS.get(key)?.s) render(); });
+}
+
 /** A journey (or one of its trains, or its map) in `el`. */
 function renderJourney(el, j) {
     const jj = j.changes === undefined ? { ...j, changes: j.legs.length - 1 } : j;
     if (route.info !== null && jj.legs[route.info]?.dep) {
       ensureSvc(jj.legs[route.info]);
+      ensurePrev(jj.legs[route.info]);
       el.innerHTML = infoHtml(jj, route.info);
       el.querySelector('[data-act="info-back"]').onclick = () => { route.info = null; if (route.infoTab === 'live') route.infoTab = 'journey'; render(); window.scrollTo(0, 0); };
       el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { route.infoTab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
@@ -3834,7 +3877,14 @@ function wireDetail(el, j) {
   el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', () => toggleAlerts(tripKey(j)));
   // Live tracking: open at the step you're on, and keep the times fresh while it's open
   const now = el.querySelector('.lt-step.now');
-  if (now && route.ltScrolled !== route.detail) { route.ltScrolled = route.detail; requestAnimationFrame(() => now.scrollIntoView({ block: 'center' })); }
+  if (now && route.ltScrolled !== route.detail) {
+    route.ltScrolled = route.detail;
+    // Once a leg is behind you: the step you're on goes to the top, just under the fixed header
+    if (now.previousElementSibling) setTimeout(() => requestAnimationFrame(() => {
+      const top = el.querySelector('.jd-stick')?.getBoundingClientRect().height || 0;
+      window.scrollTo(0, Math.max(0, now.getBoundingClientRect().top + window.scrollY - top - 8));
+    }), 60);
+  }
   clearInterval(route.ltTimer);
   if (el.querySelector('.lt-bar')) route.ltTimer = setInterval(() => { if (route.detail === tripKey(j) && !document.hidden) refreshTrip(j); else clearInterval(route.ltTimer); }, 30_000);
   el.querySelector('[data-act="jmap"]')?.addEventListener('click', () => { route.jmap = true; render(); window.scrollTo(0, 0); });
