@@ -7,7 +7,7 @@ import { isStop, ensurePlace } from './places.js';
 import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode } from './timetable.js';
-import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel } from './ldb.js';
+import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel, shortReason, causeOnly, alteration } from './ldb.js';
 import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, destHtml, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { trustReason } from './reasons.js';
@@ -562,7 +562,7 @@ const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] &
 /** Ends here (cancelled from here on, TRUST): "Terminates here"; whole train cancelled (timetable, or Darwin:
  *  every listed stop cancelled): "Service cancelled"; only this stop: "Stop cancelled". */
 /** A delay or cancellation reason as one red line under the destination, with a ! in a circle. */
-const noteLine = (t) => `<div class="bd-note"><span class="bd-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
+const noteLine = (t, warn = false) => `<div class="bd-note ${warn ? 'warn' : ''}"><span class="bd-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
 const xWords = (x, s, st) => (st?.ends ? 'Terminates here' : x.flags.includes('C') || (s && !stopOnlyX(s)) ? '' : s ? 'Stop cancelled' : '');
 
 function rowHtml(x, i) {
@@ -587,20 +587,20 @@ function rowHtml(x, i) {
   const opName = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : x.flags.includes('B') ? 'Rail replacement bus' : (operatorName(x.atoc) || svcName(x));
   // Bands across the card, as the mockup: red for a cancelled train (with why), grey for what else to know
   const bands = [];
-  // Cancelled: the time and destination are struck through; one red line says what and why
+  // The same rule as the journey views: red only for a cancellation here (the whole train: just the reason; only
+  // this stop: "Stop cancelled"), amber when the train runs but not as timetabled ("Service alteration - cause") or late
+  const why = l?.reason || shortReason(l?.s?.r) || st?.reason || '';
   if (st?.x) {
-    const w = xWords(x, l?.s, st), why = l?.reason || st.reason || '';
-    // Ends here: the destination already says "Terminates here", so only the reason
-    if (st.ends) { if (why) bands.push(noteLine(why)); }
-    // Only this stop: just "Stop cancelled" (why is on the train page)
-    else bands.push(noteLine(w || why || 'Cancelled'));
-  }
-  else {
-    // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
-    const tWhy = termAt ? l?.reason : null;
-    if (termAt) bands.push(`<div class="bd-band">${WARN_I}<span>${termAt.here ? 'Terminates here' : `Terminates at ${esc(termAt.name)}`}</span>${tWhy ? `<button type="button" class="bd-bi" data-why aria-expanded="false" aria-label="Why?">${INFO_I}</button>` : ''}</div>${tWhy ? `<div class="bd-why" hidden>${esc(tWhy)}</div>` : ''}`);
-    if (pc) bands.push(`<div class="bd-band ${pc.x ? 'warn' : ''}" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
-    if (st?.reason && st.reason !== tWhy) bands.push(noteLine(st.reason));
+    const w = xWords(x, l?.s, st);
+    if (st.ends) bands.push(noteLine(alteration(why), true));
+    else if (w) { bands.push(noteLine(w)); bands.push(noteLine(alteration(why), true)); }
+    else bands.push(noteLine(causeOnly(why) || 'Cancelled'));
+  } else {
+    if (termAt && !termAt.here) bands.push(`<div class="bd-band">${WARN_I}<span>Terminates at ${esc(termAt.name)}</span></div>`);
+    if (termAt?.here) bands.push(`<div class="bd-band">${WARN_I}<span>Terminates here</span></div>`);
+    if (pc && !pc.x) bands.push(`<div class="bd-band" title="${esc(patternWords(pc))}">${WARN_I}<span>${patternLabel(pc)}</span><small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></div>`);
+    if (pc?.x || (termAt && !termAt.here)) bands.push(noteLine(alteration(why), true));
+    else if (st?.reason) bands.push(noteLine(causeOnly(st.reason), true));
   }
   return `<li class="bd-row bdc ${gone ? 'past' : ''} ${st?.x ? 'x' : ''} ${st?.ends ? 'ends' : ''} ${passing || kind === 'freight' || kind === 'ecs' ? 'other' : ''}" style="--i:${Math.min(i, 12)}">
     <button class="bd-main" data-row="${esc(x.key)}" aria-label="Journey information: ${esc(what)}">
@@ -620,7 +620,6 @@ function rowHtml(x, i) {
 const OCC_WORD = ['', 'Quiet', 'Some seats free', 'Busy', 'Very busy'];
 const XC_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
 const WARN_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
-const INFO_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg>';
 
 const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
 const FUNNEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>';

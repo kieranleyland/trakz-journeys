@@ -10,7 +10,7 @@ import { directJourneys, changeJourneys, tubeJourneys, bestJourneys, extendJourn
 import { RAIL_TUBE, loadTube, tubeRunning, closedLines } from './tube.js';
 import { localTransfer, localRunning, localOptions } from './local.js';
 import { tflStatus, tflJourney, tflArrivals, tflLineId, tflOptions, tflCrowding, crowdAt, crowdLevel } from './tfl.js';
-import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel, terminates, shortReason } from './ldb.js';
+import { ldbDepartures, departureEntry, matchService, gone, stopEntries, hm, diffMin, patternChange, patternWords, patternLabel, terminates, shortReason, causeOnly, alteration } from './ldb.js';
 import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
@@ -1240,7 +1240,6 @@ function connCard(j, i, now) {
   const lineIssue = j.legs.filter((l) => l.kind === 'tube').flatMap(tubeSteps).map((x) => route.tflStatus.get(tflLineId(x.name)))
     .find((x) => x && x.sev !== 10);
   const warn = cancelled ? '' : riskText(j) || (lineIssue ? `${lineIssue.name}${/line$/i.test(lineIssue.name) || lineIssue.id === 'dlr' ? '' : ' line'}: ${lineIssue.desc}` : '');
-  const reason = lives.find((l) => l.reason && (l.x || l.delayed || (l.dep ?? 0) >= 5))?.reason || '';
   const past = j.depW < now - 60_000 && !l0.done && !l0.known;
   const busy = busiest(j);
   const rt = (w, late, known, x) => (x ? '<em class="bad">Cancelled</em>' : known && late !== null ? `<em class="${late >= 1 ? 'late' : 'ok'}">${fmtWall(w + late * 60_000)}</em>` : '');
@@ -1251,12 +1250,13 @@ function connCard(j, i, now) {
   const late = lives.find((l) => !l.x && ((l.dep ?? 0) >= 5 || (l.arr ?? 0) >= 5 || l.delayed));
   // One band of what to know, as the mockup: cancelled (red), else connection or line trouble, else a delay with its reason (amber)
   const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
-  const xLeg = j.legs.findIndex((l, i) => lives[i].x);
-  const partX = xLeg >= 0 && !wholeX(j.legs[xLeg], lives[xLeg]);
-  const band = cancelled ? xNote('Trip is not possible', 'lx-note') + (partX ? warnNote(alteration(lives[xLeg].reason), 'lx-note') : reason ? xNote(reason, 'lx-note') : '')
+  const notes = j.legs.map((l, k) => legNote(l, lives[k])).filter(Boolean);
+  const top = notes.find((n) => n.red) || notes[0] || null;
+  const band = cancelled ? xNote('Trip is not possible', 'lx-note') + noteOf(top, 'lx-note')
     : warn ? `<div class="lx-band">${WARN}<span>${esc(warn)}</span></div>`
     : tightAt(j) ? `<div class="lx-band">${WARN}<span>${esc(tightText(tightAt(j)))}</span></div>`
-    : late ? warnNote(reason || `Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
+    : top ? noteOf(top, 'lx-note')
+    : late ? warnNote(`Expected ${Math.max(late.dep ?? 0, late.arr ?? 0)} min late`, 'lx-note') : '';
   return `
     <li class="conn cx lx ${cancelled ? 'cancelled' : ''} ${past ? 'past' : ''}" data-j="${i}" data-key="${esc(tripKey(j))}" tabindex="0" role="button" aria-label="Connection ${fmtWall(j.depW)} to ${fmtWall(j.arrW)}">
       <div class="lx-top">
@@ -1269,8 +1269,6 @@ function connCard(j, i, now) {
     </li>`;
 }
 /** A delay or cancellation as one red line with a ! in a circle (as the departures board). */
-/** A reason without where it happened ("Shortage of train crew at Guildford" -> "Shortage of train crew"). */
-const causeOnly = (r) => String(r || '').replace(/\s+(at|near|between|in)\s+[A-Z][^.]*$/, '').trim();
 /** Amber note: the train runs but late or altered (red is for cancellations). */
 const warnNote = (t, cls = '') => xNote(t, `${cls} warn`);
 /** The whole train is cancelled (not just some of its stops): timetable, TRUST, or Darwin cancelling every stop it lists. */
@@ -1282,7 +1280,24 @@ function wholeX(l, lv) {
   return rows.length > 0 && rows.every((r) => r[5]) && !!lv.depX;
 }
 /** What a part-cancelled train's note says: "Service alteration - Shortage of train crew". */
-const alteration = (reason) => ['Service alteration', causeOnly(reason)].filter(Boolean).join(' - ');
+/**
+ * The one note for a train, the same on results, journey details and the train page (and departures, in board.js):
+ *   red   - the whole train is cancelled: just the reason (red already says cancelled)
+ *   amber - it runs, but not as timetabled (stops cancelled, starts later, ends early): "Service alteration - cause";
+ *           or it runs late: the cause
+ * { red: bool, text } or null. "Trip is not possible" is a separate red banner, shown by the journey views.
+ */
+function legNote(l, lv) {
+  if (l.kind === 'tube') return null;
+  const why = lv.reason || shortReason(route.live[liveKey(l)]?.s?.r) || '';
+  if (lv.x && wholeX(l, lv)) return { red: true, text: causeOnly(why) || 'Cancelled' };
+  const sv = route.live[liveKey(l)]?.s;
+  const term = sv ? terminates(sv) : null;
+  if (lv.x || legPattern(l)?.x || (term && !term.here) || startsLater(l, lv, route.svc.get(l.dep.key))) return { red: false, text: alteration(why) };
+  if (lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2 || (lv.arr ?? 0) >= 2)) return { red: false, text: causeOnly(lv.reason) };
+  return null;
+}
+const noteOf = (n, cls) => (n ? (n.red ? xNote(n.text, cls) : warnNote(n.text, cls)) : '');
 const xNote = (t, cls = '') => `<div class="x-note ${cls}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(causeOnly(t))}</span></div>`;
 /** "1h 54m", "46m" */
 const durMid = (ms) => { const m = Math.round(ms / 60_000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
@@ -2338,12 +2353,9 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
   const midX = stops.map((c) => allX || !!ents.get(c.crs)?.x);
   const bus = l.dep.flags?.includes('B');
   const n = svc ? stops.length : null;
-  const fullX = lv.x && wholeX(l, lv);
   // Cancelled outright: red. Runs, but not where you need it, or late: amber
-  const altered = !lv.x && !!legPattern(l)?.x;
-  const msg = lv.x ? (fullX ? causeOnly(lv.reason) || 'Cancelled' : alteration(lv.reason))
-    : altered ? alteration(lv.reason || shortReason(route.live[liveKey(l)]?.s?.r))
-    : lv.reason && (lv.delayed || (lv.dep ?? 0) >= 2) ? causeOnly(lv.reason) : '';
+  const note = legNote(l, lv);
+  const msg = note?.text || '';
   const b = busyOf(l);
   const lastLeg = k === j.legs.length - 1;
   const door = svc && !lv.arrX && !allX ? arrivalNote(l.to, l.arr.plat, stops.length ? stops[stops.length - 1].crs : l.from) : '';
@@ -2353,7 +2365,7 @@ function railHtml(j, k, lv, { onBoard = false } = {}) {
       <div class="jl-titles"><p class="jl-title">${esc(svcOp(l.dep))}${bus ? ' rail replacement bus' : ''} to ${destHtml(l.dep.dest, lv.x ? null : terminates(route.live[liveKey(l)]?.s))}</p>${b ? `<p class="jl-sub">${occIcons(b)}<span>${OCC[b.level]}</span></p>` : ''}</div>
     </div>
     ${(lv.notices || []).filter((n) => n.text !== msg).map((n) => `<button class="db-msg" data-info="${k}"><span class="db-ic">${ICON.alert}</span><span>${esc(n.text)}</span><span class="db-chev">›</span></button>`).join('')}
-    ${msg ? `<button class="db-msg x-note ${fullX ? '' : 'warn'}" data-info="${k}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
+    ${msg ? `<button class="db-msg x-note ${note.red ? '' : 'warn'}" data-info="${k}"><span class="x-ni" aria-hidden="true">!</span><span>${esc(msg)}</span><span class="db-chev">›</span></button>` : ''}
     <div class="jl-btns"><button class="db-outline jl-info" data-info="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Journey information</span></button>${liveMapOk(j, l, lv) ? `<button class="db-outline jl-info jl-map" data-livemap="${k}">${ICON.map}<span>Live map</span></button>` : ''}</div>
     ${dbStop(l.from, dbTime(l.dep.depW, lv.dep, lv.known, lv.x), lv.plat, { changed: lv.platChanged, first: true, x: lv.depX || allX })}
     <div class="db-ride">
@@ -2684,7 +2696,7 @@ function splitStrip(l, svc, x) {
     if (!route.consist.has(k)) { loadConsists([k]).then(() => render()).catch(() => {}); continue; }
     const r = route.consist.get(k);
     const seg = r && r.key !== l.dep.key ? r.segs.find((g) => g.u.some((v) => v[0] === u) && (!x.time || g.fd >= x.time)) : null;
-    if (seg && r.d === String(l.dep.key).split('@')[1]) { next = { key: r.key, hc: r.hc, at: seg.fd, uid: r.uid, d: r.d }; break; }
+    if (seg && r.d === String(l.dep.key).split('@')[1]) { next = { key: r.key, hc: r.hc, at: seg.fd, uid: r.uid, d: r.d }; if (route.detachedTo?.get(l.dep.key) !== r.key) (route.detachedTo ??= new Map()).set(l.dep.key, r.key); break; }
   }
   const strip = cells.map((on, i) => `<i class="${on ? '' : 'off'}">${i + 1}</i>`).join('');
   return `<div class="db-divide"><b>Train divides here</b>
@@ -3256,7 +3268,11 @@ export function endsHtml(text, joins = false) {
 
 /** Where the train goes, for the header: the timetable's places (both, for a train that divides) unless Darwin says otherwise. */
 const headDest = (l) => {
-  const tt = l.dep.dest || '';
+  const tt0 = l.dep.dest || '';
+  // Divides on the way (unit allocation): the detached coaches' own destination too ("Weymouth and Poole")
+  const other = route.svc.get(route.detachedTo?.get(l.dep.key));
+  const oEnd = other?.calls?.filter((c) => !c.isPass && c.crs).at(-1)?.name;
+  const tt = oEnd && !tt0.split(' and ').includes(oEnd) ? `${tt0} and ${oEnd}` : tt0;
   const d = liveDest(l);
   if (!d) return tt;
   const ttParts = tt.split(' and ');
@@ -3279,6 +3295,7 @@ const headDestHtml = (l, lv) => {
   return term ? destHtml(l.dep.dest, term) : endsHtml(headDest(l));
 };
 
+
 /** The train now starts further along its route than timetabled: its first stops (from the timetabled origin) are cancelled. */
 function startsLater(l, lv, svc) {
   const sv = route.live[liveKey(l)]?.s;
@@ -3287,14 +3304,6 @@ function startsLater(l, lv, svc) {
   const origin = (svc?.calls || []).find((c) => c.crs)?.crs;
   if (rows.length && rows[0][5] && rows.some((r) => !r[5]) && (!origin || rows[0][0] === origin)) return true;
   return !!origin && origin !== l.from && !!legPattern(l)?.missingCrs?.includes(origin);
-}
-
-function termBand(l, lv) {
-  const sv = route.live[liveKey(l)]?.s;
-  const term = lv.x ? null : terminates(sv);
-  // The header already shows the new destination (the old one crossed out): only the reason, when there is one
-  if (!term || term.here) return '';
-  return warnNote(alteration(lv.reason || shortReason(sv.r)), 'jd-note');
 }
 
 function infoHtml(j, k) {
@@ -3324,17 +3333,12 @@ function infoHtml(j, k) {
     assocHtml(svc), lengthHtml(l, svc)].join('').trim();
   // Service notices as banners across the page: cancelled red, delayed amber, stops cancelled red, additional stops grey
   const pat = lv.x ? null : legPattern(l);
-  const later = startsLater(l, lv, svc);
-  const why = lv.reason || (route.live[liveKey(l)]?.s?.r ? shortReason(route.live[liveKey(l)].s.r) : '');
-  const bands = later ? [warnNote(alteration(why), 'jd-note'), 
-    pat && !pat.x ? `<div class="jd-band info"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : ''] : [
-    // Ends here: the header already says "Terminates here", so only the reason
-    lv.x && legEndsHere(l) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '')
-      : lv.x ? xNote(j.board ? 'Cancelled' : 'Trip is not possible', 'jd-note') + (wholeX(l, lv) ? (lv.reason ? xNote(lv.reason, 'jd-note') : '') : warnNote(alteration(lv.reason), 'jd-note'))
-      : termBand(l, lv) ? '' : lv.reason ? warnNote(lv.reason, 'jd-note') : '',
-    // Ends short of its destination: Darwin's reason, unless it's already shown above
-    termBand(l, lv),
-    pat && !pat.x ? `<div class="jd-band info"><span class="db-ic">${pat.x ? ICON.xcircle : ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))}${pat.x && route.live[liveKey(l)]?.s?.r ? ` ${esc(shortReason(route.live[liveKey(l)].s.r))}.` : ''} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
+  const bands = [
+    // Your stop is cancelled: the journey can't be made (journey views only; departures say it on the stop)
+    lv.x && !j.board ? xNote('Trip is not possible', 'jd-note') : '',
+    noteOf(legNote(l, lv), 'jd-note'),
+    // Extra stops: grey (cancelled stops show on each stop below)
+    pat && !pat.x && pat.added.length ? `<div class="jd-band info"><span class="db-ic">${ICON.alert}</span><span><b>${patternLabel(pat)}</b> ${esc(patternWords(pat))} <small class="bd-beta" title="Worked out by comparing live data with the timetable">Beta</small></span></div>` : '',
   ].join('');
   const top = `${bands}${topIn ? `<div class="db-infotop">${topIn}</div>` : ''}`;
   if (!svc) return `${head}${top}<p class="db-small pad">Loading the timetable…</p>`;

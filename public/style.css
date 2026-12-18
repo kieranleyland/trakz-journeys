@@ -2789,3 +2789,8 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .db-other-calls li span:first-child { font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 .db-other-calls li.first span:last-child, .db-other-calls li.last span:last-child { font-weight: 700; }
 .db-other-open { display: inline-block; margin-top: 6px; color: var(--accent); font: 600 13px/18px var(--font); text-decoration: none; }
+/* Departures: red and amber notes as coloured banners, like everywhere else */
+.bd-note { background: var(--md-error-container); color: var(--late); padding-top: 12px; padding-bottom: 12px; align-items: center; }
+.bd-note.warn, html[data-theme="dark"] .bd-note.warn { background: var(--band-amber, #FCEFD2); color: var(--band-amber-ink, #5A3B00); }
+.bd-note.warn .bd-ni, html[data-theme="dark"] .bd-note.warn .bd-ni { background: var(--band-amber-ink, #5A3B00); color: var(--band-amber, #FCEFD2); }
+.bd-note + .bd-note { border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
