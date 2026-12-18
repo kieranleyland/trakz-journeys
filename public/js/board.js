@@ -604,7 +604,8 @@ function rowHtml(x, i) {
     const w = xWords(x, l?.s, st), why = l?.reason || st.reason || '';
     // Ends here: the destination already says "Terminates here", so only the reason
     if (st.ends) { if (why) bands.push(noteLine(why)); }
-    else bands.push(noteLine([w, why].filter(Boolean).join(' · ') || 'Cancelled'));
+    // Only this stop: just "Stop cancelled" (why is on the train page)
+    else bands.push(noteLine(w || why || 'Cancelled'));
   }
   else {
     // Ends short: why, from Darwin (its reason for the cancelled stops), behind the (i)
