@@ -1287,7 +1287,6 @@ function formHtml() {
     const off = MODES.some(([k]) => !o.modes?.[k]);
     return `
     <div class="jp-form cxc">
-      ${v ? `<div class="cxc-fields"><button type="button" class="cxc-via" data-optdirect="via"><span class="cxc-viaic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M12 9.5v5"/></svg></span>${esc(stopsText())}</button></div>` : ''}
       <button type="button" class="cxc-when" data-whendlg><span class="bd-oi">${F_CAL}</span>${esc(when)}</button>
     </div>
     <div class="cxc-chips" role="toolbar" aria-label="Search options">
@@ -3175,6 +3174,7 @@ function planTop(extra = '') {
   const a = state.stationByCrs.get(route.from), b = state.stationByCrs.get(route.to);
   return `<header class="jp-top">
     <div class="bd-titlebar"><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${DOT_I}</span>${stationInput('from', a, 'From')}</label><span class="narrow-only">${modeBtn()}</span>${extra}</div>
+    ${route.via && state.stationByCrs.get(route.via) ? `<div class="bd-titlebar jp-viabar"><button type="button" class="cxc-via" data-optdirect="via"><span class="cxc-viaic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/><path d="M12 9.5v5"/></svg></span>${esc(stopsText())}</button></div>` : ''}
     <div class="bd-titlebar"><label class="bd-field bd-station"><span class="bd-sicon" aria-hidden="true">${PIN_I}</span>${stationInput('to', b, 'To')}</label><button type="button" class="db-iconbtn jp-topswap" data-act="swap" aria-label="Swap From and To" title="Swap">${F_SWAP}</button></div>
   </header>`;
 }
