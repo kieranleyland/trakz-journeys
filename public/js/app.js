@@ -4,6 +4,7 @@ import { state, on, TRAKZ } from './state.js';
 import { getJSON } from './util.js';
 import { openRoute, setPage, modeBtn } from './route.js';
 import { openBoard, closeBoard } from './board.js';
+import { watchCredits, fitMaps } from './credits.js';
 import { applyDesign, currentDesign, openDesigns, setMode, currentMode } from './designs.js';
 
 // Light / dark chosen on Trakz's live map comes across in the link (?mode=)
@@ -95,3 +96,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 const tabMode = () => { const el = document.getElementById('tabmode'); if (el) el.innerHTML = modeBtn(); };
 tabMode();
 window.addEventListener('themechange', tabMode);
+
+watchCredits();
+fitMaps();

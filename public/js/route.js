@@ -1199,7 +1199,7 @@ function busyOf(l) {
 }
 
 /** Person icons, filled to the level (1 low, 2 medium in orange, 3 high in red), as in travel-planner apps. */
-const occIcons = (b) => `<span class="occ l${b.level}" role="img" aria-label="${OCC[b.level]}${b.usual?.op ? ` (usually, from ${b.usual.op} passenger counts)` : ''}" title="${OCC[b.level]}${b.usual?.op ? ` · usually, from ${b.usual.op} passenger counts` : ''}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
+const occIcons = (b) => `<span class="occ l${b.level}"${b.usual && b.train ? ` data-credit="load:${esc(b.train.split(' ')[0])}"` : ''} role="img" aria-label="${OCC[b.level]}${b.usual?.op ? ` (usually, from ${b.usual.op} passenger counts)` : ''}" title="${OCC[b.level]}${b.usual?.op ? ` · usually, from ${b.usual.op} passenger counts` : ''}">${[1, 2, 3].map((i) => `<i class="${i <= b.level ? 'on' : ''}">${PERSON}</i>`).join('')}${b.level === 4 ? '<b class="occ-x" aria-hidden="true">!</b>' : ''}</span>`;
 const busiest = (j) => j.legs.map(busyOf).filter(Boolean).sort((p, q) => q.level - p.level)[0] || null;
 
 /** Badges for one leg, as in the connections overview: trains by kind, Tube / bus / tram lines in their colours, walks as a figure. */
@@ -1984,7 +1984,7 @@ function rideHtml(s, key, last) {
   const n = s.stops;
   if (document.documentElement.dataset.design === 'lists') {
     // As a train leg in the mockup: badge and title above, one line in the line's colour from stop to stop
-    return `<section class="db-leg jl ride-link" style="${c ? `--tc:${esc(c)};--ti:${ink}` : ''}">
+    return `<section class="db-leg jl ride-link" data-credit="${s.lineId ? 'tfl' : 'transitous'}" style="${c ? `--tc:${esc(c)};--ti:${ink}` : ''}">
     <div class="jl-head">
       <span class="db-badge jl-badge">${esc(s.label)}</span>
       <div class="jl-titles"><p class="jl-title">${esc(s.lineId ? `${s.label} line` : s.op || modeName(s.mode))}${s.head ? ` to ${esc(s.head)}` : ''}</p></div>
@@ -2004,7 +2004,7 @@ function rideHtml(s, key, last) {
     ${plainStop(s.to, dbTime(s.arrW, s.arrLate ?? null, s.arrLate !== null && s.arrLate !== undefined, false), '', { last })}
   </section>`;
   }
-  return `<section class="db-leg ride-link">
+  return `<section class="db-leg ride-link" data-credit="${s.lineId ? 'tfl' : 'transitous'}">
     ${plainStop(s.from, dbTime(s.depW, s.late, s.late !== null && s.late !== undefined, false), s.plat, { first: true })}
     <div class="db-ride">
       <div class="db-tc db-dur">${durShort(s.arrW - s.depW).replace(' ', '<br>')}</div>
@@ -2943,7 +2943,7 @@ function infoHtml(j, k) {
     </header>
     <div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="${tab !== 'coaches'}">Stops</button><button role="tab" data-tab="coaches" aria-selected="${tab === 'coaches'}">Coach sequence</button></div>
     ${tab === 'coaches' ? '' : strip.html}`;
-  if (tab === 'coaches') return `${head}<div class="db-coachpage">${coachesHtml(l, lv)}</div>`;
+  if (tab === 'coaches') return `${head}<div class="db-coachpage" data-credit="coach:${esc(l.dep.atoc || '')}">${coachesHtml(l, lv)}</div>`;
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   // As the mockup: no date line for a train that runs today; another day says its date
   const topIn = [dateLong(l.dep.depW) === dateLong(wallNow()) ? '' : `<p>${dateLong(l.dep.depW)}</p>`,
