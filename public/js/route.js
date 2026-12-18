@@ -1713,12 +1713,85 @@ function tripsHtml() {
   return `
     <header class="db-head"><a class="db-iconbtn pg-home" href="#home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a><div class="db-titles"><h2>Saved journeys</h2><p>Saved on this device</p></div></header>
     ${trips.length ? `<ul class="jp-saved">${trips.map((t, i) => `
-      <li><button class="jp-trip" data-trip="${i}">
-        <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
+      <li class="jp-sw"><div class="jp-sw-acts">
+          <button type="button" data-sw-alert="${i}" aria-pressed="${tripAlertsOn(t.key)}">${BELL}<span>${tripAlertsOn(t.key) ? 'Notifications on' : 'Notify me'}</span></button>
+          <button type="button" data-sw-unsave="${i}">${BOOKMARK_X}<span>Remove</span></button>
+        </div><button class="jp-trip" data-trip="${i}">
+        <b>${fmtWall(t.depW)} → ${fmtWall(t.arrW)}${tripAlertsOn(t.key) ? `<i class="jp-bell" aria-label="Notifications on">${BELL}</i>` : ''}</b><span>${esc(name(t.legs[0].from))} → ${esc(name(t.legs.at(-1).to))}</span>
         <small>${dayLabel(wallDate(t.depW))} · ${changesText(t.legs.length - 1)}${t.depW < now && t.arrW > now ? ' · <b class="ok">travelling now</b>' : ''}</small>
-      </button></li>`).join('')}</ul>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}`;
+      </button></li>`).join('')}</ul><p class="jp-swhint">Swipe a journey right for notifications or to remove it.</p>` : '<p class="jp-empty">No saved journeys yet. Open a connection and tap the bookmark to save it here.</p>'}
+    ${route.undoTrip ? '<div class="jp-undo" role="status"><span>Journey removed</span><button type="button" data-act="undo-unsave">Undo</button></div>' : ''}`;
 }
 
+const BOOKMARK_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/><path d="M9.5 8.5l5 5M14.5 8.5l-5 5"/></svg>';
+/** Notifications for a saved journey on or off (asks the browser first; the app sends them itself). */
+async function toggleAlerts(key) {
+  const all = storage.get('trakz.tripAlerts', {});
+  if (all[key]) { delete all[key]; storage.set('trakz.tripAlerts', all); render(); syncPush(); return; }
+  if (!NATIVE) {
+    if (!('Notification' in window)) { emit('toast', "This browser can't show notifications"); return; }
+    const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';
+    if (!ok) { emit('toast', 'Notifications are blocked for this site in your browser settings'); return; }
+  }
+  all[key] = true;
+  storage.set('trakz.tripAlerts', all);
+  render();
+  watchTrips();
+  syncPush();
+}
+/** Saved journeys: swipe one right to show its actions (notifications, remove); tap or swipe back to close. */
+function wireSwipes(el) {
+  const W = 184;
+  const close = (except) => el.querySelectorAll('.jp-sw.open').forEach((li) => { if (li !== except) { li.classList.remove('open'); li.querySelector('.jp-trip').style.transform = ''; } });
+  el.querySelectorAll('.jp-sw').forEach((li) => {
+    const row = li.querySelector('.jp-trip');
+    let x0 = 0, y0 = 0, dx = 0, drag = false, moved = false, base = 0;
+    row.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; drag = true; moved = false; base = li.classList.contains('open') ? W : 0; });
+    row.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (!moved && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.5) { moved = true; row.setPointerCapture?.(e.pointerId); row.style.transition = 'none'; close(li); }
+      if (!moved) { if (Math.abs(my) > 10) drag = false; return; }
+      dx = mx;
+      row.style.transform = `translateX(${Math.max(0, Math.min(W + 24, base + dx))}px)`;
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = false;
+      row.style.transition = '';
+      if (!moved) return;
+      const open = base + dx > W / 2;
+      li.classList.toggle('open', open);
+      row.style.transform = open ? `translateX(${W}px)` : '';
+    };
+    row.addEventListener('pointerup', end);
+    row.addEventListener('pointercancel', end);
+    // A swipe isn't a tap; a tap on an open row closes it
+    row.addEventListener('click', (e) => {
+      if (moved || li.classList.contains('open')) { e.stopImmediatePropagation(); e.preventDefault(); if (!moved) { li.classList.remove('open'); row.style.transform = ''; } moved = false; }
+    }, true);
+  });
+  el.querySelectorAll('[data-sw-alert]').forEach((b) => (b.onclick = () => { const t = savedTrips()[Number(b.dataset.swAlert)]; if (t) toggleAlerts(t.key); }));
+  el.querySelectorAll('[data-sw-unsave]').forEach((b) => (b.onclick = () => {
+    const all = storage.get('trakz.trips', []);
+    const t = savedTrips()[Number(b.dataset.swUnsave)];
+    if (!t) return;
+    route.undoTrip = all.find((x) => x.key === t.key) || null;
+    storage.set('trakz.trips', all.filter((x) => x.key !== t.key));
+    clearTimeout(wireSwipes.undoTimer);
+    wireSwipes.undoTimer = setTimeout(() => { route.undoTrip = null; if (route.page === 'trips' && !route.detail) render(); }, 6000);
+    render();
+    syncPush();
+    syncWatch();
+  }));
+  el.querySelector('[data-act="undo-unsave"]')?.addEventListener('click', () => {
+    if (route.undoTrip) storage.set('trakz.trips', [...storage.get('trakz.trips', []), route.undoTrip].slice(-20));
+    route.undoTrip = null;
+    render();
+    syncPush();
+    syncWatch();
+  });
+}
 const GEAR_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 /** Settings: light or dark, the watch link and app updates. */
 function settingsHtml() {
@@ -3317,6 +3390,7 @@ function render() {
   }
   if (route.page === 'trips') {
     el.innerHTML = tripsHtml();
+    wireSwipes(el);
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => {
     const r = favRoutes()[Number(b.dataset.fav)];
     if (!r) return;
@@ -3757,21 +3831,7 @@ function wireDetail(el, j) {
   el.querySelectorAll('[data-act="alts"]').forEach((b) => b.addEventListener('click', () => findAlternatives(j)));
   el.querySelector('[data-act="althelp"]')?.addEventListener('click', () => { route.altHelp = !route.altHelp; render(); });
   el.querySelector('[data-act="lt-refresh"]')?.addEventListener('click', () => refreshTrip(j).then(() => emit('toast', 'Live times updated')));
-  el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', async () => {
-    const all = storage.get('trakz.tripAlerts', {});
-    const key = tripKey(j);
-    if (all[key]) { delete all[key]; storage.set('trakz.tripAlerts', all); render(); syncPush(); return; }
-    if (!NATIVE) {
-      if (!('Notification' in window)) { emit('toast', "This browser can't show notifications"); return; }
-      const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';
-      if (!ok) { emit('toast', 'Notifications are blocked for this site in your browser settings'); return; }
-    }
-    all[key] = true;
-    storage.set('trakz.tripAlerts', all);
-    render();
-    watchTrips();
-    syncPush();
-  });
+  el.querySelector('[data-act="lt-alerts"]')?.addEventListener('click', () => toggleAlerts(tripKey(j)));
   // Live tracking: open at the step you're on, and keep the times fresh while it's open
   const now = el.querySelector('.lt-step.now');
   if (now && route.ltScrolled !== route.detail) { route.ltScrolled = route.detail; requestAnimationFrame(() => now.scrollIntoView({ block: 'center' })); }
