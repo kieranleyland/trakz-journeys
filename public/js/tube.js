@@ -104,7 +104,10 @@ export function makeTube(net) {
         const d = km(net.st[nameIdx.get(A[0])], net.st[nameIdx.get(B[0])]);
         const walkMins = Math.ceil((d * 1000 * 1.3) / WALK_M_PER_MIN) + extra + 4;
         const walk = d < 2 ? { mins: walkMins, steps: [{ kind: 'walk', from: a, to: b, mins: walkMins }] } : null;
+        // The quicker one (each counts walking to and from the platforms), with the other kept as the alternative
         out = walk && (!tube || walk.mins <= tube.mins) ? walk : tube;
+        const other = out === walk ? tube : walk;
+        if (out && other) out = { ...out, alt: { walk: other === walk, mins: other.mins, km: Math.round(d * 1.3 * 10) / 10, lines: other.steps.filter((x) => x.kind === 'tube').map((x) => x.name) } };
       }
     }
     cache.set(k, out);

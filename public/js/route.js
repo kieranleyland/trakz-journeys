@@ -2206,6 +2206,9 @@ function linkLegHtml(j, k) {
     out.push(rideHtml(s, `${k}.${i}`, k === j.legs.length - 1 && i === segs.length - 1));
     prevArr = arr;
   });
+  // The other way across: a walk beside the Tube, or the Tube beside a walk (each with the walk to and from the platforms)
+  const alt = l.t?.alt;
+  if (alt) out.push(`<p class="tb-alt">${alt.walk ? ICON.walk : ICON.transfer}<span>${alt.walk ? `Or walk instead: about ${alt.mins} min (${alt.km} km)` : `Or take the Tube instead: ${esc(alt.lines.join(', ') || 'Tube')}, about ${alt.mins} min including getting to the platforms`}</span></p>`);
   const lastSeg = segs.at(-1);
   if (lastSeg && !lastSeg.walk && next) out.push(band((nextDep - (lastSeg.arrW + shift)) / 60_000, ICON.transfer, 'Transfer'));
   if (k === j.legs.length - 1 && lastSeg?.walk) out.push(`<section class="db-leg plain">${dbStop(l.to, dbTime(l.arrW, Math.round(shift / 60_000), !!shift, false), '', { last: true })}</section>`);
