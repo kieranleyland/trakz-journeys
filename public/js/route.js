@@ -3859,12 +3859,14 @@ function moreTime(j, k, kOut = k + 1) {
     if (!found) { note = pick === 'later' ? `No later connection on from ${name(out)} found.` : `No earlier arrival at ${name(at)} found.`; draw(); return; }
     close();
     if (!route.rows.some((x) => tripKey(x) === tripKey(found))) route.rows = [...route.rows, found].sort((p, q) => p.depW - q.depW || p.arrW - q.arrW);
+    // The new connection in place of the old one, at the same place on the page
+    const y = window.scrollY;
     route.detail = tripKey(found);
     route.info = null;
     route.stopsOpen = new Set();
     render();
-    window.scrollTo(0, 0);
-    refreshLive().then(render).catch(() => {});
+    window.scrollTo(0, y);
+    refreshLive().then(() => { const y2 = window.scrollY; render(); window.scrollTo(0, y2); }).catch(() => {});
     loadTfl(found);
   });
   draw();
