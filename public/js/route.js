@@ -3375,7 +3375,18 @@ function trainPoints(l) {
 
 const legDep = (l) => l.dep?.depW ?? l.depW;
 const legArr = (l) => l.arr?.arrW ?? l.arrW;
-const trainOf = (l) => ({ uid: l.dep.uid, date: l.dep.date, hc: l.dep.hc, near: ll(l.from) });
+const trainOf = (l) => ({ uid: l.dep.uid, date: l.dep.date, hc: l.dep.hc, near: ll(l.from), reported: () => lastReport(l) });
+/** The last station Darwin has an actual time for (from the live board), for when live positions are down. */
+function lastReport(l) {
+  const s = route.live[liveKey(l)]?.s;
+  if (!s || s.x) return null;
+  const time = (at, st) => (/\d\d:\d\d/.test(at || '') ? at.match(/\d\d:\d\d/)[0] : st);
+  const cp = s.cp || [];
+  const i = cp.findLastIndex((r) => r[4] && !r[5]);
+  if (i >= 0 && ll(cp[i][0])) return { ll: ll(cp[i][0]), name: cp[i][1] || name(cp[i][0]), time: time(cp[i][4], cp[i][2]), verb: 'Last reported at' };
+  if (s.atd && ll(l.from)) return { ll: ll(l.from), name: name(l.from), time: time(s.atd, s.std), verb: 'Left' };
+  return null;
+}
 
 function trainSpec(j, k) {
   const l = j.legs[k];

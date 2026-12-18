@@ -273,10 +273,21 @@ async function updateTrain() {
     }
     trainMarker.getElement().innerHTML = `<b>${esc(sp.train.hc || t.descr || '')}</b>`;
     trainMarker.getElement().classList.toggle('late', (t.v ?? 0) >= 2);
+    trainMarker.getElement().classList.remove('stale');
     trainMarker.setLngLat([t.lon, t.lat]).addTo(map);
     const where = t.location ? `near ${t.location}` : 'on the map';
     const delay = t.v === null || t.v === undefined ? '' : t.v >= 1 ? `, ${t.v} min late` : t.v <= -1 ? `, ${-t.v} min early` : ', on time';
     note.textContent = `Train ${where}${delay}. Live position from Trakz.`;
+    note.hidden = false;
+  } else if (down && map && sp.train.reported?.()) {
+    // Positions down: the last station the train reported at (actual times from Darwin), shown as that
+    const rep = sp.train.reported();
+    const gl = await loadLib();
+    if (!trainMarker) { const el = document.createElement('div'); el.className = 'tm-train'; trainMarker = new gl.Marker({ element: el, anchor: 'center' }); }
+    trainMarker.getElement().innerHTML = `<b>${esc(sp.train.hc || '')}</b>`;
+    trainMarker.getElement().classList.add('stale');
+    trainMarker.setLngLat(rep.ll).addTo(map);
+    note.textContent = `Live positions are down (Network Rail's movement feed). ${rep.verb} ${rep.name} at ${rep.time}.`;
     note.hidden = false;
   } else {
     trainMarker?.remove();
