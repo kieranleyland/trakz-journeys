@@ -15,7 +15,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { delayRepay } from './delayrepay.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
@@ -3195,9 +3195,25 @@ function coachesHtml(l, lv, mine = false) {
   }
   const yourNums = yours ? groups.filter(yours).flatMap((g) => coaches.slice(g.from, g.to).map((x, k) => x[0] || String(g.from + k + 1))) : [];
   const yourNote = yourNums.length ? `<p class="db-yours"><b>Sit in coach${yourNums.length > 1 ? 'es' : ''} ${esc(yourNums.length > 1 ? `${yourNums[0]}–${yourNums.at(-1)}` : yourNums[0])}</b> for ${esc(name(l.to))}: only ${yourNums.length > 1 ? 'these go' : 'this goes'} beyond ${esc(name(dv ? dv[2] : shorten.crs))}.</p>` : '';
+  // What the whole unit has (air conditioning, plug sockets, USB, Wi-Fi), and bike spaces somewhere in it: icons under
+  // its number, so the coach list below only has what's particular to each coach
+  const UNIT_FEATS = ['ac', 'power', 'usb', 'wifi'];
+  const unitIcons = (g) => {
+    const cs = coaches.slice(g.from, g.to);
+    const every = new Set(cs.flatMap((x) => (coachEvery.get(x[0]) || []).map(([k]) => k)));
+    const keys = UNIT_FEATS.filter((k) => every.has(k));
+    // Transport for Wales: cycle spaces per unit from TfW's fleet accessibility specification
+    const tfwBike = l.dep.atoc === 'AW' ? tfwUnitFacts(g.fleet, g.to - g.from).find(([k]) => k === 'bike')?.[1] : null;
+    if (tfwBike || every.has('bike') || cs.some((x) => featsAt(x).includes('bike'))) keys.splice(3, 0, 'bike');
+    const word = (k) => (k === 'bike' && tfwBike) || FEAT_NAME[k];
+    return keys.length ? `<span class="db-unitic">${keys.map((k) => `<span title="${esc(word(k))}" aria-label="${esc(word(k))}">${FEAT_ICON[k]}</span>`).join('')}</span>` : '';
+  };
+  const bikeRes = facilities(svcC).some(([k]) => k === 'bike');
+  const bikeNote = bikeRes ? `<p class="db-small pad db-bikeres">${FEAT_ICON.bike}<span>Bikes: reservation required on this train.</span></p>` : '';
   const strip = groups.map((g) => `<div class="db-unit ${yours ? (yours(g) ? 'yours' : 'notyours') : ''}">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
+      ${unitIcons(g)}
     </div>`).join('');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${icon ? FEAT_ICON[icon] : ''}</span>${text}</li>`;
   const known = Boolean(fm.length || planCars);
@@ -3213,14 +3229,14 @@ function coachesHtml(l, lv, mine = false) {
         ${featsAt([num, c, load, toilet]).includes('buffet') ? featLine('buffet', 'Café bar') : ''}
         ${featsAt([num, c, load, toilet]).includes('shop') ? featLine('shop', 'Shop') : ''}
         ${featsAt([num, c, load, toilet]).includes('quiet') ? featLine('quiet', l.dep.atoc === 'VT' ? 'Quiet coach' : 'Quieter coach') : ''}
-        ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'bike') ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
+        ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', bikeRes ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
         ${hasToilet(toilet, status) || featsAt([num, c, load, toilet]).includes('atoilet') ? featLine('toilet', `${/access/i.test(toilet || '') || featsAt([num, c, load, toilet]).includes('atoilet') ? 'Accessible toilet' : 'Toilet'}${/^NotInService$/i.test(status || '') ? ' <span class="late">(out of order)</span>' : ''}`) : ''}
-        ${(coachEvery.get(num) || []).map(([k, t]) => featLine(k, esc(t))).join('')}
+        ${(coachEvery.get(num) || []).filter(([k]) => !UNIT_FEATS.includes(k) && k !== 'bike').map(([k, t]) => featLine(k, esc(t))).join('')}
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  return `${top}${yourNote}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
+  return `${top}${yourNote}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${bikeNote}${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
 }
 
 /** A train of a saved journey that is under way (from 15 min before it leaves until it arrives). */

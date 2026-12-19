@@ -2813,3 +2813,7 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .bd-cars { display: inline-flex; align-items: center; gap: 3px; font: 700 13px/16px var(--font); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bd-cars svg { width: 16px; height: 16px; }
 .bdc.past .bd-cars, .bdc.x .bd-cars { opacity: .6; }
+.db-unitic { display: flex; justify-content: center; gap: 6px; padding-top: 2px; color: var(--md-on-surface-variant); }
+.db-unitic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.db-bikeres { display: flex; align-items: center; gap: 8px; }
+.db-bikeres svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
