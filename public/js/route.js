@@ -3763,16 +3763,17 @@ async function restoreView() {
 setTimeout(() => restoreView(), 200);
 
 // The coach strip scrolls sideways: a redraw (live updates) mustn't reset it, or cut off a swipe in progress
-let stripTouch = false, renderLater = false;
+let stripTouch = false, renderLater = null;
 document.addEventListener('touchstart', (e) => { if (e.target.closest?.('.db-strip')) stripTouch = true; }, { passive: true });
-const stripUp = () => { if (!stripTouch) return; stripTouch = false; if (renderLater) { renderLater = false; setTimeout(render, 400); } };
+const stripUp = () => { if (!stripTouch) return; stripTouch = false; if (renderLater) { const f = renderLater; renderLater = null; setTimeout(f, 400); } };
+const stripScroll = (el) => { const v = [...(el?.querySelectorAll('.db-strip') || [])].map((x) => x.scrollLeft); return () => { if (v.some(Boolean)) el.querySelectorAll('.db-strip').forEach((x, i) => { if (v[i]) x.scrollLeft = v[i]; }); }; };
 document.addEventListener('touchend', stripUp, { passive: true });
 document.addEventListener('touchcancel', stripUp, { passive: true });
 function render() {
-  if (stripTouch) { renderLater = true; return; }
-  const strips = [...(route.el?.querySelectorAll('.db-strip') || [])].map((x) => x.scrollLeft);
+  if (stripTouch) { renderLater = render; return; }
+  const back = stripScroll(route.el);
   renderNow();
-  if (strips.some(Boolean)) route.el?.querySelectorAll('.db-strip').forEach((x, i) => { if (strips[i]) x.scrollLeft = strips[i]; });
+  back();
 }
 function renderNow() {
   const el = route.el;
@@ -4370,7 +4371,10 @@ export async function openTrainInfo(el, x, { crs, mode, lv, trust, onBack, quiet
       const pc = route.prevStops.get(x.key);
       route.live[liveKey(l)] = { e: lv, s: pc && lv.s ? { ...lv.s, pc: [...pc, ...(lv.s.pc || [])] } : lv.s };
     }
+    if (stripTouch) { renderLater = show; return; }
+    const back = stripScroll(el);
     el.innerHTML = infoHtml(j, 0).replace('Back to connection details', `Back to ${mode === 'arr' ? 'arrivals' : 'departures'}`);
+    back();
     el.querySelector('[data-act="info-back"]').onclick = onBack;
     el.querySelectorAll('[data-tab]').forEach((t) => (t.onclick = () => { route.infoTab = t.dataset.tab; show(); window.scrollTo(0, 0); }));
     if (noMap) {
