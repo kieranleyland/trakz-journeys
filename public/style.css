@@ -1036,7 +1036,7 @@ em.ok { color: var(--ok); } em.late, em.bad { color: var(--late); }
 
 /* Coach sequence */
 .db-cohead { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-.db-strip { display: flex; gap: 12px; overflow-x: auto; padding: 14px 16px 18px; background: var(--md-surface-container-highest); scroll-snap-type: x proximity; }
+.db-strip { display: flex; gap: 12px; overflow-x: auto; padding: 14px 16px 18px; background: var(--md-surface-container-highest); -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
 .db-unit { flex: none; display: flex; flex-direction: column; gap: 2px; }
 .db-unitcars { display: flex; gap: 4px; }
 .db-unitno { display: block; padding-top: 3px; border-top: 3px solid var(--md-on-surface); text-align: center; font: 700 14px/18px var(--font); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }

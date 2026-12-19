@@ -3034,6 +3034,19 @@ function coachesHtml(l, lv, mine = false) {
   const tpOk = tpp && (!liveTp || liveTp === tpp.cars);
   const useTp = tpOk && !units.length && tpp.units.every(([, cars]) => cars);
   if (useTp) for (const [fleet, cars] of tpp.units) units.push(['', fleet, cars]);
+  // A train that divides further on: up to the divide, the part that leaves it runs attached (its own allocation)
+  const dvRow = (route.svc.get(l.dep.key)?.as || []).find(([k]) => k === 'D');
+  let extraCars = 0;
+  if (dvRow && units.length && !usePlan && !useTp) {
+    const stops = (route.svc.get(l.dep.key)?.calls || []).filter((c) => !c.isPass);
+    const iFrom = stops.findIndex((c) => c.crs === l.from);
+    const iDiv = stops.findIndex((c, k) => k > iFrom && c.crs === dvRow[2]);
+    const oKey = partKey(dvRow, date);
+    if (!route.consist.has(oKey)) loadConsists([oKey]).then(() => render()).catch(() => {});
+    const have = new Set(units.map((u) => u[0]));
+    const theirs = iFrom >= 0 && iDiv > iFrom ? (route.consist.get(oKey)?.segs?.[0]?.u || []).filter((u) => u[0] && !isLoco(u) && !have.has(u[0])) : [];
+    for (const u of theirs) { units.push(u); extraCars += u[2] || 0; }
+  }
   const nUnits = units.reduce((a, u) => a + (u[2] || 0), 0);
   // East Midlands Railway's planned units and capacity (their Long Term Plan): no coach count is published, so
   // it's shown as words, and only when the live units (if any) are the same classes
@@ -3043,7 +3056,9 @@ function coachesHtml(l, lv, mine = false) {
   const emrNote = emrOk ? emrCapacityHtml(emr, liveCls.length > 0) : '';
   // West Midlands Trains' planned formation (their timetable plan): the live coach count wins where there is one
   const wmt = l.dep.atoc === 'LM' ? wmtPlan(l.dep.hc, l.from, l.dep.depW) : null;
-  const liveN = fm.length || sv?.n || nUnits || 0;
+  const liveN0 = fm.length || sv?.n || nUnits || 0;
+  // Darwin may count only this train's own part
+  const liveN = extraCars && liveN0 === nUnits - extraCars ? nUnits : liveN0;
   const wmtOk = wmt && wmt.cars > 0 && (!liveN || liveN === wmt.cars);
   const n = liveN || (wmtOk ? wmt.cars : 0);
   // Greater Anglia's coach layouts don't say which way round each unit runs: keep only what's the same for a coach
@@ -3057,7 +3072,7 @@ function coachesHtml(l, lv, mine = false) {
   const top = `<div class="db-infotop"><p><b>${esc(l.dep.atoc || '')} ${esc(l.dep.hc || '')}</b> at stop <b>${esc(name(l.from))}</b></p>
     <div class="db-cohead">${lv.plat ? `<span class="db-pl ${lv.platChanged ? 'changed' : ''}">Pl. ${esc(lv.plat)}</span>` : '<span></span>'}<span class="db-small">${sv?.rf ? 'Reversed formation · ' : ''}Front of train on the left</span></div></div>`;
   if (!n) return `${top}${notes}${emrNote}<p class="db-small pad">No coach information is published for this train yet. It usually appears about an hour before departure${l.dep.atoc ? '' : ''}.</p>`;
-  const coaches = fm.length ? fm : planCars && planCars.length === n
+  const coaches = fm.length ? (fm.length < n ? [...fm, ...Array.from({ length: n - fm.length }, (_, i) => [String(fm.length + i + 1), '?', null, null])] : fm) : planCars && planCars.length === n
     ? planCars.map(([c, , , toilet], i) => [String(i + 1), c, null, toilet === 2 ? 'Accessible' : toilet === 1 ? 'Standard' : toilet === 0 ? 'None' : null])
     : Array.from({ length: n }, (_, i) => [String(i + 1), '?', null, null]);
   // The timetable says standard class only: every coach is 2nd class, even where the feed doesn't say
@@ -3187,6 +3202,7 @@ function coachesHtml(l, lv, mine = false) {
     partFor = (g) => (shorten.keep.has(g.no) ? wholeEnd : name(shorten.crs));
   }
   const shortNote = shorten && !dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>${partFor ? `Shortens at <b>${esc(name(shorten.crs))}</b>: the coaches marked with each place go that far.` : `${esc(lengthWords({ ...shorten, front: null }, wholeEnd).replace(' Make sure you are in the right part: see Coach sequence.', ''))} Which ones isn't published for this train yet: check the signs on the train.`}</span></p>` : '';
+  const orderNote = extraCars ? '<p class="db-small pad">Both parts are shown until the divide. Which part is at the front isn\'t published: check the signs on the train.</p>' : '';
   const divideNote = dv ? `<p class="db-msg static db-pat info"><span class="db-ic">${ICON.alert}</span><span>Divides at <b>${esc(name(dv[2]))}</b>: ${partFor ? `the coaches marked with each destination go there.` : `which coaches go to ${esc(wholeEnd)} and which to ${esc(dv[3])} isn't published for this train yet. Check the signs on the train.`}</span></p>` : '';
   // On your journey: the coaches that get you where you're going, when only part of the train does
   let yours = null;
@@ -3249,7 +3265,7 @@ function coachesHtml(l, lv, mine = false) {
       </ul>
     </section>`).filter((h) => /<li/.test(h)).join('') : '';
   const tpNote = tpOk ? tpCapacityHtml(tpp, useTp) : emrNote;
-  return `${top}${yourNote}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${bikeNote}${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
+  return `${top}${yourNote}${divideNote}${shortNote}<div class="db-strip" role="list" aria-label="Coaches, front first">${strip}</div>${orderNote}${bikeNote}${notes}${tpNote}${usePlan ? '<p class="db-small pad">Planned formation from Greater Anglia.</p>' : ''}${list}`;
 }
 
 /** A train of a saved journey that is under way (from 15 min before it leaves until it arrives). */
@@ -3746,7 +3762,19 @@ async function restoreView() {
 }
 setTimeout(() => restoreView(), 200);
 
+// The coach strip scrolls sideways: a redraw (live updates) mustn't reset it, or cut off a swipe in progress
+let stripTouch = false, renderLater = false;
+document.addEventListener('touchstart', (e) => { if (e.target.closest?.('.db-strip')) stripTouch = true; }, { passive: true });
+const stripUp = () => { if (!stripTouch) return; stripTouch = false; if (renderLater) { renderLater = false; setTimeout(render, 400); } };
+document.addEventListener('touchend', stripUp, { passive: true });
+document.addEventListener('touchcancel', stripUp, { passive: true });
 function render() {
+  if (stripTouch) { renderLater = true; return; }
+  const strips = [...(route.el?.querySelectorAll('.db-strip') || [])].map((x) => x.scrollLeft);
+  renderNow();
+  if (strips.some(Boolean)) route.el?.querySelectorAll('.db-strip').forEach((x, i) => { if (strips[i]) x.scrollLeft = strips[i]; });
+}
+function renderNow() {
   const el = route.el;
   if (!el || route.page === 'board') return;
   syncHistory();
