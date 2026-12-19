@@ -2817,3 +2817,5 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .db-unitic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .db-bikeres { display: flex; align-items: center; gap: 8px; }
 .db-bikeres svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* No coach in the train has feature icons: no empty row under the coaches */
+.db-strip:not(:has(.db-cfeat b)) .db-cfeat { display: none; }
