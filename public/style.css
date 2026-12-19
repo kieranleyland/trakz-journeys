@@ -2819,3 +2819,10 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .db-bikeres svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* No coach in the train has feature icons: no empty row under the coaches */
 .db-strip:not(:has(.db-cfeat b)) .db-cfeat { display: none; }
+
+/* Locomotive on the coach strip: drawn at its end of the train, not a coach */
+.db-loco { width: 58px; padding-top: 26px; }
+.db-loco span { display: block; height: 48px; background: var(--md-on-surface-variant, #555); border: 2px solid var(--md-on-surface-variant, #555); }
+.db-locou.front .db-loco span { border-radius: 22px 0 0 4px; }
+.db-locou.rear .db-loco span { border-radius: 0 22px 4px 0; }
+.db-locou .db-unitno { font-weight: 600; color: var(--md-on-surface-variant); }

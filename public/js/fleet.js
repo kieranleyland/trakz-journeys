@@ -25,6 +25,8 @@ export const FEAT_NAME = {
 };
 /** Class number from a fleet id ("720/5" -> "720"). */
 export const fleetClass = (id) => (String(id || '').match(/^\d{2,3}/) || [''])[0];
+/** A locomotive in a consist (one vehicle of a loco class, e.g. TfW's 67 on Mk4 sets, Chiltern's 68): not a coach. */
+export const isLoco = (u) => /^(08|20|37|43|47|57|66|67|68|73|86|88|90|91|92|93)$/.test(fleetClass(u?.[1])) && (u?.[2] || 0) <= 1;
 
 // Where bikes, wheelchairs, first class, the café bar and accessible toilets are, by coach letter, from operators'
 // published seating plans (operator + class -> coach count -> letter -> features). Only fleets with a published plan.

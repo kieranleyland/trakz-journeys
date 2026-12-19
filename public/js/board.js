@@ -1,6 +1,7 @@
 // Departures and arrivals at a station, laid out like a travel-planner app's station board.
 // Timetable from Trakz; live times from Darwin (departures) and TRUST (both), refreshed every
 // 30 seconds while Live is on.
+import { isLoco } from './fleet.js';
 import { state, emit } from './state.js';
 import { esc, operatorName, fmtWall, wallNow, wallDate, dateWallMs, toWall, ukOffsetMs, storage, MINOR_DELAY_MIN, MAJOR_DELAY_MIN } from './util.js';
 import { isStop, ensurePlace } from './places.js';
@@ -571,7 +572,7 @@ function coachCount(x, l) {
   if (n) return n;
   const t = x.depW ?? x.arrW;
   const seg = Number.isFinite(t) ? segFor(b.consist?.[x.key], x.depW ?? t - 60_000) : null;
-  return seg ? seg.u.reduce((m, u) => m + (u[2] || 0), 0) : 0;
+  return seg ? seg.u.reduce((m, u) => m + (isLoco(u) ? 0 : u[2] || 0), 0) : 0;
 }
 const CAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 11h18M8 5v6M16 5v6" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="19.5" r="1.5" fill="currentColor"/><circle cx="16" cy="19.5" r="1.5" fill="currentColor"/></svg>';
 function rowHtml(x, i) {

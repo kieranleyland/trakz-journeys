@@ -15,7 +15,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts, BIKE_POLICY } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts, BIKE_POLICY, isLoco } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { delayRepay } from './delayrepay.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
@@ -2947,7 +2947,7 @@ function coachStrip(l) {
   const cs = route.consist.get(l.dep.key);
   const seg = segFor(cs, l.dep.depW);
   const CARS = { '755/3': 3, '755/4': 4, '756/0': 3, '756/1': 4 };
-  const units = (seg?.u || []).map((u) => [u[0], CARS[u[1]] && u[2] > CARS[u[1]] ? CARS[u[1]] : u[2]]).filter((u) => u[1] > 0);
+  const units = (seg?.u || []).filter((u) => !isLoco(u)).map((u) => [u[0], CARS[u[1]] && u[2] > CARS[u[1]] ? CARS[u[1]] : u[2]]).filter((u) => u[1] > 0);
   const cars = units.reduce((a, u) => a + u[1], 0);
   if (!cars) return { html: '', cars: 0 };
   return { cars, html: `<button type="button" class="tp-seq" data-tab="coaches" aria-label="Coach sequence: ${cars} coaches, units ${units.map((u) => u[0]).join(' and ')}. Open the coach sequence">
@@ -3017,7 +3017,11 @@ function coachesHtml(l, lv, mine = false) {
   const seg = segFor(cs, l.dep.depW);
   // Passenger cars per unit. Older allocations counted the class 755/756 power pack as a coach.
   const CARS = { '755/3': 3, '755/4': 4, '756/0': 3, '756/1': 4 };
-  const units = (seg?.u || []).map((u) => (CARS[u[1]] && u[2] > CARS[u[1]] ? [u[0], u[1], CARS[u[1]], ...u.slice(3)] : u));
+  const allU = (seg?.u || []).map((u) => (CARS[u[1]] && u[2] > CARS[u[1]] ? [u[0], u[1], CARS[u[1]], ...u.slice(3)] : u));
+  // Locomotives are drawn on the strip at their end of the train, but aren't coaches (not numbered or counted)
+  const locos = allU.filter(isLoco);
+  const units = allU.filter((u) => !isLoco(u));
+  const locoEnds = { front: locos.find((u) => u === allU[0]), rear: allU.length > 1 ? locos.find((u) => u === allU.at(-1)) : null };
   // Greater Anglia's planned formation: used when there's no live allocation, or the live coach count agrees
   const date = String(l.dep.key || '').split('@')[1];
   const ga = l.dep.atoc === 'LE' ? gaPlanned(l.dep.hc, date, l.from, l.dep.depW) : null;
@@ -3072,7 +3076,7 @@ function coachesHtml(l, lv, mine = false) {
   // operator's seating plan where it publishes one
   // Chiltern's Explorer sets: the class 68 locomotive may be at either end of the allocation
   // With no allocation, a Chiltern train with first class in the timetable is an Explorer (its units are standard only)
-  const chExplorer = l.dep.atoc === 'CH' && (units.some((u) => fleetClass(u[1]) === '68') || (!units.length && facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'first')));
+  const chExplorer = l.dep.atoc === 'CH' && (locos.some((u) => fleetClass(u[1]) === '68') || units.some((u) => fleetClass(u[1]) === '68') || (!units.length && facilities(route.svc.get(l.dep.key)).some(([k]) => k === 'first')));
   const fleetId = (chExplorer ? '68' : units[0]?.[1]) || (l.dep.atoc === 'VT' ? avantiFleetFor(coaches.length) : '');
   // Avanti sends no coach letters: letter the coaches from the direction of travel (coach A is at the north end)
   const vtOrder = !fm.length && l.dep.atoc === 'VT' ? avantiNorthFirst(l, sv) : null;
@@ -3216,11 +3220,13 @@ function coachesHtml(l, lv, mine = false) {
   const policy = BIKE_POLICY[l.dep.atoc];
   const bikeText = bikeRes ? 'Bikes: reservation required on this train' : policy?.text || '';
   const bikeNote = bikeText ? `<p class="db-small pad db-bikeres">${FEAT_ICON.bike}<span>${esc(bikeText)}.</span></p>` : '';
-  const strip = groups.map((g) => `<div class="db-unit ${yours ? (yours(g) ? 'yours' : 'notyours') : ''}">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
+  const locoHtml = (u, end) => (u ? `<div class="db-unit db-locou ${end}" role="listitem" aria-label="Locomotive${u[0] ? ` ${esc(u[0])}` : ''} (not a passenger coach)"><div class="db-unitcars"><div class="db-loco" title="Locomotive"><span></span></div></div>${u[0] ? `<b class="db-unitno">${esc(u[0])}</b>` : ''}</div>` : '');
+  const [locoL, locoR] = sv?.rf ? [locoEnds.rear, locoEnds.front] : [locoEnds.front, locoEnds.rear];
+  const strip = locoHtml(locoL, 'front') + groups.map((g) => `<div class="db-unit ${yours ? (yours(g) ? 'yours' : 'notyours') : ''}">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
       ${unitIcons(g)}
-    </div>`).join('');
+    </div>`).join('') + locoHtml(locoR, 'rear');
   const featLine = (icon, text, cls = '') => `<li class="${cls}"><span class="db-ic">${icon ? FEAT_ICON[icon] : ''}</span>${text}</li>`;
   const known = Boolean(fm.length || planCars);
   const list = known || opEvery.length || coaches.some((x) => x[1] && x[1] !== '?') || coaches.some((x) => featsAt(x).length || hasToilet(x[3], x[4])) ? coaches.map(([num, c, load, toilet, status], i) => `
