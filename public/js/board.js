@@ -8,7 +8,7 @@ import { LINE_COLOURS, tflStatus } from './tfl.js';
 import { loadUsual, usualLoad } from './ops.js';
 import { stationCalls, stationOthers, ttIndex, service, trainsByHeadcode } from './timetable.js';
 import { ldbDepartures, matchService, departureEntry, terminates, patternChange, patternWords, patternLabel, shortReason, causeOnly, alteration } from './ldb.js';
-import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, destHtml, shorterThanPlanned, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
+import { suggest, trainCat, endsHtml, ICON, PERSON, openTrainInfo, kindHeader, modeBtn, svcIcon, svcName, destHtml, shorterThanPlanned, segFor, loadC2c, c2cShort, isExpress, isShip, modesPageHtml, wireModesPage, MODE_NAMES } from './route.js';
 import { parkMap } from './trainmap.js';
 import { trustReason } from './reasons.js';
 import { openWhen, whenDialog } from './when.js';
@@ -565,6 +565,15 @@ const stopOnlyX = (s) => [...(s?.pc || []), ...(s?.cp || [])].some((r) => r[0] &
 const noteLine = (t, warn = false) => `<div class="bd-note ${warn ? 'warn' : ''}"><span class="bd-ni" aria-hidden="true">!</span><span>${esc(t)}</span></div>`;
 const xWords = (x, s, st) => (st?.ends ? 'Terminates here' : x.flags.includes('C') || (s && !stopOnlyX(s)) ? '' : s ? 'Stop cancelled' : '');
 
+/** Coaches the train has here: Darwin's live formation, else the units allocated to it (no guess when neither says). */
+function coachCount(x, l) {
+  const n = Number(l?.s?.n) || (l?.s?.fm || []).length;
+  if (n) return n;
+  const t = x.depW ?? x.arrW;
+  const seg = Number.isFinite(t) ? segFor(b.consist?.[x.key], x.depW ?? t - 60_000) : null;
+  return seg ? seg.u.reduce((m, u) => m + (u[2] || 0), 0) : 0;
+}
+const CAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 11h18M8 5v6M16 5v6" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="19.5" r="1.5" fill="currentColor"/><circle cx="16" cy="19.5" r="1.5" fill="currentColor"/></svg>';
 function rowHtml(x, i) {
   const st = status(x);
   const rm = rowMode(x);
@@ -572,6 +581,7 @@ function rowHtml(x, i) {
   const l = rm === 'dep' ? b.ldb[x.key] : null;
   const plat = l?.plat || x.plat || '';
   const platChanged = l?.plat && x.plat && l.plat !== x.plat;
+  const coaches = kindOf(x) === 'pax' ? coachCount(x, l) : 0;
   const kind = kindOf(x);
   const cat = kind === 'freight' ? 'frt' : kind === 'ecs' ? 'ecs' : trainCat(x);
   const tag = kind === 'freight' ? 'Freight' : kind === 'ecs' ? 'Not in service' : '';
@@ -612,7 +622,7 @@ function rowHtml(x, i) {
         ${lvl ? `<span class="bd-occ"${!busyLevelLive(l?.s) ? ` data-credit="load:${esc(x.atoc || '')}"` : ''}>${occ(lvl)}<span>${OCC_WORD[lvl]}</span></span>` : ''}
         ${rm === 'arr' && !passing && !has(x.depW) ? '<span class="bd-term">Terminates here</span>' : ''}
       </span>
-      <span class="bd-pl ${platChanged ? 'changed' : ''}">${plat ? `Pl. ${esc(plat)}` : ''}</span>
+      <span class="bd-side"><span class="bd-pl ${platChanged ? 'changed' : ''}">${plat ? `Pl. ${esc(plat)}` : ''}</span>${coaches ? `<span class="bd-cars" title="${coaches} coaches" aria-label="${coaches} coaches">${coaches}${CAR_ICON}</span>` : ''}</span>
     </button>
     ${bands.join('')}
   </li>`;

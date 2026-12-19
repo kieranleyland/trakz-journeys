@@ -2807,3 +2807,9 @@ button.db-msg.x-note.warn, html[data-design="lists"] button.db-msg.x-note.warn {
 .bd-note + .bd-note { margin-top: -6px; border-top: 0; }
 .conn.lx .x-note.lx-note, .conn.lx .x-note.lx-note:last-child { margin: 0; padding: 12px 14px; }
 .conn.lx .x-note.lx-note + .x-note.lx-note { margin-top: -4px; border-top: 0; }
+
+/* Departures: platform with the train's length under it */
+.bd-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; align-self: start; flex-shrink: 0; }
+.bd-cars { display: inline-flex; align-items: center; gap: 3px; font: 700 13px/16px var(--font); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bd-cars svg { width: 16px; height: 16px; }
+.bdc.past .bd-cars, .bdc.x .bd-cars { opacity: .6; }
