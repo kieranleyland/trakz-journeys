@@ -1037,9 +1037,9 @@ em.ok { color: var(--ok); } em.late, em.bad { color: var(--late); }
 /* Coach sequence */
 .db-cohead { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .db-strip { display: flex; gap: 12px; overflow-x: auto; padding: 14px 16px 18px; background: var(--md-surface-container-highest); scroll-snap-type: x proximity; }
-.db-unit { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.db-unit { flex: none; display: flex; flex-direction: column; gap: 2px; }
 .db-unitcars { display: flex; gap: 4px; }
-.db-unitno { display: block; padding-top: 6px; border-top: 3px solid var(--md-on-surface); text-align: center; font: 700 14px/18px var(--font); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.db-unitno { display: block; padding-top: 3px; border-top: 3px solid var(--md-on-surface); text-align: center; font: 700 14px/18px var(--font); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
 body:has(.db-coachpage) .site-foot { display: none; }
 .db-coach { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 6px; scroll-snap-align: start; }
 .db-coach small { font: 600 15px/20px var(--font); color: var(--md-on-surface); }

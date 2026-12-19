@@ -2706,9 +2706,8 @@ function splitStrip(l, svc, x) {
   const part = (svc?.as || []).find(([k, , at]) => k === 'D' && at === x.crs);
   const partTo = part?.[3] || '';
   if (part) next = { key: partKey(part, tDate), uid: part[1], d: partDate(part, tDate) };
-  const strip = cells.map((on, i) => `<i class="${on ? '' : 'off'}">${i + 1}</i>`).join('');
   return `<div class="db-divide"><b>Train divides here</b>
-    <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
+    
     <p>${goOn ? `<span class="ok">Coaches ${goOn}</span> continue to ${esc(end)}.` : `${x.after} of the ${x.before} coaches continue to ${esc(end)}.`}${off ? `<br>${partTo ? `<span class="ok">Coaches ${off}</span> go to ${esc(partTo)}.` : `<span class="mute">Coaches ${off} are detached here.</span>`}` : ''}</p>
     ${next ? otherTrainHtml(next.key, next.uid, next.d, x.crs, partTo ? `Coaches ${off || ''} to ${esc(partTo)}`.replace('  ', ' ') : `Coaches ${off || 'detached here'} then form`) : ''}
   </div>`;
@@ -2726,9 +2725,8 @@ function joinStrip(l, svc, x) {
   const tDate = String(l.dep.key).split('@')[1];
   const part = (svc?.as || []).find(([k, , at]) => k === 'J' && at === x.crs);
   const from = part?.[3] || '';
-  const strip = cells.map((on, i) => `<i class="${on ? 'new' : ''}">${i + 1}</i>`).join('');
   return `<div class="db-divide"><b>Train joins here</b>
-    <div class="db-coaches" aria-hidden="true">${strip}</div><div class="db-ends"><span>◀ Front</span><span>Rear</span></div>
+    
     <p>${stay ? `<span class="ok">Coaches ${stay}</span> are already on this train.` : ''}${join ? `${stay ? '<br>' : ''}<span class="ok">Coaches ${join}</span> join${from ? ` from ${esc(from)}` : ' here'}.` : `${x.after - x.before} coaches join${from ? ` from ${esc(from)}` : ' here'}.`}<br><span class="mute">${x.after} coaches continue to ${esc(end)}.</span></p>
     ${part ? otherTrainHtml(partKey(part, tDate), part[1], partDate(part, tDate), x.crs, `Coaches ${join || ''} from`.replace('  ', ' '), true) : ''}
   </div>`;
