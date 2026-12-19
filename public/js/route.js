@@ -15,7 +15,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts, BIKE_POLICY } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { delayRepay } from './delayrepay.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
@@ -3198,18 +3198,24 @@ function coachesHtml(l, lv, mine = false) {
   // What the whole unit has (air conditioning, plug sockets, USB, Wi-Fi), and bike spaces somewhere in it: icons under
   // its number, so the coach list below only has what's particular to each coach
   const UNIT_FEATS = ['ac', 'power', 'usb', 'wifi'];
+  const ICON_ORDER = ['ac', 'power', 'usb', 'wifi', 'toilet', 'bike'];
   const unitIcons = (g) => {
     const cs = coaches.slice(g.from, g.to);
-    const every = new Set(cs.flatMap((x) => (coachEvery.get(x[0]) || []).map(([k]) => k)));
-    const keys = UNIT_FEATS.filter((k) => every.has(k));
-    // Transport for Wales: cycle spaces per unit from TfW's fleet accessibility specification
+    const words = new Map();
+    for (const x of cs) for (const [k, t] of coachEvery.get(x[0]) || []) if (UNIT_FEATS.includes(k) && !words.has(k)) words.set(k, t);
+    // Toilets and bike spaces somewhere in the unit (operators' pages), and TfW's cycle spaces
+    for (const [k, t] of unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.unit || []) if (!words.has(k)) words.set(k, t);
     const tfwBike = l.dep.atoc === 'AW' ? tfwUnitFacts(g.fleet, g.to - g.from).find(([k]) => k === 'bike')?.[1] : null;
-    if (tfwBike || every.has('bike') || cs.some((x) => featsAt(x).includes('bike'))) keys.splice(3, 0, 'bike');
-    const word = (k) => (k === 'bike' && tfwBike) || FEAT_NAME[k];
-    return keys.length ? `<span class="db-unitic">${keys.map((k) => `<span title="${esc(word(k))}" aria-label="${esc(word(k))}">${FEAT_ICON[k]}</span>`).join('')}</span>` : '';
+    if (tfwBike && !words.has('bike')) words.set('bike', tfwBike);
+    if (!words.has('bike') && cs.some((x) => featsAt(x).includes('bike') || (coachEvery.get(x[0]) || []).some(([k]) => k === 'bike'))) words.set('bike', FEAT_NAME.bike);
+    const keys = ICON_ORDER.filter((k) => words.has(k));
+    return keys.length ? `<span class="db-unitic">${keys.map((k) => `<span title="${esc(words.get(k))}" aria-label="${esc(words.get(k))}">${FEAT_ICON[k]}</span>`).join('')}</span>` : '';
   };
+  // Bikes: the timetable's reservation flag first, else what the operator says
   const bikeRes = facilities(svcC).some(([k]) => k === 'bike');
-  const bikeNote = bikeRes ? `<p class="db-small pad db-bikeres">${FEAT_ICON.bike}<span>Bikes: reservation required on this train.</span></p>` : '';
+  const policy = BIKE_POLICY[l.dep.atoc];
+  const bikeText = bikeRes ? 'Bikes: reservation required on this train' : policy?.text || '';
+  const bikeNote = bikeText ? `<p class="db-small pad db-bikeres">${FEAT_ICON.bike}<span>${esc(bikeText)}.</span></p>` : '';
   const strip = groups.map((g) => `<div class="db-unit ${yours ? (yours(g) ? 'yours' : 'notyours') : ''}">${partFor ? `<span class="db-unitto">${esc(partFor(g))}</span>` : ''}
       <div class="db-unitcars">${coaches.slice(g.from, g.to).map((x, k) => car(x, g.from + k)).join('')}</div>
       ${g.no ? `<b class="db-unitno">${esc(g.no)}</b>` : (usePlan || useTp) && g.fleet ? `<b class="db-unitno">Class ${esc(g.fleet)}</b>` : ''}
@@ -3229,7 +3235,7 @@ function coachesHtml(l, lv, mine = false) {
         ${featsAt([num, c, load, toilet]).includes('buffet') ? featLine('buffet', 'Café bar') : ''}
         ${featsAt([num, c, load, toilet]).includes('shop') ? featLine('shop', 'Shop') : ''}
         ${featsAt([num, c, load, toilet]).includes('quiet') ? featLine('quiet', l.dep.atoc === 'VT' ? 'Quiet coach' : 'Quieter coach') : ''}
-        ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', bikeRes ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
+        ${featsAt([num, c, load, toilet]).includes('bike') ? featLine('bike', bikeRes || policy?.req ? 'Bike spaces (reservation required)' : 'Bike spaces') : ''}
         ${hasToilet(toilet, status) || featsAt([num, c, load, toilet]).includes('atoilet') ? featLine('toilet', `${/access/i.test(toilet || '') || featsAt([num, c, load, toilet]).includes('atoilet') ? 'Accessible toilet' : 'Toilet'}${/^NotInService$/i.test(status || '') ? ' <span class="late">(out of order)</span>' : ''}`) : ''}
         ${(coachEvery.get(num) || []).filter(([k]) => !UNIT_FEATS.includes(k) && k !== 'bike').map(([k, t]) => featLine(k, esc(t))).join('')}
         ${load !== null && load !== undefined ? featLine('busy', `<span class="${loadCls(load)}">${loadText(load)}</span>&nbsp;<small class="db-small">(${load}% full)</small>`) : ''}

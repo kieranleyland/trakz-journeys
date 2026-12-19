@@ -69,7 +69,9 @@ import { unitPlan } from '../public/js/fleet.js';
 test('SWR unit plans', () => {
   assert.deepEqual(unitPlan('SW', '450', 4).pos, { 0: ['first'], 3: ['first'] });
   assert.deepEqual(Object.keys(unitPlan('SW', '701/1', 10).pos), ['2', '7']);
-  assert.equal(unitPlan('SW', '444', 4), null);
+  // A 444 has no 4-coach plan, but SWR's page gives air conditioning, toilets and bikes for any 444
+  assert.deepEqual(unitPlan('SW', '444', 4).pos, {});
+  assert.deepEqual(unitPlan('SW', '444', 5).unit.map(([k]) => k), ['toilet', 'bike']);
   assert.deepEqual(unitPlan('SW', '159', 3).cls, { 1: 'S' });
 });
 test('TPE plans', () => {
@@ -86,7 +88,9 @@ test('CrossCountry unit plans', () => {
   assert.equal(unitPlan('SW', '220', 4), null);
 });
 test('Unit features, no guessed positions', () => {
-  assert.deepEqual(unitPlan('SW', '450', 4).every, [['power', 'Plug sockets']]);
+  assert.deepEqual(unitPlan('SW', '450', 4).every, [['power', 'Plug sockets'], ['ac', 'Air conditioning'], ['wifi', 'Free Wi-Fi']]);
+  assert.deepEqual(unitPlan('VT', '805/0', 5).every.map(([k]) => k), ['power', 'usb', 'wifi']);
+  assert.deepEqual(unitPlan('SW', '701/1', 10).unit.map(([, t]) => t), ['Accessible toilets', '6 bike spaces']);
   assert.deepEqual(unitPlan('GW', '165/1', 3).every, [['wifi', 'Free Wi-Fi']]);
   assert.equal(unitPlan('GW', '230', 3), null);
 });

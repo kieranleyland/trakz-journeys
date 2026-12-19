@@ -254,12 +254,80 @@ const UNIT_PLAN = {
     }])),
   },
 };
-/** What's certain per coach for an operator, fleet and unit length: { pos, cls, every }, or null. */
+// What a whole unit has, from the operators' own pages (December 2026). every: every coach ([key, words]);
+// unit: somewhere in the unit (toilets, bike spaces), shown under the unit number only. by: per unit length.
+//   SWR "Our trains" class pages: seats, cycles, lavatories and "heating and cooling systems" (air conditioning);
+//     Arterio: "Wi-Fi, charging points at every seat, accessible toilets and air conditioning", 3 bikes per 5-car
+//     and 6 per 10-car (SWR "Travelling with a bike"); class 159 bikes need a reservation.
+//   Avanti "About our trains" (Evero: "a power socket and two USB sockets at each pair of seats in Standard";
+//     accessible toilets on Evero and Pendolino; free Wi-Fi).
+//   TransPennine Express Nova 1 / Nova 2 / class 185 pages (toilets, Wi-Fi, power sockets at every pair of seats,
+//     bicycle storage).
+//   Lumo "Our fleet" ("power and USB sockets directly under seat").
+//   Grand Central "Our trains" ("toilets are available in every carriage"; "two reservable bike spaces").
+//   c2c "Onboard experience" ("all of our trains are fully air conditioned", "at least one toilet every four carriages").
+const AC = ['ac', 'Air conditioning'];
+const WIFI = ['wifi', 'Free Wi-Fi'];
+const LAV = (w) => ['toilet', w];
+const BIKES = (w) => ['bike', w];
+const FACTS = {
+  SW: {
+    '701': { every: [AC, WIFI], unit: [LAV('Accessible toilets')], by: { 5: { unit: [BIKES('3 bike spaces')] }, 10: { unit: [BIKES('6 bike spaces')] } } },
+    '159': { every: [AC], unit: [LAV('Toilets, including a universal accessible toilet'), BIKES('2 bike spaces (reservation required)')] },
+    '444': { every: [AC], unit: [LAV('Toilets, including an accessible toilet'), BIKES('6 bike spaces')] },
+    '450': { every: [AC, WIFI], unit: [LAV('Toilets, including an accessible toilet'), BIKES('2 bike spaces')] },
+    '458': { every: [AC], unit: [LAV('Toilets, including an accessible toilet')] },
+    '484': { every: [['power', 'Plug sockets']] },
+  },
+  VT: {
+    ...Object.fromEntries(['805', '807'].map((c) => [c, { every: [['power', 'Plug socket at every pair of seats'], ['usb', '2 USB sockets at every pair of seats'], WIFI], unit: [LAV('Accessible toilets')] }])),
+    '390': { every: [WIFI], unit: [LAV('Accessible toilets')] },
+  },
+  TP: {
+    '802': { every: [WIFI, ['power', 'Power sockets at every pair of seats']], unit: [LAV('5 toilets, including a universal access toilet'), BIKES('Storage for up to 4 bicycles')] },
+    '397': { every: [WIFI, ['power', 'Power sockets at every pair of seats']], unit: [LAV('4 toilets, including a universal access toilet'), BIKES('Storage for up to 4 bicycles')] },
+    '185': { every: [WIFI, ['power', 'Power sockets at every pair of seats']], unit: [LAV('2 toilets, including a universal access toilet'), BIKES('Storage for up to 2 bicycles')] },
+  },
+  LD: { '803': { every: [['power', 'Power sockets under the seats'], ['usb', 'USB sockets under the seats']] } },
+  GC: Object.fromEntries(['180', '221'].map((c) => [c, { unit: [LAV('Toilets in every carriage'), BIKES('2 reservable bike spaces')] }])),
+};
+const OP_UNIT = { CC: [LAV('At least one toilet every four carriages')], LE: [LAV('Toilets'), BIKES('Bike spaces')] };
+const factsFor = (atoc, fleetId, cars) => {
+  const f = FACTS[atoc]?.[String(fleetId || '').slice(0, 5)] || FACTS[atoc]?.[fleetClass(fleetId)] || {};
+  const b = f.by?.[cars] || {};
+  return { every: [...(f.every || []), ...(b.every || [])], unit: [...(OP_UNIT[atoc] || []), ...(f.unit || []), ...(b.unit || [])] };
+};
+/** What's certain per coach for an operator, fleet and unit length: { pos, cls, every, unit }, or null. */
 export function unitPlan(atoc, fleetId, cars) {
   const byCars = UNIT_PLAN[atoc]?.[String(fleetId || '').slice(0, 5)] || UNIT_PLAN[atoc]?.[fleetClass(fleetId)];
   const p = byCars?.[cars] || byCars?.any;
-  return p ? { pos: p.pos || {}, cls: p.cls || {}, every: p.every || [] } : null;
+  const f = factsFor(atoc, fleetId, cars);
+  if (!p && !f.every.length && !f.unit.length) return null;
+  const every = [...(p?.every || [])];
+  for (const e of f.every) if (!every.some(([k]) => k === e[0])) every.push(e);
+  return { pos: p?.pos || {}, cls: p?.cls || {}, every, unit: f.unit };
 }
+
+// Bikes, as each operator states it (December 2026): req true = reservation required, false = turn up and go.
+//   Avanti ("bike reservations are mandatory but free of charge"), Hull Trains ("must reserve a space in advance"),
+//   TransPennine Express ("you'll need a reservation"), Grand Central ("two reservable bike spaces"), GWR (reservation
+//   at peak times to and from Paddington, otherwise first come, first served), SWR (first come, first served; London
+//   Waterloo to Salisbury and Exeter needs a reservation), Chiltern ("we do not offer bicycle reservations"),
+//   Thameslink, Southern and Great Northern ("no need to pre-book"; no non-folding bikes on peak-hour trains),
+//   Southeastern ("you don't need to book in advance"), c2c ("reservations are not required"), Lumo (only folding bikes).
+export const BIKE_POLICY = {
+  VT: { req: true, text: 'Bikes: reservation required (free)' },
+  HT: { req: true, text: 'Bikes: reservation required (free)' },
+  TP: { req: true, text: 'Bikes: reservation required' },
+  GC: { req: true, text: 'Bikes: reservation required (2 spaces)' },
+  GW: { req: null, text: 'Bikes: reservation required at peak times to and from London Paddington, otherwise first come, first served' },
+  SW: { req: false, text: 'Bikes: no reservation needed, first come, first served (London Waterloo to Salisbury and Exeter: reservation required)' },
+  CH: { req: false, text: 'Bikes: no reservation needed, first come, first served (not on the busiest peak trains)' },
+  ...Object.fromEntries(['TL', 'SN', 'GN'].map((op) => [op, { req: false, text: 'Bikes: no reservation needed (no non-folding bikes on peak-hour trains)' }])),
+  SE: { req: false, text: 'Bikes: no reservation needed, first come, first served' },
+  CC: { req: false, text: 'Bikes: no reservation needed' },
+  LD: { req: null, text: 'Bikes: only folding bikes can be taken on board' },
+};
 
 // Whole operator, as the operator states it. Greater Anglia: "All trains have air conditioning, wifi, power sockets,
 // bicycle space, disabled access and toilets." Only what every coach has is shown (the rest isn't placed by coach).
