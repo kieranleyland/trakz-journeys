@@ -3373,7 +3373,7 @@ function infoHtml(j, k) {
       <button class="jd-map narrow-only" data-tab="${tab === 'map' ? 'journey' : 'map'}" aria-pressed="${tab === 'map'}" aria-label="${tab === 'map' ? 'Hide the map' : 'Show on map'}">${ICON.map}</button>
     </header>
     <div class="db-tabs" role="tablist"><button role="tab" data-tab="journey" aria-selected="${tab !== 'coaches'}">Stops</button><button role="tab" data-tab="coaches" aria-selected="${tab === 'coaches'}">Coach sequence</button></div>
-    ${tab === 'coaches' ? '' : strip.html}`;
+    `;
   if (tab === 'coaches') return `${head}<div class="db-coachpage" data-credit="coach:${esc(l.dep.atoc || '')}">${coachesHtml(l, lv, !j.board)}</div>`;
   if (tab === 'map') return `${head}<div class="db-mapslot full" data-map="train"></div>`;
   // As the mockup: no date line for a train that runs today; another day says its date
