@@ -15,7 +15,7 @@ import { TRAKZ } from './state.js';
 import { showMap, parkMap } from './trainmap.js';
 import { openWhen, whenDialog } from './when.js';
 import { tripState as coreTripState, tripEvents, inLiveWindow as coreInLiveWindow, trainNotices } from './alertcore.js';
-import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts, BIKE_POLICY, isLoco } from './fleet.js';
+import { FEAT_ICON, FEAT_NAME, fleetClass, coachLayout, avantiLetters, avantiFleetFor, gcLetters, htLetters, ga755, unitPlan, operatorFeats, tfwUnitFacts, BIKE_POLICY, isLoco, sheetFacts } from './fleet.js';
 import { loadGa, gaPlanned } from './ga.js';
 import { delayRepay } from './delayrepay.js';
 import { loadOps, wmtPlan, tpPlan, emrPlan, avtPlan, loadUsual, usualLoad } from './ops.js';
@@ -3209,6 +3209,7 @@ function coachesHtml(l, lv, mine = false) {
     for (const x of cs) for (const [k, t] of coachEvery.get(x[0]) || []) if (UNIT_FEATS.includes(k) && !words.has(k)) words.set(k, t);
     // Toilets and bike spaces somewhere in the unit (operators' pages), and TfW's cycle spaces
     for (const [k, t] of unitPlan(l.dep.atoc, g.fleet, g.to - g.from)?.unit || []) if (!words.has(k)) words.set(k, t);
+    for (const [k, t] of sheetFacts(l.dep.atoc, g.fleet)) if (!words.has(k)) words.set(k, t);
     const tfwBike = l.dep.atoc === 'AW' ? tfwUnitFacts(g.fleet, g.to - g.from).find(([k]) => k === 'bike')?.[1] : null;
     if (tfwBike && !words.has('bike')) words.set('bike', tfwBike);
     if (!words.has('bike') && cs.some((x) => featsAt(x).includes('bike') || (coachEvery.get(x[0]) || []).some(([k]) => k === 'bike'))) words.set('bike', FEAT_NAME.bike);

@@ -26,7 +26,9 @@ export const FEAT_NAME = {
 /** Class number from a fleet id ("720/5" -> "720"). */
 export const fleetClass = (id) => (String(id || '').match(/^\d{2,3}/) || [''])[0];
 /** A locomotive in a consist (one vehicle of a loco class, e.g. TfW's 67 on Mk4 sets, Chiltern's 68): not a coach. */
-export const isLoco = (u) => /^(08|20|37|43|47|57|66|67|68|73|86|88|90|91|92|93)$/.test(fleetClass(u?.[1])) && (u?.[2] || 0) <= 1;
+const LOCO_CLS = '08|20|37|43|47|57|66|67|68|73|86|88|90|91|92|93';
+// The feed can give a loco-hauled set's fleet (e.g. TfW's "LHC/S") to the loco too: then its number (67008) and no seats say it
+export const isLoco = (u) => (u?.[2] || 0) <= 1 && (new RegExp(`^(${LOCO_CLS})$`).test(fleetClass(u?.[1])) || (new RegExp(`^(${LOCO_CLS})\\d{3}$`).test(String(u?.[0] || '')) && !(u?.[3] > 0)));
 
 // Where bikes, wheelchairs, first class, the café bar and accessible toilets are, by coach letter, from operators'
 // published seating plans (operator + class -> coach count -> letter -> features). Only fleets with a published plan.
@@ -317,6 +319,19 @@ export function unitPlan(atoc, fleetId, cars) {
 //   Waterloo to Salisbury and Exeter needs a reservation), Chiltern ("we do not offer bicycle reservations"),
 //   Thameslink, Southern and Great Northern ("no need to pre-book"; no non-folding bikes on peak-hour trains),
 //   Southeastern ("you don't need to book in advance"), c2c ("reservations are not required"), Lumo (only folding bikes).
+// From the Train facilities sheet (filled in by hand, December 2026). Per operator and class: w wifi, a air
+// conditioning, b bike spaces, p plug sockets, u USB, r restaurant car; Y yes, N no, absent unknown.
+const SHEET = {"VT":{"390":"wYaYrY","805":"wYaYpYuYrY","807":"wYaYpYuYrY","221":"aYrY"},"CC":{"357":"aYrN","720":"aYrN"},"CS":{"MK5":"aYrN"},"CH":{"165":"uN","168":"uN","MK3":"aYrN"},"XC":{"170":"aYrN","220":"aYrN","221":"aYrN"},"EM":{"158":"aYrN","170":"aYrN","360":"aYrN","810":"aYrN"},"XR":{"345":"aYrN"},"GC":{"180":"aYbYrN","221":"aYbYrN"},"GN":{"387":"aYpYrN","717":"aYpYrN"},"LE":{"720":"wYaYbYpYuNrN","745/0":"wYaYbYpYuNrY","745/1":"wYaYbYpYuNrN","745":"wYaYbYpYuN","755":"wYaYbYpYuNrN"},"GW":{"800":"aYrN","802":"aYrN","387":"aYrN","165":"aYrN","166":"aYrN","158":"aYrN","150":"aNrN"},"GX":{"387":"aYrN"},"HX":{"387":"aYrN"},"HT":{"802":"aYrN"},"GR":{"800":"aYrY","801":"aYrY","91":"aYrY","MK4":"aYrY"},"LM":{"139":"aNrN","172":"aYrN","196":"aYrN","323":"aNrN","350":"aYrN","730":"aYrN"},"LO":{"378":"aYrN","710":"aYrN"},"LD":{"803":"aYbNpYuYrN"},"ME":{"777":"aYrN"},"NT":{"150":"aNrN","155":"aNrN","156":"aNrN","158":"aYrN","170":"aYrN","195":"aYrN","323":"aNrN","331":"aYrN","333":"aYrN"},"SR":{"156":"aNrN","158":"aYrN","170":"aYrN","318":"aNrN","320":"aNrN","334":"aYrN","380":"aYrN","385":"aYrN","43":"aYrN"},"SE":{"375":"aYrN","376":"aNrN","377":"aYrN","395":"aYrN","465":"aNrN","466":"aNrN","707":"aYrN"},"SN":{"171":"aYrN","377":"aYrN"},"SW":{"159":"aYbYrN","158":"aYrN","444":"aYbYrN","450":"wYaYbYrN","458":"aYrN","484":"aNpYrN","701":"wYaYbYrN"},"TL":{"700":"aYrN"},"AW":{"150":"aNrN","153":"aNrN","158":"aYrN","197":"aYrN","230":"aNrN","231":"aYrN","756":"aYrN","398":"aYrN","MK4":"aYrY"},"TP":{"185":"wYaYbYpYrN","397":"wYaYbYpYrN","802":"wYaYbYpYrN"}};
+const SHEET_WORDS = { wifi: 'Wi-Fi', ac: 'Air conditioning', bike: 'Bike spaces', power: 'Plug sockets', usb: 'USB charging' };
+/** What the sheet says a unit has, as [feature, words] (only the Yes answers): by sub-class (745/0), class, or MK3/MK4/MK5. */
+export function sheetFacts(atoc, fleetId) {
+  const t = SHEET[atoc];
+  if (!t) return [];
+  const id = String(fleetId || '').toUpperCase();
+  const s = t[id.slice(0, 5)] ?? t[fleetClass(id)] ?? t[(id.match(/^MK\d/) || [''])[0]] ?? (/^LHC/.test(id) ? t.MK4 ?? t.MK3 ?? t.MK5 : null) ?? '';
+  return Object.entries({ w: 'wifi', a: 'ac', b: 'bike', p: 'power', u: 'usb' }).filter(([c]) => s.includes(`${c}Y`)).map(([, k]) => [k, SHEET_WORDS[k]]);
+}
+
 export const BIKE_POLICY = {
   VT: { req: true, text: 'Bikes: reservation required (free)' },
   HT: { req: true, text: 'Bikes: reservation required (free)' },
