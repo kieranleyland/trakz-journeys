@@ -408,7 +408,7 @@ async function refresh() {
       loadUpstream();
       // Timetabled stops of the trains Darwin has, to spot an altered stopping pattern (not waited for)
       const need = calls.filter((x) => b.ldb[x.key]?.s && !b.tt.has(x.key)).slice(0, 60);
-      if (need.length) Promise.all(need.map((x) => service(x.uid, x.date).then((v) => b.tt.set(x.key, v?.calls || null)).catch(() => {}))).then(() => { if (crs === b.crs) { render(); checkEnds(crs, calls); } });
+      if (need.length) Promise.all(need.map((x) => service(x.uid, x.date).then((v) => b.tt.set(x.key, v?.calls || null)).catch(() => {}))).then(() => { if (crs === b.crs) { render(); checkEnds(crs, calls); loadUpstream(); } });
       else checkEnds(crs, calls);
     }).catch(() => {}));
   }
@@ -538,14 +538,22 @@ function busyLevelLive(s) {
 const CITIES = ['London', 'Birmingham', 'Manchester', 'Glasgow', 'Liverpool', 'Edinburgh', 'Leeds', 'Cardiff', 'Bristol'];
 const cityOf = (name) => CITIES.find((c) => String(name || '').startsWith(`${c} `) || name === c) || null;
 const hm = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+/** The first two stops a train has called at before this station, as [crs, 'HH:MM']: Darwin's, else the timetable's. */
+function earlierStops(x) {
+  const pc = b.ldb[x.key]?.s?.pc || [];
+  if (pc.length) return pc.slice(0, 2).map((p) => [p[0], p[2]]);
+  const calls = b.tt.get(x.key) || [];
+  const here = calls.findIndex((c) => c.crs === b.crs && !c.isPass);
+  return here > 0 ? calls.slice(0, here).filter((c) => !c.isPass && c.crs && Number.isFinite(c.depW)).slice(0, 2).map((c) => [c.crs, fmtWall(c.depW)]) : [];
+}
 /** Boards of the stations a train has already called at (Darwin), for cancellations there: { crs: { at, s } }. */
 const upBoards = new Map();
 function loadUpstream() {
   const want = new Set();
-  for (const l of Object.values(b.ldb)) {
-    const pc = l?.s?.pc || [];
-    if (!pc.length || !cityOf(l.s.d)) continue;
-    for (const p of pc.slice(0, 2)) if (p[0] && p[0] !== b.crs) want.add(p[0]); // where it starts, and the next stop
+  for (const x of b.calls) {
+    const l = b.ldb[x.key];
+    if (!l?.s || !cityOf(l.s.d) || rowMode(x) !== 'dep') continue;
+    for (const [c] of earlierStops(x)) if (c && c !== b.crs) want.add(c); // where it starts, and the next stop
   }
   const crs = b.crs;
   const jobs = [...want].slice(0, 4).filter((c) => !(Date.now() - (upBoards.get(c)?.at || 0) < 3 * 60_000)).map((c) =>
@@ -560,12 +568,12 @@ function cancelledToCity(x) {
   if (!city || rowMode(x) !== 'dep' || status(x)?.x) return 0;
   const same = new Set(cancelledBefore(x));
   const t = timeOf(x);
-  let n = b.calls.filter((y) => y !== x && !same.has(y) && rowMode(y) === 'dep' && status(y)?.x && cityOf(b.ldb[y.key]?.s?.d || y.dest) === city
+  let n = b.calls.filter((y) => y !== x && !same.has(y) && rowMode(y) === 'dep' && status(y)?.x && cityOf(b.ldb[y.key]?.s?.d || y.dest) === city && (b.ldb[y.key]?.s?.d || y.dest) !== (l?.d || x.dest)
     && timeOf(y) < t && t - timeOf(y) <= H).length;
   const seen = new Set();
-  for (const p of (l?.pc || []).slice(0, 2)) {
-    const up = upBoards.get(p[0]);
-    const at = hm(p[2]);
+  for (const [c, when] of earlierStops(x)) {
+    const up = upBoards.get(c);
+    const at = hm(when);
     if (!up || at === null) continue;
     for (const y of up.s) {
       const ty = hm(y.std);
