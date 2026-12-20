@@ -541,24 +541,52 @@ const hm = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? Number(
 /** The first two stops a train has called at before this station, as [crs, 'HH:MM']: Darwin's, else the timetable's. */
 function earlierStops(x) {
   const pc = b.ldb[x.key]?.s?.pc || [];
-  if (pc.length) return pc.slice(0, 2).map((p) => [p[0], p[2]]);
-  const calls = b.tt.get(x.key) || [];
-  const here = calls.findIndex((c) => c.crs === b.crs && !c.isPass);
-  return here > 0 ? calls.slice(0, here).filter((c) => !c.isPass && c.crs && Number.isFinite(c.depW)).slice(0, 2).map((c) => [c.crs, fmtWall(c.depW)]) : [];
+  const all = pc.length ? pc.filter((p) => p[0] && !p[5]).map((p) => [p[0], p[2]]) : (() => {
+    const calls = b.tt.get(x.key) || [];
+    const here = calls.findIndex((c) => c.crs === b.crs && !c.isPass);
+    return here > 0 ? calls.slice(0, here).filter((c) => !c.isPass && c.crs && Number.isFinite(c.depW)).map((c) => [c.crs, fmtWall(c.depW)]) : [];
+  })();
+  // Up to 5 stops back: where it starts and the nearest four before here (where people board for this station's trains)
+  return all.length <= 5 ? all : [all[0], ...all.slice(-4)];
 }
-/** Boards of the stations a train has already called at (Darwin), for cancellations there: { crs: { at, s } }. */
+/** Boards of the stations trains have already called at (Darwin): cancellations and notices there. { crs: { at, s, msgs } } */
 const upBoards = new Map();
 function loadUpstream() {
-  const want = new Set();
+  const count = new Map();
   for (const x of b.calls) {
-    const l = b.ldb[x.key];
-    if (!l?.s || !cityOf(l.s.d) || rowMode(x) !== 'dep') continue;
-    for (const [c] of earlierStops(x)) if (c && c !== b.crs) want.add(c); // where it starts, and the next stop
+    if (!b.ldb[x.key]?.s || rowMode(x) !== 'dep' || kindOf(x) !== 'pax') continue;
+    for (const [c] of earlierStops(x)) if (c && c !== b.crs) count.set(c, (count.get(c) || 0) + 1);
   }
   const crs = b.crs;
-  const jobs = [...want].slice(0, 4).filter((c) => !(Date.now() - (upBoards.get(c)?.at || 0) < 3 * 60_000)).map((c) =>
-    fetch(`/api/ldb/${c}?offset=-90&window=120`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) upBoards.set(c, { at: Date.now(), s: j.s || [] }); }).catch(() => {}));
+  // The stations most of this board's trains come through, at most 8 (each is one look-up, kept for 3 minutes)
+  const want = [...count.entries()].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([c]) => c);
+  const jobs = want.filter((c) => !(Date.now() - (upBoards.get(c)?.at || 0) < 3 * 60_000)).map((c) =>
+    fetch(`/api/ldb/${c}?offset=-90&window=239`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) upBoards.set(c, { at: Date.now(), s: j.s || [], msgs: j.msgs || [] }); }).catch(() => {}));
   if (jobs.length) Promise.all(jobs).then(() => { if (crs === b.crs) render(); });
+}
+const nameIs = (n, want) => { const a = String(n || '').toLowerCase(), w = String(want || '').toLowerCase().trim(); return !!w && (a === w || a.startsWith(`${w} `) || w.startsWith(`${a} `)); };
+/** Notices that another operator's or route's tickets are accepted on this train ("Tickets will be accepted on Greater
+ *  Anglia services between Cambridge and London"): people rerouted onto it. Counted once per notice. */
+function reroutedOnto(x) {
+  const l = b.ldb[x.key]?.s;
+  if (!l || rowMode(x) !== 'dep' || status(x)?.x) return 0;
+  const here = state.stationByCrs.get(b.crs)?.n || '';
+  const ahead = [...(l.cp || []).map((p) => p[1]), l.d];
+  const behind = earlierStops(x).map(([c]) => state.stationByCrs.get(c)?.n || '');
+  const op = operatorName(x.atoc).toLowerCase();
+  const msgs = new Set([...(b.msgs || []), ...[...upBoards.values()].flatMap((u) => u.msgs || [])]);
+  let n = 0;
+  for (const m of msgs) {
+    const t = String(m).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    for (const g of t.matchAll(/accepted (?:on|by) (.+?) (?:services|trains|buses)? ?between (.+?) and (.+?)(?=[.,;]| in both| until| at no| via|$)/gi)) {
+      const [, who, p, q] = g;
+      if (op && !who.toLowerCase().includes(op) && !/any reasonable|all operators|other operators/i.test(who)) continue;
+      const at = (name) => nameIs(here, name) || behind.some((s) => nameIs(s, name));
+      const goes = (name) => ahead.some((s) => nameIs(s, name));
+      if ((at(p) && goes(q)) || (at(q) && goes(p))) { n += 1; break; }
+    }
+  }
+  return n;
 }
 /** Cancelled departures to the same city (another terminal or route) in the hour before this train, here and at the
  *  stops it has already called at: their passengers take this one. */
@@ -587,12 +615,14 @@ function cancelledToCity(x) {
 function busyLevel(s, x) {
   const short = !!x && x.depW !== null && (shorterThanPlanned(b.consist?.[x.key], x.depW) || c2cShort(x));
   let n = busyLevelLive(s);
+  // Darwin's own loading for the train wins: no estimate on top of a live figure
+  if (n) return n;
   // Nothing live: the operator's usual figure from its passenger counts
   if (!n && x && rowMode(x) === 'dep') n = usualLoad(x.atoc, x.hc, b.crs, x.depW)?.level || 0;
   // One level busier for a shorter train than planned, and for each cancelled train before it on the same
   // route (back to the last one that runs): their passengers end up on this one. Cancelled trains to the same
   // city by another route, here or where this train has already called, count too.
-  const xs = x ? cancelledBefore(x).length + cancelledToCity(x) : 0;
+  const xs = x ? cancelledBefore(x).length + cancelledToCity(x) + reroutedOnto(x) : 0;
   const raise = (short ? 1 : 0) + xs;
   return raise ? Math.min(4, Math.max((n || 1) + raise, raise > 1 ? 3 : 2)) : n;
 }
