@@ -405,6 +405,7 @@ async function refresh() {
         const e = departureEntry(s);
         if (e) b.ldb[x.key] = { ...e, s };
       }
+      loadUpstream();
       // Timetabled stops of the trains Darwin has, to spot an altered stopping pattern (not waited for)
       const need = calls.filter((x) => b.ldb[x.key]?.s && !b.tt.has(x.key)).slice(0, 60);
       if (need.length) Promise.all(need.map((x) => service(x.uid, x.date).then((v) => b.tt.set(x.key, v?.calls || null)).catch(() => {}))).then(() => { if (crs === b.crs) { render(); checkEnds(crs, calls); } });
@@ -533,14 +534,57 @@ function busyLevelLive(s) {
   if (ls.length) { const a = ls.reduce((p, q) => p + q, 0) / ls.length; return a >= 90 ? 4 : a >= 70 ? 3 : a >= 35 ? 2 : 1; }
   return 0;
 }
+// Cities with more than one terminal: a cancelled train to London Kings Cross sends people to London Liverpool Street
+const CITIES = ['London', 'Birmingham', 'Manchester', 'Glasgow', 'Liverpool', 'Edinburgh', 'Leeds', 'Cardiff', 'Bristol'];
+const cityOf = (name) => CITIES.find((c) => String(name || '').startsWith(`${c} `) || name === c) || null;
+const hm = (t) => { const m = /^(\d\d):(\d\d)/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+/** Boards of the stations a train has already called at (Darwin), for cancellations there: { crs: { at, s } }. */
+const upBoards = new Map();
+function loadUpstream() {
+  const want = new Set();
+  for (const l of Object.values(b.ldb)) {
+    const pc = l?.s?.pc || [];
+    if (!pc.length || !cityOf(l.s.d)) continue;
+    for (const p of pc.slice(0, 2)) if (p[0] && p[0] !== b.crs) want.add(p[0]); // where it starts, and the next stop
+  }
+  const crs = b.crs;
+  const jobs = [...want].slice(0, 4).filter((c) => !(Date.now() - (upBoards.get(c)?.at || 0) < 3 * 60_000)).map((c) =>
+    fetch(`/api/ldb/${c}?offset=-90&window=120`).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) upBoards.set(c, { at: Date.now(), s: j.s || [] }); }).catch(() => {}));
+  if (jobs.length) Promise.all(jobs).then(() => { if (crs === b.crs) render(); });
+}
+/** Cancelled departures to the same city (another terminal or route) in the hour before this train, here and at the
+ *  stops it has already called at: their passengers take this one. */
+function cancelledToCity(x) {
+  const l = b.ldb[x.key]?.s;
+  const city = cityOf(l?.d || x.dest);
+  if (!city || rowMode(x) !== 'dep' || status(x)?.x) return 0;
+  const same = new Set(cancelledBefore(x));
+  const t = timeOf(x);
+  let n = b.calls.filter((y) => y !== x && !same.has(y) && rowMode(y) === 'dep' && status(y)?.x && cityOf(b.ldb[y.key]?.s?.d || y.dest) === city
+    && timeOf(y) < t && t - timeOf(y) <= H).length;
+  const seen = new Set();
+  for (const p of (l?.pc || []).slice(0, 2)) {
+    const up = upBoards.get(p[0]);
+    const at = hm(p[2]);
+    if (!up || at === null) continue;
+    for (const y of up.s) {
+      const ty = hm(y.std);
+      if (!y.x || ty === null || seen.has(y.id) || cityOf(y.d) !== city || y.d === l.d) continue;
+      const before = (at - ty + 1440) % 1440;
+      if (before > 0 && before <= 60) { seen.add(y.id); n += 1; }
+    }
+  }
+  return n;
+}
 function busyLevel(s, x) {
   const short = !!x && x.depW !== null && (shorterThanPlanned(b.consist?.[x.key], x.depW) || c2cShort(x));
   let n = busyLevelLive(s);
   // Nothing live: the operator's usual figure from its passenger counts
   if (!n && x && rowMode(x) === 'dep') n = usualLoad(x.atoc, x.hc, b.crs, x.depW)?.level || 0;
   // One level busier for a shorter train than planned, and for each cancelled train before it on the same
-  // route (back to the last one that runs): their passengers end up on this one
-  const xs = x ? cancelledBefore(x).length : 0;
+  // route (back to the last one that runs): their passengers end up on this one. Cancelled trains to the same
+  // city by another route, here or where this train has already called, count too.
+  const xs = x ? cancelledBefore(x).length + cancelledToCity(x) : 0;
   const raise = (short ? 1 : 0) + xs;
   return raise ? Math.min(4, Math.max((n || 1) + raise, raise > 1 ? 3 : 2)) : n;
 }
