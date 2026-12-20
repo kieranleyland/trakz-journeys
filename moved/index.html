@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trakz Journeys has moved</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;padding:16px;box-sizing:border-box}a{color:#0b6b5c}</style>
+</head>
+<body>
+<p>Trakz Journeys is now at <a id="go" href="https://trakz.pages.dev/">trakz.pages.dev</a>. Taking you there…</p>
+<script>
+  // Saved journeys and settings live in this browser for this address: bring them along once, in the part of the
+  // address after # (which isn't sent to any server), then go to the same page on trakz.pages.dev.
+  (function () {
+    var to = location.hash || '';
+    var h = to;
+    try {
+      if (!localStorage.getItem('trakz.moved')) {
+        var d = {};
+        for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); d[k] = localStorage.getItem(k); }
+        if (Object.keys(d).length) {
+          var b = btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          h = '#import=' + b + (to ? '&to=' + encodeURIComponent(to) : '');
+        }
+        localStorage.setItem('trakz.moved', '1');
+      }
+    } catch (e) { /* storage off: nothing to bring */ }
+    try { navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (x) { x.unregister(); }); }); } catch (e) { /* none */ }
+    var url = 'https://trakz.pages.dev/' + location.search + h;
+    document.getElementById('go').href = url;
+    location.replace(url);
+  })();
+</script>
+</body>
+</html>

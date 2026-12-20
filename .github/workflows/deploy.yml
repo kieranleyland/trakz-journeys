@@ -33,31 +33,8 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Create the Pages project (first run only)
+      # The app now lives in the Trakz repo and is served at trakz.pages.dev (live map at /map/). This address only
+      # forwards there, bringing each browser's saved journeys and settings along once (moved/).
+      - name: Deploy the forwarding page
         if: steps.check.outputs.ok == 'true'
-        run: npx --yes wrangler@4.148.0 pages project create trakz-journeys --production-branch main || true
-      - name: TfL key for the site
-        if: steps.check.outputs.ok == 'true' && env.TFL_APP_KEY != ''
-        run: printf '%s' "$TFL_APP_KEY" | npx --yes wrangler@4.148.0 pages secret put TFL_APP_KEY --project-name trakz-journeys
-      # Closed-app notifications: a KV store shared by the site's /api/push and the push worker (cron, every
-      # minute). Needs the Cloudflare token to allow Workers Scripts and Workers KV Storage (Edit); without them
-      # the site still deploys and notifications work while the app is open.
-      - name: Push notifications (KV store and worker)
-        if: steps.check.outputs.ok == 'true'
-        continue-on-error: true
-        run: |
-          W="npx --yes wrangler@4.148.0"
-          # What the token may do (HTTP status of a read on each; 200 = allowed)
-          api() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
-          echo "token verify: $(api /user/tokens/verify)  KV: $(api /accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces)  Workers: $(api /accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts)  Pages: $(api /accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects)"
-          find() { $W kv namespace list 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s.slice(s.indexOf("[")));const n=a.find(x=>x.title==="trakz-journeys-push"||x.title.endsWith("-trakz-journeys-push"));process.stdout.write(n?n.id:"")}catch{}})'; }
-          id=$(find)
-          if [ -z "$id" ]; then $W kv namespace create trakz-journeys-push; id=$(find); fi
-          if [ -z "$id" ]; then echo "::warning::Couldn't create the KV store for push notifications (check the token's permissions)"; exit 1; fi
-          printf 'name = "trakz-journeys"\npages_build_output_dir = "public"\ncompatibility_date = "2025-01-01"\n\n[[kv_namespaces]]\nbinding = "PUSH"\nid = "%s"\n' "$id" > wrangler.toml
-          printf 'name = "trakz-journeys-push"\nmain = "index.js"\ncompatibility_date = "2025-01-01"\nworkers_dev = false\n\n[triggers]\ncrons = ["* * * * *"]\n\n[[kv_namespaces]]\nbinding = "PUSH"\nid = "%s"\n' "$id" > push-worker/wrangler.toml
-          cat wrangler.toml push-worker/wrangler.toml
-          (cd push-worker && $W deploy) || { echo "::warning::Push worker didn't deploy"; exit 1; }
-      - name: Deploy
-        if: steps.check.outputs.ok == 'true'
-        run: npx --yes wrangler@4.148.0 pages deploy public --project-name trakz-journeys --branch main --commit-dirty=true
+        run: cd moved && npx --yes wrangler@4.148.0 pages deploy . --project-name trakz-journeys --branch main --commit-dirty=true
